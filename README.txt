@@ -105,6 +105,20 @@ What it does in this version
   archive that holds them, and patches become finished dbx files. Mod Loader
   knows archives only by file name; when same-named archives (level-00) hold
   different versions of a file, the Package version is kept and the log says so.
+- Find Unused Content (Mods tab): scans every archive of the open game
+  (Bad Company 2, or Bad Company 1 PC recomp's assets\dist\xenon folder) and
+  saves a text report of
+    * files nothing else refers to: candidates for cut or leftover content,
+    * references to files that are in none of the archives: often cut
+      content (a removed weapon, sound or level) or a file in an archive
+      that isn't there,
+    * textures nothing names (BC2 keeps material settings in shader files
+      outside the archives, so these are weak leads) and files the engine
+      loads by convention (shaders, terrain, water, AI paths).
+  A level's own copies of shared effects and a model's detail levels and
+  soot meshes count as used. These are leads to look into, not proof: the
+  game loads some files by name in code. The first scan reads every dbx
+  once; later scans reuse what hasn't changed and take seconds.
 - Job queue: you don't have to wait for one change to finish. Clicks while
   Workbench is busy (ticking, unticking, deleting, installing) are queued and
   run in order; waiting mods show an hourglass and the status bar says how

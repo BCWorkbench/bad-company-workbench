@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14
+- **Find Unused Content...** (Mods tab): scans every archive of the open game and saves a report of files nothing refers to (candidates for cut or leftover content) and references to files that aren't in the game (often cut content). Works on Bad Company 2 and on the Bad Company 1 PC recomp's archives. A level's copies of shared effects, a model's detail levels and soot meshes, and files the engine loads by convention are not counted as unused. The first scan reads every dbx once; later ones take seconds.
+
 ## 0.13.8
 - **Move Up / Move Down** (or Ctrl+Up / Ctrl+Down) moves the selected mod one place in the order. Only archives that both swapped mods change are rebuilt, and those that come out the same are skipped; quick repeated clicks are queued.
 - The Mods buttons are in two rows (mod actions on top, Create / Import / Export underneath), so they fit narrower windows.
