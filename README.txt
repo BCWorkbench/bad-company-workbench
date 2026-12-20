@@ -1,4 +1,4 @@
-Bad Company Workbench 0.13.7 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.13.8 - mod tool for Battlefield: Bad Company 2 (PC)
 ======================================================================
 
 Start: double-click BCWorkbench.pyw
@@ -42,6 +42,8 @@ What it does in this version
     the mod out of the game files but keeps it on the list.
   * Uninstall: puts the originals back and keeps any other installed mod
     that uses the same archives.
+  * Move Up / Move Down (or Ctrl+Up / Ctrl+Down) moves the selected mod in the
+    order; only archives both swapped mods change are rebuilt.
   * The # column shows the order. When two mods replace the same file, the higher
     # wins; edits (patches) to the same dbx file are applied in # order.
   * Import from Mod Loader: choose the BFBC2 Mod Loader "Mods" folder, tick

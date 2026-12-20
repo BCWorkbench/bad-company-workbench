@@ -895,6 +895,26 @@ class ModManager(object):
                 return i
         return None
 
+    def move(self, i, j, progress=None):
+        """Moves installed mod i to place j (next to it). Only archives both mods change can come out
+        different, so only those are rebuilt (and any that would come out the same are skipped)."""
+        if i == j or not (0 <= i < len(self.installed)) or not (0 <= j < len(self.installed)):
+            return []
+        a, b = self.installed[i], self.installed[j]
+        self.installed[i], self.installed[j] = b, a
+        self._save()
+        rels = []
+        if self.is_enabled(a) and self.is_enabled(b):
+            rels = sorted(set(a['archives']) & set(b['archives']))
+        try:
+            self._rebuild_all(rels, progress)
+        except Exception:
+            self.installed[i], self.installed[j] = a, b
+            self._save()
+            self._rebuild_all(rels)
+            raise
+        return rels
+
     def uninstall_many(self, idxs, progress=None):
         """Removes several mods and rebuilds each affected archive only once."""
         idxs = sorted(set(idxs), reverse=True)

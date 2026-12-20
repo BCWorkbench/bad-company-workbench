@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.13.7'
+VERSION = '0.13.8'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -248,13 +248,20 @@ class App(object):
         ttk.Button(mbar, text='Install Mod...', command=self.install_mod).pack(side='left')
         self.btn_update = ttk.Button(mbar, text='Update Mod...', command=self.update_mod_pick, state='disabled')
         self.btn_update.pack(side='left', padx=(4, 0))
+        self.btn_up = ttk.Button(mbar, text=u'\u2191 Move Up', command=lambda: self.move_mod(-1), state='disabled')
+        self.btn_up.pack(side='left', padx=(4, 0))
+        self.btn_down = ttk.Button(mbar, text=u'\u2193 Move Down', command=lambda: self.move_mod(1), state='disabled')
+        self.btn_down.pack(side='left', padx=(4, 0))
         self.btn_toggle = ttk.Button(mbar, text='Disable', command=self.toggle_mod, state='disabled', width=9)
         self._trash_icon = self._make_trash_icon()
         self.btn_uninstall = ttk.Button(mbar, text='Delete', image=self._trash_icon, compound='left',
                                         command=self.uninstall_mod, state='disabled')   # not shown: trash can per row
-        ttk.Button(mbar, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(12, 0))
-        ttk.Button(mbar, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left', padx=(4, 0))
-        ttk.Button(mbar, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
+        # second row: making and converting mod packages
+        mbar2 = ttk.Frame(mf)
+        mbar2.pack(fill='x', pady=(0, 4))
+        ttk.Button(mbar2, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left')
+        ttk.Button(mbar2, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(4, 0))
+        ttk.Button(mbar2, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
         mbox = self._scrolled_box(mf)
         self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
@@ -282,6 +289,8 @@ class App(object):
                 self.log('Drag and drop is not available here (%s).' % ex)
         self.mod_list.bind('<space>', lambda e: (self.toggle_mod(), 'break')[1])
         self.mod_list.bind('<Delete>', lambda e: (self.uninstall_mod(), 'break')[1])
+        self.mod_list.bind('<Control-Up>', lambda e: (self.move_mod(-1), 'break')[1])
+        self.mod_list.bind('<Control-Down>', lambda e: (self.move_mod(1), 'break')[1])
         self.mod_note = tk.StringVar(value='Open a game folder to manage mods.')
         ttk.Label(mf, textvariable=self.mod_note, style='Hint.TLabel', wraplength=520,
                   justify='left').pack(side='bottom', fill='x', pady=(4, 0), before=mbox)
@@ -1529,7 +1538,9 @@ class App(object):
         self.mod_list.delete(*self.mod_list.get_children())
         if not self.mods:
             return
+        self._row_pkg = {}
         for i, m in enumerate(self.mods.installed):
+            self._row_pkg[str(i)] = m['package']
             on = mods.ModManager.is_enabled(m)
             mark = u'\u231b' if m['package'] in self.pending else (CHECK_ON if on else CHECK_OFF)
             self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=() if on else ('off',),
@@ -1544,14 +1555,19 @@ class App(object):
         self.btn_uninstall.configure(state='disabled')
         self.btn_toggle.configure(state='disabled', text='Disable')
         self.btn_update.configure(state='disabled')
+        self.btn_up.configure(state='disabled')
+        self.btn_down.configure(state='disabled')
 
     def _on_mod_select(self, _evt):
         sel = [x for x in self.mod_list.selection() if self.mods and x.isdigit() and int(x) < len(self.mods.installed)]
         self.btn_uninstall.configure(state='normal' if sel else 'disabled')
         self.btn_toggle.configure(state='normal' if sel else 'disabled')
         self.btn_update.configure(state='normal' if len(sel) == 1 else 'disabled')
-        if sel:
-            m = self.mods.installed[int(sel[0])]
+        one = len(sel) == 1 and sel[0].isdigit()
+        self.btn_up.configure(state='normal' if one and int(sel[0]) > 0 else 'disabled')
+        self.btn_down.configure(state='normal' if one and int(sel[0]) < len(self.mods.installed) - 1 else 'disabled')
+        m = self._row_mod(sel[0]) if sel else None
+        if m:
             self.btn_toggle.configure(text='Disable' if mods.ModManager.is_enabled(m) else 'Enable')
             self._set_details(m['name'], '%d archives' % len(m['archives']), 'mod',
                               ('version %s' % m['version']) if m.get('version') else '')
@@ -1627,12 +1643,52 @@ class App(object):
         for p in ok:
             self.install_mod(p)
 
+    def move_mod(self, step):
+        """Moves the selected mod one place up (-1) or down (+1) in the order (the # column)."""
+        sel = list(self.mod_list.selection()) if self.mods else []
+        m = self._row_mod(sel[0]) if len(sel) == 1 else None
+        if m is None:
+            return
+        pkg = m['package']
+        if self.pending.get(pkg) == 'delete':
+            return
+        self.pending.setdefault(pkg, 'move')
+
+        def work():
+            i = self._mod_index(pkg)
+            if i is None or not (0 <= i + step < len(self.mods.installed)):
+                return None
+            t0 = time.time()
+            rels = self.mods.move(i, i + step, progress=lambda a, b, r: self._progress(a, b, r))
+            for r in rels:
+                self.archive_cache.pop(self.index.full_path(r), None)
+            self.index.refresh(rels)
+            return i, i + step, len(rels), self.mods.skipped, time.time() - t0
+
+        def finished(res):
+            if self.pending.get(pkg) == 'move':
+                self.pending.pop(pkg, None)
+            self.status_var.set('Ready')
+            if res is not None:
+                a, b, n, skipped, secs = res
+                what = 'no shared archives, nothing to rebuild' if n == 0 else \
+                    '%d archive%s rewritten%s' % (n - skipped, '' if n - skipped == 1 else 's',
+                                                   ', %d already right' % skipped if skipped else '')
+                self.log('Moved "%s" %s to #%d (%s%s).' % (m['name'], 'up' if step < 0 else 'down', b + 1, what,
+                                                         ' in %.0f s' % secs if n else ''))
+            self._fill_mods()
+            j = self._mod_index(pkg)
+            if j is not None and not self.job_queue:
+                self.mod_list.selection_set(str(j))
+                self.mod_list.see(str(j))
+        self._run('Moving "%s" %s...' % (m['name'], 'up' if step < 0 else 'down'), work, finished)
+
     def update_mod_pick(self):
         """Update Mod... button: pick the new version for the selected mod."""
-        sel = [x for x in self.mod_list.selection() if self.mods and x.isdigit() and int(x) < len(self.mods.installed)]
-        if len(sel) != 1:
+        sel = list(self.mod_list.selection()) if self.mods else []
+        m = self._row_mod(sel[0]) if len(sel) == 1 else None
+        if m is None:
             return
-        m = self.mods.installed[int(sel[0])]
         if self.pending.get(m['package']) == 'delete':
             return
         path = filedialog.askopenfilename(title='New version of "%s"' % m['name'],
@@ -1777,6 +1833,13 @@ class App(object):
                 img.put('#f5d0cc', to=(x, y, x + 1, y + 1))
         return img
 
+    def _row_mod(self, iid):
+        """The installed mod a list row shows (by identity, not position: a background job may have
+        reordered or removed mods since the list was drawn)."""
+        pkg = getattr(self, '_row_pkg', {}).get(iid)
+        i = self._mod_index(pkg) if pkg else None
+        return self.mods.installed[i] if i is not None else None
+
     def _mod_index(self, package):
         for i, m in enumerate(self.mods.installed):
             if m['package'] == package:
@@ -1787,7 +1850,9 @@ class App(object):
         sel = self.mod_list.selection()
         if not sel or not self.mods:
             return
-        m = self.mods.installed[int(sel[0])]
+        m = self._row_mod(sel[0])
+        if m is None:
+            return
         pkg = m['package']
         state = self.pending.get(pkg)
         if state == 'delete':
@@ -1833,8 +1898,8 @@ class App(object):
         sel = self.mod_list.selection()
         if not sel or not self.mods:
             return
-        idxs = sorted(int(x) for x in sel)
-        chosen = [self.mods.installed[i] for i in idxs if self.pending.get(self.mods.installed[i]['package']) != 'delete']
+        chosen = [m for m in (self._row_mod(x) for x in sorted(sel, key=lambda v: int(v) if v.isdigit() else 0))
+                  if m is not None and self.pending.get(m['package']) != 'delete']
         if not chosen:
             return
         on = [m for m in chosen if mods.ModManager.is_enabled(m)]
@@ -1883,9 +1948,9 @@ class App(object):
         if not self.mods:
             messagebox.showinfo(APP_NAME, 'Open the game folder first: the export is worked out against your game files.')
             return
-        sel = [x for x in self.mod_list.selection() if x.isdigit() and int(x) < len(self.mods.installed)]
-        if sel:
-            m = self.mods.installed[int(sel[0])]
+        sel = list(self.mod_list.selection())
+        m = self._row_mod(sel[0]) if sel else None
+        if m:
             src, name = m['package'], m['name']
         else:
             src = filedialog.askopenfilename(title='Mod to export for BFBC2 Mod Loader',

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.8
+- **Move Up / Move Down** (or Ctrl+Up / Ctrl+Down) moves the selected mod one place in the order. Only archives that both swapped mods change are rebuilt, and those that come out the same are skipped; quick repeated clicks are queued.
+- The Mods buttons are in two rows (mod actions on top, Create / Import / Export underneath), so they fit narrower windows.
+- Fixed: clicking a mod row while a background job was reordering or deleting mods could act on the mod now at that row instead of the one you clicked.
+
 ## 0.13.7
 - The Mods list has a **#** column showing each mod's place in the order: when two mods replace the same file the higher # wins, and edits (patches) to the same dbx are applied in # order.
 
