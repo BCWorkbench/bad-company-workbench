@@ -110,6 +110,11 @@ What it does in this version
   after the game. Click a tab to switch; + Add Game... opens another folder;
   right-click a tab to open its folder or remove it from the tabs. Each
   game keeps its own mods and backups.
+- Weapon List (Mods tab): every weapon of the open game with its in-game
+  name, class, unlock entry and where it is (campaign levels, multiplayer
+  levels, weapon bundles), plus unlock entries no weapon uses. Make one on
+  each game tab and every list compares the games: only in this game, only
+  in the other, in both.
 - Find Unused Content (Mods tab): scans every archive of the open game
   (Bad Company 2, or Bad Company 1 PC recomp's assets\dist\xenon folder) and
   saves a text report of

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16
+- **Weapon List...** (Mods tab): lists every weapon of the open game, read from the game's own files. For each one you get its in-game name, class, unlock entry and type (Unlock / Normal / Retail / LimitedEdition), and which campaign levels, multiplayer levels and weapon bundles hold it. Also lists unlock entries no weapon file uses.
+- Make a weapon list on each game tab (Bad Company 2, Bad Company 1 PC recomp, Battlefield 1943) and every list **compares the games**: weapons only in this game, only in the other, and in both.
+
 ## 0.15
 - **Game tabs** along the top: every game folder you open gets a tab named after the game it holds (Bad Company 2, Bad Company 1 (PC Recomp), Battlefield 1943 (PC Recomp)). Click a tab to switch games. **+ Add Game...** opens another folder. Right-click a tab to open its folder or remove it from the tabs; your files aren't touched. The window title shows which game is open.
 - Each game keeps its own mods, mod order and backups, as before. You can't switch games while jobs are still queued for the current one.

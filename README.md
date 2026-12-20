@@ -16,6 +16,7 @@ One app to browse, mod and play **Battlefield: Bad Company 2** (PC). It replaces
 - **Patch mods**: small line edits to dbx files (`Patch/...dbx.patch`) instead of whole files, applied to every copy of the game's own version.
 - **Fast**: big level archives are rebuilt in seconds, archives that would come out the same are skipped, and clicks while busy are **queued**.
 - **Update Mod** swaps an installed mod for its new version in one quick step, keeping its place and on/off state.
+- **Weapon List**: every weapon with its name, class, unlock and levels, compared across Bad Company 1, Bad Company 2 and 1943.
 - **Find Unused Content**: a report of files nothing refers to and references to files that aren't there, for hunting cut content in Bad Company 2 and the Bad Company 1 PC recomp.
 - **Create** shareable mod packages, and **Export for Mod Loader** so people who use Heico's Mod Loader can install them too.
 - **Game Settings**: resolution, VSync, FOV, DirectX version and every graphics option, with a backup of `settings.ini`.

@@ -25,7 +25,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused
+from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.15'
+VERSION = '0.16'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -303,6 +303,7 @@ class App(object):
         ttk.Button(mbar2, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar2, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
         ttk.Button(mbar2, text='Find Unused Content...', command=self.find_unused).pack(side='left', padx=(4, 0))
+        ttk.Button(mbar2, text='Weapon List...', command=self.weapon_list).pack(side='left', padx=(4, 0))
         mbox = self._scrolled_box(mf)
         self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
@@ -2167,6 +2168,58 @@ class App(object):
                                                               len(rep['missing']))):
                 self._open_path(out)
         self._run('Finding unused content...', work, done)
+
+    def weapon_list(self):
+        """Every weapon of the open game: name, class, unlock entry, where it is; compared with other games."""
+        if not self.index or not self.mods:
+            messagebox.showinfo(APP_NAME, 'Open the game folder first.')
+            return
+        root = self.index.root
+        kind = detect_game(root, list(self.index.archives))
+        label = game_label(root, kind)
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', label).strip() or 'game'
+        out = filedialog.asksaveasfilename(title='Save the weapon list as', defaultextension='.txt',
+                                           initialfile='%s - Weapon List.txt' % safe,
+                                           initialdir=self.settings.get('export_dir') or None,
+                                           filetypes=[('Text report', '*.txt')])
+        if not out:
+            return
+        self.settings['export_dir'] = os.path.dirname(out)
+        store = os.path.join(settings_dir(), 'weaponlists')
+        tag = self._game_tag()
+        idx = self.index
+
+        def work():
+            lst = weapons.scan(idx, progress=lambda i, n, r: self._progress(i, n, r),
+                               log=lambda m: self.q.put(('log', m)))
+            lst['label'] = label
+            lst['folder'] = root
+            try:
+                if not os.path.isdir(store):
+                    os.makedirs(store)
+                weapons.save(lst, os.path.join(store, tag + '.json'))
+            except (IOError, OSError):
+                pass
+            others = []
+            if os.path.isdir(store):
+                for fn in sorted(os.listdir(store)):
+                    if fn.endswith('.json') and fn != tag + '.json':
+                        o = weapons.load(os.path.join(store, fn))
+                        if o and o.get('weapons') and os.path.normcase(o.get('folder', '')) != os.path.normcase(root):
+                            others.append((o.get('label') or fn[:-5], o))
+            weapons.write_report(lst, out, '%s - weapon list' % label, others)
+            return lst, others
+
+        def done(res):
+            lst, others = res
+            self.status_var.set('Ready')
+            self.log('Weapon list: %d weapon files, %d unlock entries -> %s' % (len(lst['weapons']), len(lst['unlocks']), out))
+            more = ('\n\nCompared with: %s.' % ', '.join(l for l, _o in others)) if others else \
+                   ('\n\nMake a weapon list on another game tab too, and each list will compare the games.')
+            if messagebox.askyesno(APP_NAME, 'Listed %d weapon files and %d unlock entries for %s.%s\n\nOpen the list now?'
+                                   % (len(lst['weapons']), len(lst['unlocks']), label, more)):
+                self._open_path(out)
+        self._run('Listing weapons...', work, done)
 
     def _open_path(self, path):
         try:
