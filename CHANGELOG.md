@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.17.2
-- **New icon**: an olive pineapple grenade with big crossed wrenches, pirate-flag style, on the window, every dialog and the .exe.
+- **New icon**: an olive pineapple grenade behind two big crossed combination wrenches, pirate-flag style, on the window, every dialog and the .exe.
 
 ## 0.17.1
 - **Windows .exe version**: Bad Company Workbench now also comes as a normal Windows program (`Bad_Company_Workbench_x_Windows.zip`). Unzip it anywhere and run `Bad Company Workbench.exe`; no Python needed. The Python version still works as before.
