@@ -105,6 +105,11 @@ What it does in this version
   archive that holds them, and patches become finished dbx files. Mod Loader
   knows archives only by file name; when same-named archives (level-00) hold
   different versions of a file, the Package version is kept and the log says so.
+- Game tabs: each game folder you open (Bad Company 2, the Bad Company 1
+  PC recomp, Battlefield 1943 PC recomp, ...) gets a tab at the top named
+  after the game. Click a tab to switch; + Add Game... opens another folder;
+  right-click a tab to open its folder or remove it from the tabs. Each
+  game keeps its own mods and backups.
 - Find Unused Content (Mods tab): scans every archive of the open game
   (Bad Company 2, or Bad Company 1 PC recomp's assets\dist\xenon folder) and
   saves a text report of

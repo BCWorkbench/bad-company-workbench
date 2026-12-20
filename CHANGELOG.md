@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15
+- **Game tabs** along the top: every game folder you open gets a tab named after the game it holds (Bad Company 2, Bad Company 1 (PC Recomp), Battlefield 1943 (PC Recomp)). Click a tab to switch games. **+ Add Game...** opens another folder. Right-click a tab to open its folder or remove it from the tabs; your files aren't touched. The window title shows which game is open.
+- Each game keeps its own mods, mod order and backups, as before. You can't switch games while jobs are still queued for the current one.
+
 ## 0.14.1
 - Find Unused Content is more accurate on Bad Company 1:
   - A sound's streamed data (`..._waveDataSns_1`) counts as used when its sound is. That removes about 19,600 voice and sound files that were wrongly listed as unreferenced.

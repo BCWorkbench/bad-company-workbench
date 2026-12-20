@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.14.1'
+VERSION = '0.15'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -103,6 +103,34 @@ def open_in_explorer(path):
         pass
 
 
+GAME_NAMES = {'bc2': 'Bad Company 2', 'bc1': 'Bad Company 1', '1943': 'Battlefield 1943'}
+
+
+def detect_game(folder, archives=()):
+    """Which game a folder holds: 'bc2', 'bc1', '1943' or None. Uses the loaded archive list when there is one."""
+    names = ' '.join(a.lower() for a in archives)
+    low = folder.replace('\\', '/').lower()
+    if names:
+        if 'sp_01_greenacres' in names or 'traitor_of_zabograd' in names:
+            return 'bc1'
+        if any(w in names for w in ('wake', 'iwo', 'guadal', 'coral')):
+            return '1943'
+        if 'win32/' in names or 'sp_005' in names or 'mp_001' in names:
+            return 'bc2'
+    if '1943' in low:
+        return '1943'
+    if 'bad company 2' in low or 'bfbc2' in low or 'company 2' in low:
+        return 'bc2'
+    if 'bad company' in low or 'bfbc' in low:
+        return 'bc1'
+    return None
+
+
+def game_label(folder, kind):
+    name = GAME_NAMES.get(kind) or os.path.basename(folder.rstrip('/\\')) or folder
+    return name + ' (PC Recomp)' if kind in ('bc1', '1943') else name
+
+
 class App(object):
     def __init__(self, root):
         self.root = root
@@ -137,6 +165,7 @@ class App(object):
         if self.settings.get('check_updates', True):
             self.root.after(3000, self.check_for_updates)
         last = self.settings.get('game_folder')
+        self._fill_game_tabs(last)
         if last and os.path.isdir(last):
             self.root.after(200, lambda: self.load_game(last))
         else:
@@ -156,6 +185,17 @@ class App(object):
             self.set_dark(True)            # styles + option database before any widget is created
         self.root.bind_class('Toplevel', '<Map>', self._on_toplevel_map, '+')
         self.root.bind_class('Treeview', '<<TreeviewSelect>>', self._paint_selection, '+')
+
+        # game tabs: one per game folder you've opened; click to switch
+        gbar = ttk.Frame(self.root, padding=(6, 6, 6, 0))
+        gbar.pack(fill='x')
+        self.game_tabs = ttk.Notebook(gbar, height=0)
+        self.game_tabs.pack(side='left', fill='x', expand=True)
+        self._tab_folders = []           # folder per tab, in tab order
+        self._tab_lock = False
+        self.game_tabs.bind('<<NotebookTabChanged>>', self._game_tab_changed)
+        self.game_tabs.bind('<Button-3>', self._game_tab_menu)
+        ttk.Button(gbar, text='+ Add Game...', command=self.ask_game_folder).pack(side='left', padx=(6, 0))
 
         # row 1: play + game/archive actions; row 2: search. Two rows so nothing gets cut off on narrow windows.
         bar = ttk.Frame(self.root, padding=(6, 6, 6, 2))
@@ -795,6 +835,7 @@ class App(object):
 
         def done(idx):
             self.index = idx
+            self._remember_game(folder, idx)
             if self.mods and self.mods.index.root == idx.root:
                 self.mods.index = idx
                 self._fill_mods()
@@ -812,6 +853,101 @@ class App(object):
                                     'Choose the folder that holds them, for example ...\\Win32 '
                                     'or the game folder itself.')
         self._run('Scanning archives...', work, done)
+
+    # ---------------------------------------------------------------- game tabs
+    def _games(self):
+        g = self.settings.get('games')
+        if not isinstance(g, list):
+            g = []
+            last = self.settings.get('game_folder')
+            if last:
+                g.append({'folder': last, 'kind': detect_game(last)})
+            self.settings['games'] = g
+        return g
+
+    def _remember_game(self, folder, idx):
+        kind = detect_game(folder, list(idx.archives))
+        games = self._games()
+        for g in games:
+            if os.path.normcase(g['folder']) == os.path.normcase(folder):
+                g['kind'] = kind
+                break
+        else:
+            games.append({'folder': folder, 'kind': kind})
+        self._save_settings()
+        self._fill_game_tabs(folder)
+        self.root.title('%s %s - %s' % (APP_NAME, VERSION, game_label(folder, kind)))
+
+    def _fill_game_tabs(self, current=None):
+        self._tab_lock = True
+        try:
+            for t in self.game_tabs.tabs():
+                self.game_tabs.forget(t)
+            self._tab_folders = []
+            labels = [game_label(g['folder'], g.get('kind')) for g in self._games()]
+            for g, label in zip(self._games(), labels):
+                if labels.count(label) > 1:          # two copies of the same game: add the folder name
+                    label += ' - ' + os.path.basename(g['folder'].rstrip('/\\'))
+                self.game_tabs.add(ttk.Frame(self.game_tabs, height=1), text=label)
+                self._tab_folders.append(g['folder'])
+            if current:
+                for i, f in enumerate(self._tab_folders):
+                    if os.path.normcase(f) == os.path.normcase(current):
+                        self.game_tabs.select(i)
+        finally:
+            self.root.after_idle(self._unlock_tabs)
+
+    def _unlock_tabs(self):
+        self._tab_lock = False
+
+    def _current_tab(self):
+        try:
+            return self.game_tabs.index('current')
+        except tk.TclError:
+            return -1
+
+    def _game_tab_changed(self, _evt=None):
+        if self._tab_lock:
+            return
+        i = self._current_tab()
+        if i < 0 or i >= len(self._tab_folders):
+            return
+        folder = self._tab_folders[i]
+        if self.index and os.path.normcase(self.index.root) == os.path.normcase(os.path.abspath(folder)):
+            return
+        if self.busy or self.job_queue:
+            messagebox.showinfo(APP_NAME, 'Workbench is still working on the current game. '
+                                'Switch games once the jobs in the queue are done.')
+            self._fill_game_tabs(self.index.root if self.index else None)
+            return
+        if not os.path.isdir(folder):
+            if messagebox.askyesno(APP_NAME, 'This folder is not there any more:\n%s\n\n'
+                                   'Remove it from the game tabs?' % folder):
+                self._forget_game(folder)
+            else:
+                self._fill_game_tabs(self.index.root if self.index else None)
+            return
+        self.load_game(folder)
+
+    def _game_tab_menu(self, evt):
+        try:
+            i = self.game_tabs.index('@%d,%d' % (evt.x, evt.y))
+        except tk.TclError:
+            return
+        folder = self._tab_folders[i]
+        m = tk.Menu(self.root, tearoff=0)
+        m.add_command(label='Open folder in Explorer', command=lambda: open_in_explorer(folder))
+        m.add_command(label='Remove from tabs (files are not touched)', command=lambda: self._forget_game(folder))
+        m.tk_popup(evt.x_root, evt.y_root)
+
+    def _forget_game(self, folder):
+        if self.index and os.path.normcase(self.index.root) == os.path.normcase(os.path.abspath(folder)):
+            messagebox.showinfo(APP_NAME, 'That game is open now. Switch to another game first, then remove it.')
+            return
+        self.settings['games'] = [g for g in self._games()
+                                  if os.path.normcase(g['folder']) != os.path.normcase(folder)]
+        self._save_settings()
+        self._fill_game_tabs(self.index.root if self.index else None)
 
     def add_single_archive(self, path):
         def work():
