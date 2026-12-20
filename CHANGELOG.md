@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.4
+- **Drag and drop**: drop mod .zip files (or loose mod folders) from Explorer onto the Mods list to install them. Several at once are queued; a newer version of an installed mod still offers Update; other files are skipped with a note in the log. Works on Python 2.7 and 3 with nothing extra to install.
+
 ## 0.13.3
 - **Patch mods can add whole list entries**: `add after block: <text>` followed by `line:` lines inserts a new entry (e.g. one more weapon in Flynn's supply crate) after the last entry containing `<text>`, copying that entry's structure with the new values. `{index}` / `{index-1}` are worked out per copy of the file. The dbx editor accepts an added block the same way.
 

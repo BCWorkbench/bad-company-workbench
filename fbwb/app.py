@@ -25,7 +25,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import fbrb, dbx, dbxedit, game, mods, gamecfg, updater
+from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.13.3'
+VERSION = '0.13.4'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -271,6 +271,15 @@ class App(object):
         mbox.pack(fill='both', expand=True)
         self.mod_list.bind('<<TreeviewSelect>>', self._on_mod_select)
         self.mod_list.bind('<Button-1>', self._on_mod_click, add='+')
+        # drag mod .zip files (or loose mod folders) from Explorer onto the list to install them
+        self._drop_hooks = []
+        for w in (self.mod_list, mf):
+            try:
+                h = filedrop.enable(w, self._files_dropped)
+                if h:
+                    self._drop_hooks.append(h)
+            except Exception as ex:
+                self.log('Drag and drop is not available here (%s).' % ex)
         self.mod_list.bind('<space>', lambda e: (self.toggle_mod(), 'break')[1])
         self.mod_list.bind('<Delete>', lambda e: (self.uninstall_mod(), 'break')[1])
         self.mod_note = tk.StringVar(value='Open a game folder to manage mods.')
@@ -1528,7 +1537,7 @@ class App(object):
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
         n = len(self.mods.installed)
         on = sum(1 for m in self.mods.installed if mods.ModManager.is_enabled(m))
-        self.mod_note.set('%d mod%s installed, %d turned on. Click the box in the On column to turn a mod off or on: '
+        self.mod_note.set('%d mod%s installed, %d turned on. Drag mod .zip files onto this list to install them. Click the box in the On column to turn a mod off or on: '
                           'off takes it out of the game files but keeps it on this list. When two mods change the '
                           'same file, the one lower in the list wins.' % (n, '' if n == 1 else 's', on))
         self.btn_uninstall.configure(state='disabled')
@@ -1549,13 +1558,14 @@ class App(object):
             self._set_preview((m.get('summary') or '') + '\n\nArchives changed:\n' +
                               '\n'.join('  ' + a for a in m['archives']))
 
-    def install_mod(self):
+    def install_mod(self, path=None):
         if not self.mods:
             messagebox.showinfo(APP_NAME, 'Open the game folder first.')
             return
-        path = filedialog.askopenfilename(title='Choose a mod package (.zip)',
-                                          initialdir=self.settings.get('mod_dir') or None,
-                                          filetypes=[('Mod package', '*.zip'), ('All files', '*.*')])
+        if path is None:
+            path = filedialog.askopenfilename(title='Choose a mod package (.zip)',
+                                              initialdir=self.settings.get('mod_dir') or None,
+                                              filetypes=[('Mod package', '*.zip'), ('All files', '*.*')])
         if not path:
             return
         self.settings['mod_dir'] = os.path.dirname(path)
@@ -1590,6 +1600,18 @@ class App(object):
                                       len(plan), '' if len(plan) == 1 else 's', listing, warn)):
             return
         self._install_package(path)
+
+    def _files_dropped(self, paths):
+        """Mod .zip files or mod folders dropped onto the Mods list: install each (newer versions offer Update)."""
+        self.left_tabs.select(2)
+        ok = [p for p in paths if p.lower().endswith('.zip') or os.path.isdir(p)]
+        for p in paths:
+            if p not in ok:
+                self.log('Not a mod package (.zip or folder), skipped: %s' % p)
+        if ok:
+            self.log('Dropped %d mod%s onto the list.' % (len(ok), '' if len(ok) == 1 else 's'))
+        for p in ok:
+            self.install_mod(p)
 
     def update_mod_pick(self):
         """Update Mod... button: pick the new version for the selected mod."""
