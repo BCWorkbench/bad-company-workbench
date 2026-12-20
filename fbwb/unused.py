@@ -17,6 +17,7 @@ from . import fbrb, dbxedit
 
 GUID = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 PRINTABLE = re.compile(br'[\x20-\x7e]{6,}')
+WAVE_DATA = re.compile(r'_wavedata\w*$')   # a sound's streamed data (X_waveDataSns_1) belongs to X_wave
 LEVEL_COPY = re.compile(r'^levels/[^/]+/(emitters/.*)$')   # a level's own copy of a shared effect
 LEVEL_TOP = re.compile(r'^levels/[^/]+(/[^/]+|_description)$')  # a level's own main files: loaded with the level
 LOD = re.compile(r'_lod\d+_(data|soot)$')     # a model's detail levels and their soot (scorch) meshes
@@ -138,6 +139,8 @@ def analyze(scans):
         m = LEVEL_COPY.match(k)
         if m:
             cands.append(m.group(1))             # referred to by its shared name
+        if WAVE_DATA.search(k):
+            cands.append(WAVE_DATA.sub('_wave', k))  # streamed sound data is used through its sound
         for c in cands:
             u = users.get(c)
             if u and (len(u) > 1 or k not in u):  # someone OTHER than the file itself names it
@@ -161,6 +164,19 @@ def analyze(scans):
     engine.sort(key=lambda r: r['name'].lower())
     textures.sort(key=lambda r: r['name'].lower())
 
+    # material names inside compiled shader databases ("<mesh>/<shader name>" strings): a mesh's reference to
+    # one of these is found, even though there is no file of that name
+    shader_names = set()
+    for rel, sc in scans.items():
+        for fk, strs in sc['strings'].items():
+            w = where.get(fk + '.res') or where.get(fk)
+            if w is None or w[1] not in SHADER_DB_TYPES:
+                continue
+            for x in strs:
+                i = x.find('/')
+                while i >= 0:
+                    shader_names.add(x[i + 1:])
+                    i = x.find('/', i + 1)
     known = set(where)
     known.update(m.group(1) for m in (LEVEL_COPY.match(k) for k in where) if m)
     missing = {}
@@ -178,6 +194,8 @@ def analyze(scans):
                 continue
         else:
             continue                              # plain strings are not always file names
+        if target in shader_names:
+            continue
         missing.setdefault(target, set()).update(us)
     miss = [{'name': t, 'referenced_by': sorted(missing[t])[:20], 'count': len(missing[t])}
             for t in sorted(missing)]

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+- Find Unused Content is more accurate on Bad Company 1:
+  - A sound's streamed data (`..._waveDataSns_1`) counts as used when its sound is. That removes about 19,600 voice and sound files that were wrongly listed as unreferenced.
+  - Material names a model uses are looked up inside the level's compiled shader files, so they no longer show up as missing files.
+
 ## 0.14
 - **Find Unused Content...** (Mods tab): scans every archive of the open game and saves a report of files nothing refers to (candidates for cut or leftover content) and references to files that aren't in the game (often cut content). Works on Bad Company 2 and on the Bad Company 1 PC recomp's archives. A level's copies of shared effects, a model's detail levels and soot meshes, and files the engine loads by convention are not counted as unused. The first scan reads every dbx once; later ones take seconds.
 
