@@ -3,7 +3,7 @@ rem Builds the Windows .exe version of Bad Company Workbench into "dist\Bad Comp
 rem Needs Python 3 (64-bit, from python.org) on this computer. Double-click to run.
 cd /d "%~dp0"
 python -m pip install --upgrade pyinstaller || goto fail
-python -m PyInstaller --noconfirm --clean --windowed --name "Bad Company Workbench" --collect-submodules fbwb BCWorkbench.pyw || goto fail
+python -m PyInstaller --noconfirm --clean --windowed --name "Bad Company Workbench" --icon fbwb\icon.ico --collect-submodules fbwb --collect-data fbwb BCWorkbench.pyw || goto fail
 copy /Y README.txt "dist\Bad Company Workbench\" >NUL
 copy /Y CHANGELOG.md "dist\Bad Company Workbench\" >NUL
 copy /Y LICENSE "dist\Bad Company Workbench\" >NUL

@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.17.1'
+VERSION = '0.17.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -155,6 +155,11 @@ class App(object):
         self.current = None         # selected file: (archive rel/abs, entry name)
 
         root.title('%s %s' % (APP_NAME, VERSION))
+        if sys.platform.startswith('win'):
+            try:   # the grenade-and-wrench icon, for this window and every dialog
+                root.iconbitmap(default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.ico'))
+            except Exception:
+                pass
         root.geometry(self.settings.get('geometry', '1280x800'))
         root.minsize(900, 560)
         root.protocol('WM_DELETE_WINDOW', self._on_close)

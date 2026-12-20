@@ -23,7 +23,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pyinstaller
-          python -m PyInstaller --noconfirm --clean --windowed --name "Bad Company Workbench" --collect-submodules fbwb BCWorkbench.pyw
+          python -m PyInstaller --noconfirm --clean --windowed --name "Bad Company Workbench" --icon fbwb/icon.ico --collect-submodules fbwb --collect-data fbwb BCWorkbench.pyw
           Copy-Item README.txt, CHANGELOG.md, LICENSE "dist/Bad Company Workbench/"
           $ver = python -c "from fbwb.app import VERSION; print(VERSION)"
           $zip = "Bad_Company_Workbench_${ver}_Windows.zip"

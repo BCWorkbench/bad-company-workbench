@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.2
+- **New icon**: an olive frag grenade with a wrench, on the window, every dialog and the .exe.
+
 ## 0.17.1
 - **Windows .exe version**: Bad Company Workbench now also comes as a normal Windows program (`Bad_Company_Workbench_x_Windows.zip`). Unzip it anywhere and run `Bad Company Workbench.exe`; no Python needed. The Python version still works as before.
 - Updates know which version you have: the .exe updates from the Windows download, the Python version from the regular one. An .exe update closes Workbench, swaps the files and starts the new version by itself.
