@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.7
+- The Mods list has a **#** column showing each mod's place in the order: when two mods replace the same file the higher # wins, and edits (patches) to the same dbx are applied in # order.
+
 ## 0.13.6
 - **No more freezing when installing or dropping big patch mods.** Working out what a mod changes now runs in the background (busy cursor, queue) before the Install question, instead of locking the window.
 - **Much faster with patch mods**: the original files a patch needs are read in one pass per archive (several archives at once), and each distinct original is patched once. Supply Crate Extras v2 on four level archives: 301 s -> 5.5 s the first time, 1 s after that.

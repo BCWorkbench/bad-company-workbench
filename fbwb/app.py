@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.13.6'
+VERSION = '0.13.7'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -256,17 +256,17 @@ class App(object):
         ttk.Button(mbar, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
         mbox = self._scrolled_box(mf)
-        self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'name', 'version', 'author', 'archives', 'when'),
+        self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
         self.mod_list.tag_configure('off', foreground='#999')
         # the tree column (#0) holds each row's trash can
         self.mod_list.heading('#0', text='')
         self.mod_list.column('#0', width=34, minwidth=34, stretch=False, anchor='center')
-        for c, t, w, st in (('on', 'On', 40, False), ('upd', '', 74, False), ('name', 'Mod', 220, True), ('version', 'Version', 60, False),
+        for c, t, w, st in (('on', 'On', 40, False), ('upd', '', 74, False), ('num', '#', 34, False), ('name', 'Mod', 220, True), ('version', 'Version', 60, False),
                             ('author', 'Author', 100, False), ('archives', 'Archives', 70, False),
                             ('when', 'Installed', 120, False)):
             self.mod_list.heading(c, text=t)
-            self.mod_list.column(c, width=w, stretch=st, anchor='center' if c in ('on', 'upd') else 'w')
+            self.mod_list.column(c, width=w, stretch=st, anchor='center' if c in ('on', 'upd', 'num') else 'w')
         self._add_scrollbars(mbox, self.mod_list)
         mbox.pack(fill='both', expand=True)
         self.mod_list.bind('<<TreeviewSelect>>', self._on_mod_select)
@@ -1533,13 +1533,14 @@ class App(object):
             on = mods.ModManager.is_enabled(m)
             mark = u'\u231b' if m['package'] in self.pending else (CHECK_ON if on else CHECK_OFF)
             self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=() if on else ('off',),
-                                 values=(mark, 'Update', m['name'], m.get('version', ''),
+                                 values=(mark, 'Update', i + 1, m['name'], m.get('version', ''),
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
         n = len(self.mods.installed)
         on = sum(1 for m in self.mods.installed if mods.ModManager.is_enabled(m))
         self.mod_note.set('%d mod%s installed, %d turned on. Drag mod .zip files onto this list to install them. Click the box in the On column to turn a mod off or on: '
-                          'off takes it out of the game files but keeps it on this list. When two mods change the '
-                          'same file, the one lower in the list wins.' % (n, '' if n == 1 else 's', on))
+                          'off takes it out of the game files but keeps it on this list. When two mods replace the '
+                          'same file, the higher # wins; edits (patches) to the same dbx are applied in # order.'
+                          % (n, '' if n == 1 else 's', on))
         self.btn_uninstall.configure(state='disabled')
         self.btn_toggle.configure(state='disabled', text='Disable')
         self.btn_update.configure(state='disabled')
