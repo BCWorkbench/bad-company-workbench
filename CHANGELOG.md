@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.6
+- **No more freezing when installing or dropping big patch mods.** Working out what a mod changes now runs in the background (busy cursor, queue) before the Install question, instead of locking the window.
+- **Much faster with patch mods**: the original files a patch needs are read in one pass per archive (several archives at once), and each distinct original is patched once. Supply Crate Extras v2 on four level archives: 301 s -> 5.5 s the first time, 1 s after that.
+
 ## 0.13.5
 - **Patches from different mods now stack.** When two mods patch the same dbx file (for example MA37's scope and FOV edits and a supply crate mod both editing the AEK), both sets of edits are applied, in list order. Before, the lower mod's version replaced the other's.
 

@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.13.5'
+VERSION = '0.13.6'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -1571,10 +1571,23 @@ class App(object):
         self.settings['mod_dir'] = os.path.dirname(path)
         try:
             pkg = mods.Package(path)
-            plan, missing = self.mods.plan(pkg)
         except Exception as ex:
             messagebox.showerror(APP_NAME, 'This mod package cannot be used:\n%s' % ex)
             return
+        # working out what the mod changes can take a while (patches read the original files), so it runs in
+        # the background like any other job; the questions come when it's done
+        box = {}
+
+        def work():
+            box['plan'] = self.mods.plan(pkg)
+            return box['plan']
+
+        def checked(res):
+            self.status_var.set('Ready')
+            self._confirm_install(path, pkg, res[0], res[1])
+        self._run('Checking "%s"...' % pkg.name, work, checked)
+
+    def _confirm_install(self, path, pkg, plan, missing):
         if not plan:
             messagebox.showerror(APP_NAME, 'None of the files in "%s" match anything in this game.' % pkg.name)
             return

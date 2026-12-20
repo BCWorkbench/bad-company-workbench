@@ -1,4 +1,4 @@
-Bad Company Workbench 0.13.5 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.13.6 - mod tool for Battlefield: Bad Company 2 (PC)
 ======================================================================
 
 Start: double-click BCWorkbench.pyw

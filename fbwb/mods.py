@@ -486,6 +486,12 @@ class ModManager(object):
             hit = lookup.get(disp.lower())
             stored, typ = hit if hit else display_to_stored(disp, types)
             plan.setdefault(rel, {})[stored] = (typ, data)
+        want = []
+        for disp in pkg.patches:
+            hit = lookup.get(disp.lower())
+            if hit:
+                want += [(rel, hit[0]) for rel, n, t, s in self.index.copies_of(hit[0]) if t == hit[1]]
+        self._prefetch_originals(want)
         for disp, text in sorted(pkg.patches.items()):
             hit = lookup.get(disp.lower())
             if not hit:
@@ -494,11 +500,16 @@ class ModManager(object):
             stored, typ = hit
             ops = parse_patch(text)
             done = 0
+            same = {}                     # copies are usually identical: patch each distinct original once
             for rel, n, t, s in self.index.copies_of(stored):
                 if t != typ:
                     continue
                 try:
-                    data = Patched(apply_patch(self._original_bytes(rel, stored), ops))
+                    orig = self._original_bytes(rel, stored)
+                    key = hashlib.sha1(orig).digest()
+                    if key not in same:
+                        same[key] = apply_patch(orig, ops)
+                    data = Patched(same[key])
                     data.ops = ops
                 except (PatchError, Exception) as ex:
                     self.redirected.append('%s in %s: patch not applied (%s)' % (disp, rel, ex))
@@ -513,12 +524,7 @@ class ModManager(object):
         """A file as it is before any mod: from the backup when there is one, else from the game.
         Kept in a small on-disk cache (keyed to the source archive's size and date), because reading
         one file out of a big level archive means unpacking it up to that file."""
-        bak = os.path.join(self.backup_root, *rel.split('/'))
-        path = bak if os.path.exists(bak) else self.index.full_path(rel)
-        st = os.stat(path)
-        key = hashlib.sha1(('%s|%s|%d|%d' % (rel.lower(), stored, st.st_size, int(st.st_mtime)))
-                           .encode('utf-8')).hexdigest()
-        cpath = os.path.join(self.orig_cache, key + '.bin')
+        cpath, path = self._orig_paths(rel, stored)
         try:
             fh = open(cpath, 'rb')
             data = fh.read()
@@ -528,9 +534,66 @@ class ModManager(object):
             pass
         a = fbrb.Archive(path)
         data = a.read(a.find(stored))
+        self._store_orig(cpath, data)
+        return data
+
+    def _orig_paths(self, rel, stored):
+        """(cache file, archive to read it from) for the unmodded copy of one file."""
+        bak = os.path.join(self.backup_root, *rel.split('/'))
+        path = bak if os.path.exists(bak) else self.index.full_path(rel)
+        st = os.stat(path)
+        key = hashlib.sha1(('%s|%s|%d|%d' % (rel.lower(), stored, st.st_size, int(st.st_mtime)))
+                           .encode('utf-8')).hexdigest()
+        return os.path.join(self.orig_cache, key + '.bin'), path
+
+    def _prefetch_originals(self, wanted):
+        """Reads every not-yet-cached original in wanted [(rel, stored)] with ONE pass per archive (a few
+        archives at a time). Reading files one by one would unpack a big level archive once per file."""
+        import threading
+        todo = {}
+        for rel, stored in set(wanted):
+            try:
+                cpath, path = self._orig_paths(rel, stored)
+            except OSError:
+                continue
+            if not os.path.exists(cpath):
+                todo.setdefault(path, []).append((stored, cpath))
+        if not todo:
+            return
+        jobs = sorted(todo.items(), key=lambda kv: -os.path.getsize(kv[0]))
+        lock = threading.Lock()
+
+        def worker():
+            while True:
+                with lock:
+                    if not jobs:
+                        return
+                    path, items = jobs.pop(0)
+                try:
+                    a = fbrb.Archive(path)
+                    ents = dict((stored, a.find(stored)) for stored, _c in items)
+                    got = a.read_many([e for e in ents.values() if e is not None])
+                    for stored, cpath in items:
+                        e = ents.get(stored)
+                        if e is not None and e in got:
+                            self._store_orig(cpath, got[e])
+                except Exception:
+                    pass                                   # those files are read one by one later
+
+        n = max(1, min(4 if sys.version_info[0] >= 3 else 2, len(jobs)))
+        threads = [threading.Thread(target=worker) for _ in range(n)]
+        for t in threads:
+            t.daemon = True
+            t.start()
+        for t in threads:
+            t.join()
+
+    def _store_orig(self, cpath, data):
         try:
-            if not os.path.isdir(self.orig_cache):
-                os.makedirs(self.orig_cache)
+            os.makedirs(self.orig_cache)
+        except OSError:
+            pass                                           # already there (or made by another thread)
+        try:
             tmp = cpath + '.tmp'
             fh = open(tmp, 'wb')
             fh.write(data)
@@ -540,7 +603,6 @@ class ModManager(object):
             os.rename(tmp, cpath)
         except (IOError, OSError):
             pass
-        return data
 
     def _match_archive(self, arc):
         """Finds the archive a mod folder means. 'level-00.fbrb' is the one in the game's data folder;
