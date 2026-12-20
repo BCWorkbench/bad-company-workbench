@@ -1,7 +1,8 @@
 # Changelog
 
 ## 0.17.2
-- **New icon**: an olive pineapple grenade behind a crossed combination wrench and M16-style rifle, on the window, every dialog and the .exe.
+- **New icon**: a realistic olive pineapple grenade behind a crossed combination wrench and M16-style rifle, on the window, every dialog and the .exe.
+- Releases: both downloads (the Windows .exe and the Python version) are now built and attached by GitHub when a release is published, and `publish/Publish Release.bat` publishes a new version in one double-click.
 
 ## 0.17.1
 - **Windows .exe version**: Bad Company Workbench now also comes as a normal Windows program (`Bad_Company_Workbench_x_Windows.zip`). Unzip it anywhere and run `Bad Company Workbench.exe`; no Python needed. The Python version still works as before.

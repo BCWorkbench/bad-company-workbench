@@ -1,5 +1,5 @@
 # Builds the Windows .exe version on GitHub's Windows machines.
-# - Publishing a release: the Windows zip is built and attached to that release automatically.
+# - Publishing a release: the Windows zip and the Python zip are built and attached to that release automatically.
 # - Actions tab > "Build Windows exe" > "Run workflow": builds it as a download on the run page.
 name: Build Windows exe
 
@@ -29,6 +29,19 @@ jobs:
           $zip = "Bad_Company_Workbench_${ver}_Windows.zip"
           Compress-Archive -Force -Path "dist/Bad Company Workbench" -DestinationPath "dist/$zip"
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # the Python version too
+          $py = "Bad Company Workbench $ver"
+          New-Item -ItemType Directory -Force "pyzip/$py/fbwb" | Out-Null
+          Copy-Item BCWorkbench.pyw, README.txt, CHANGELOG.md, FEATURES.md, LICENSE "pyzip/$py/"
+          Copy-Item fbwb/*.py, fbwb/icon.ico "pyzip/$py/fbwb/"
+          Compress-Archive -Force -Path "pyzip/$py" -DestinationPath "dist/Bad_Company_Workbench_${ver}.zip"
+          "PYZIP=Bad_Company_Workbench_${ver}.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Check the publish script
+        shell: powershell
+        run: |
+          $errs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\publish\Publish Release.ps1", [ref]$null, [ref]$errs) | Out-Null
+          if ($errs) { $errs | ForEach-Object { Write-Host $_ }; throw "Publish Release.ps1 has errors" }
       - name: Smoke test (the exe starts)
         shell: pwsh
         run: |
@@ -39,10 +52,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: dist/${{ env.ZIP }}
+          path: |
+            dist/${{ env.ZIP }}
+            dist/${{ env.PYZIP }}
       - name: Attach to the release
         if: github.event_name == 'release'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "dist/${{ env.ZIP }}" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "dist/${{ env.ZIP }}" "dist/${{ env.PYZIP }}" --clobber
