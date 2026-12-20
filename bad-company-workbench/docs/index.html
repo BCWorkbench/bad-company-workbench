@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bad Company Workbench — mod tool for Battlefield: Bad Company 2</title>
+<meta name="description" content="One app to browse, mod and play Battlefield: Bad Company 2 on PC: archive browser, mod manager that reaches every bundle, game settings and one-click updates.">
+<style>
+  :root {
+    --bg: #17181a; --panel: #1f2023; --panel2: #2a2c30; --line: #34373c;
+    --fg: #e4e4e4; --dim: #9aa0a6; --accent: #d9a441; --accent2: #4a8ad6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  nav { border-bottom: 1px solid var(--line); background: rgba(23,24,26,.92); position: sticky; top: 0; z-index: 5;
+        backdrop-filter: blur(6px); }
+  nav .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
+  nav .brand { font-weight: 700; letter-spacing: .02em; color: var(--fg); }
+  nav .brand span { color: var(--accent); }
+  nav .links { margin-left: auto; display: flex; gap: 20px; font-size: 15px; }
+  nav .links a { color: var(--dim); }
+  nav .links a:hover { color: var(--fg); text-decoration: none; }
+
+  header.hero { padding: 72px 0 40px; }
+  .hero h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -.01em; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p.lead { font-size: 19px; color: var(--dim); max-width: 680px; margin: 0 0 28px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 6px; font-weight: 600; border: 1px solid var(--line); }
+  .btn.primary { background: var(--accent); color: #1a1406; border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.08); text-decoration: none; }
+  .btn.ghost { color: var(--fg); background: var(--panel2); }
+  .btn.ghost:hover { background: #33363b; text-decoration: none; }
+  .small { font-size: 14px; color: var(--dim); }
+
+  .shot { margin: 40px 0 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+          box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .shot img { display: block; width: 100%; height: auto; }
+
+  section { padding: 64px 0 8px; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  section > .wrap > p.sub { color: var(--dim); margin: 0 0 28px; max-width: 720px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--dim); font-size: 15px; }
+  .card .tag { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+               color: var(--accent2); margin-bottom: 6px; }
+
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+  ol.steps li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+                padding: 16px 20px 16px 64px; position: relative; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 20px; top: 14px; width: 30px; height: 30px;
+                        border-radius: 50%; background: var(--panel2); color: var(--accent); font-weight: 700;
+                        display: grid; place-items: center; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; font-size: 14px;
+         font-family: Consolas, "Cascadia Mono", monospace; }
+
+  table.cmp { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+              border-radius: 8px; overflow: hidden; font-size: 15px; }
+  table.cmp th, table.cmp td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.cmp th { background: var(--panel2); font-weight: 600; }
+  table.cmp td.y { color: #7bd389; font-weight: 600; }
+  table.cmp td.n { color: var(--dim); }
+  table.cmp tr:last-child td { border-bottom: 0; }
+
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 20px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--dim); margin: 10px 0 0; }
+
+  footer { border-top: 1px solid var(--line); margin-top: 72px; padding: 28px 0 40px; color: var(--dim); font-size: 14px; }
+  footer p { margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">Bad Company <span>Workbench</span></a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#start">Get started</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/BCWorkbench/bad-company-workbench">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>One app to <em>browse, mod and play</em> Battlefield: Bad Company 2.</h1>
+    <p class="lead">Bad Company Workbench opens every game archive, installs mods into every place a file lives
+      (weapon bundles included), turns mods on and off with a checkbox, edits your graphics settings and starts the game.
+      It replaces the BFBC2 Toolkit and Mod Loader in one window.</p>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/BCWorkbench/bad-company-workbench/releases/latest">Download the latest version</a>
+      <a class="btn ghost" href="#start">How to install</a>
+      <span class="small">Free and open source (GPL v3) · Windows · Python 2.7 or 3</span>
+    </div>
+    <div class="shot"><img src="screenshot.png" alt="Bad Company Workbench in dark mode, showing the Mods tab with an installed mod" width="1280" height="800"></div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="sub">Everything the BFBC2 Toolkit and Mod Loader did, plus the things modders kept working around.</p>
+    <div class="grid">
+      <div class="card"><div class="tag">Browse</div><h3>Every archive, searchable</h3>
+        <p>Scans the whole game (1,000+ archives, 700,000 files) and finds any file in seconds. Preview text and
+          binary .dbx files as readable XML, export files, extract archives, and find every copy of a file.</p></div>
+      <div class="card"><div class="tag">Mods</div><h3>Reaches every copy</h3>
+        <p>Replace Everywhere puts your file into every archive that holds it, including the async weapon bundles
+          the old Mod Loader can't touch, so a weapon swap doesn't revert after a death or checkpoint.</p></div>
+      <div class="card"><div class="tag">Mods</div><h3>On and off with a checkbox</h3>
+        <p>Install mods from Nexus and the Mod Loader format, tick them on or off, and delete them with the trash can.
+          When two mods change the same file, the lower one wins. Originals are always backed up.</p></div>
+      <div class="card"><div class="tag">Mods</div><h3>Import from the Mod Loader</h3>
+        <p>Point it at your BFBC2 Mod Loader folder and bring your existing mods across in one go.</p></div>
+      <div class="card"><div class="tag">Create</div><h3>Make shareable mods</h3>
+        <p>Add your changed files, fill in name and version, and save a .zip anyone can install with one click.</p></div>
+      <div class="card"><div class="tag">Play</div><h3>Game settings and launch</h3>
+        <p>Resolution from your monitor's real modes, VSync, field of view, DirectX version and every advanced graphics
+          option, all with a backup of your settings.ini. Then Play Game.</p></div>
+      <div class="card"><div class="tag">App</div><h3>Light, dark or match Windows</h3>
+        <p>A dark mode that follows your Windows setting, a full event log saved to disk, and paste that works everywhere.</p></div>
+      <div class="card"><div class="tag">App</div><h3>Updates itself</h3>
+        <p>Checks for new versions at start-up, shows what changed, and installs with one click. Your previous version
+          is kept in a backup folder.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Compared with the old tools</h2>
+    <p class="sub">With thanks to Heico, whose BFBC2 Toolkit and Mod Loader showed the way.</p>
+    <table class="cmp">
+      <tr><th></th><th>BFBC2 Toolkit</th><th>BFBC2 Mod Loader</th><th>Bad Company Workbench</th></tr>
+      <tr><td>Browse and extract archives</td><td class="y">Yes</td><td class="n">—</td><td class="y">Yes</td></tr>
+      <tr><td>Search all archives at once</td><td class="n">—</td><td class="n">—</td><td class="y">Yes</td></tr>
+      <tr><td>Install Nexus mods</td><td class="n">—</td><td class="y">Yes</td><td class="y">Yes (map mods coming)</td></tr>
+      <tr><td>Mods in async weapon bundles</td><td class="n">—</td><td class="n">—</td><td class="y">Yes</td></tr>
+      <tr><td>Turn mods on and off</td><td class="n">—</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+      <tr><td>Graphics settings editor</td><td class="n">—</td><td class="n">—</td><td class="y">Yes</td></tr>
+      <tr><td>Self-updating</td><td class="n">—</td><td class="n">—</td><td class="y">Yes</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Get started</h2>
+    <p class="sub">About two minutes.</p>
+    <ol class="steps">
+      <li><strong>Have Python.</strong> If you used the BFBC2 Toolkit you already have Python 2.7, which works.
+        Otherwise install Python 3 from <a href="https://www.python.org/downloads/">python.org</a>. Online updates
+        need Python 2.7.9 or newer.</li>
+      <li><strong>Download</strong> the latest <code>Bad_Company_Workbench_x.zip</code> from
+        <a href="https://github.com/BCWorkbench/bad-company-workbench/releases/latest">Releases</a> and unzip it anywhere.</li>
+      <li><strong>Start</strong> it by double-clicking <code>BCWorkbench.pyw</code>.</li>
+      <li><strong>Open Game Folder</strong> and choose your Bad Company 2 folder. The first scan takes a few seconds and is
+        cached after that.</li>
+      <li><strong>Install a mod</strong> from the Mods tab, then press <strong>Play Game</strong>.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <details><summary>Does it change my game files?</summary>
+      <p>Only when you install, turn on or off, or delete a mod, or use Replace Everywhere. Every archive is backed up
+        before its first change, and turning all mods off puts back the original files byte for byte. Restore Backups
+        puts everything back at once.</p></details>
+    <details><summary>Do I still need the BFBC2 Mod Loader?</summary>
+      <p>Only for map mods for now. Import your other mods into Workbench, then remove them from the Mod Loader so they
+        aren't applied twice.</p></details>
+    <details><summary>Is Bad Company 1 supported?</summary>
+      <p>Not yet. It's planned.</p></details>
+    <details><summary>Does it work online?</summary>
+      <p>Workbench is made for single player and private play. Don't use modded files on servers that don't allow them.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>Bad Company Workbench is free software under the GNU GPL v3. Archive and dbx formats as documented by Frankelstner;
+      feature set modeled on the BFBC2 Toolkit and BFBC2 Mod Loader by Heico.</p>
+    <p>A fan project, not affiliated with or endorsed by Electronic Arts or DICE. Battlefield and Bad Company are
+      trademarks of Electronic Arts Inc.</p>
+  </div>
+</footer>
+
+</body>
+</html>

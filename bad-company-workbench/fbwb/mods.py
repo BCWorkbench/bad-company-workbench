@@ -1,0 +1,483 @@
+# -*- coding: utf-8 -*-
+"""Mod packages: create, install and uninstall. Python 2.7 and 3.x.
+
+A mod package is a .zip holding:
+    ModInfo.ini                      name, author, version, summary (BFBC2 Mod Loader format)
+    Replace/<path inside archives>   replaces that file in EVERY archive that holds a copy
+                                     (e.g. Replace/Objects/Weapons/Handheld/RU_rgl_AEK971/RU_rgl_AEK971_Mesh.skinnedmeshset)
+    <archive path> FbRB/<path>       replaces or adds the file in that one archive only
+                                     (e.g. levels/sp_common/level-00 FbRB/Objects/...; same layout as
+                                     BFBC2 Mod Loader mods, so their folders work here too)
+File names use the BFBC2 Toolkit names (.skinnedmeshset, .meshdata, .itexture, .dbx ...).
+
+Installing backs up each archive before its first change. Uninstalling puts the
+original back and re-applies every other installed mod that touches it, in order.
+"""
+from __future__ import print_function
+
+import io
+import json
+import os
+import re
+import shutil
+import time
+import zipfile
+
+try:
+    from ConfigParser import RawConfigParser
+except ImportError:
+    from configparser import RawConfigParser
+
+from . import fbrb
+
+NON_RES_EXT = ('.dbx', '.bin', '.dbmanifest')
+
+
+class ModError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- names
+def known_types(index):
+    """{lowercase type: proper type} for every resource type seen in the game."""
+    types = {}
+    for files in index.archives.values():
+        for _n, t, _s in files:
+            if t not in ('<non-resource>', '*deleted*'):
+                types[t.lower()] = t
+    return types
+
+
+def display_to_stored(path, types):
+    """Toolkit-style name -> (stored name, type)."""
+    base, ext = os.path.splitext(path)
+    low = ext.lower()
+    if low in NON_RES_EXT:
+        return path, '<non-resource>'
+    if low == '.nonres':
+        return base + '.res', '<non-resource>'
+    t = types.get(low[1:])
+    if not t:
+        raise ModError('Unknown file type "%s" for %s' % (ext, path))
+    return base + '.res', t
+
+
+def _stored_lookup(index):
+    """{display name: stored name, type} built from the game index."""
+    table = {}
+    for files in index.archives.values():
+        for n, t, s in files:
+            if t == '*deleted*':
+                continue
+            d = fbrb.Entry(n, t, 0, 0, s).display_name
+            table.setdefault(d.lower(), (n, t))
+    return table
+
+
+# ---------------------------------------------------------------- packages
+def read_modinfo(text):
+    cp = RawConfigParser()
+    try:
+        cp.read_string(text)
+    except AttributeError:
+        cp.readfp(io.BytesIO(text.encode('utf-8')))
+    info = {}
+    if cp.has_section('ModInfo'):
+        for k, v in cp.items('ModInfo'):
+            info[k.lower()] = v.strip()
+    return info
+
+
+def modinfo_text(name, author='', version='1.00', summary='', link=''):
+    return ('[ModInfo]\r\nName = %s\r\nSummary = %s\r\nAuthor = %s\r\nVersion = %s\r\n'
+            'Type = mod\r\nMapID = \r\nImage = \r\nLink = %s\r\n') % (name, summary, author, version, link)
+
+
+class Package(object):
+    """A mod: a .zip, or a loose folder with ModInfo.ini (BFBC2 Mod Loader layout)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.skipped = []      # files that cannot be installed, with the reason
+        if os.path.isdir(path):
+            names, read = self._from_folder(path)
+        else:
+            z = zipfile.ZipFile(path)
+            try:
+                data = dict((n.replace('\\', '/'), z.read(n)) for n in z.namelist() if not n.endswith('/'))
+            finally:
+                z.close()   # close now so Windows can delete or move the zip later
+            names = sorted(data)
+            read = data.__getitem__
+        info_name = [n for n in names if n.split('/')[-1].lower() == 'modinfo.ini']
+        if not info_name:
+            raise ModError('No ModInfo.ini in %s' % os.path.basename(path))
+        info_name.sort(key=lambda n: n.count('/'))
+        self.prefix = info_name[0][:-len('ModInfo.ini')]
+        self.info = read_modinfo(read(info_name[0]).decode('utf-8', 'replace'))
+        self.everywhere = {}   # display path -> bytes
+        self.targeted = {}     # (archive path, display path) -> bytes
+        for n in names:
+            if not n.startswith(self.prefix):
+                continue
+            rel = n[len(self.prefix):]
+            low = rel.lower()
+            if low == 'modinfo.ini' or low.startswith('_docs/') or '/' not in rel:
+                continue
+            parts = rel.split('/')
+            if parts[0].lower() == 'replace':
+                self.everywhere['/'.join(parts[1:])] = read(n)
+                continue
+            for i, p in enumerate(parts[:-1]):
+                if p.endswith(' FbRB'):
+                    inner = '/'.join(parts[i + 1:])
+                    if inner.lower().endswith('.xml'):
+                        self.skipped.append((rel, 'XML text file; it needs converting to a binary .dbx first'))
+                    else:
+                        arc = '/'.join(parts[:i] + [p[:-5]]) + '.fbrb'
+                        self.targeted[(arc, inner)] = read(n)
+                    break
+            else:
+                self.skipped.append((rel, 'not inside a "Replace" or "... FbRB" folder'))
+        kind = self.info.get('type', 'mod').lower()
+        if kind not in ('', 'mod'):
+            raise ModError('"%s" is a %s, which Bad Company Workbench cannot install yet. Keep using the '
+                           'BFBC2 Mod Loader for it.' % (self.name, kind))
+        if not self.everywhere and not self.targeted:
+            raise ModError('%s has no files that can be installed.' % os.path.basename(path))
+
+    @staticmethod
+    def _from_folder(path):
+        names = []
+        for d, dirs, files in os.walk(path):
+            for fn in files:
+                names.append(os.path.relpath(os.path.join(d, fn), path).replace('\\', '/'))
+
+        def read(n):
+            fh = open(os.path.join(path, *n.split('/')), 'rb')
+            data = fh.read()
+            fh.close()
+            return data
+        return names, read
+
+    @property
+    def name(self):
+        return self.info.get('name') or os.path.splitext(os.path.basename(self.path.rstrip('/\\')))[0]
+
+
+def find_mods(folder, depth=3):
+    """Mods under a folder: any folder holding a ModInfo.ini (searched a few levels deep, so the
+    Mod Loader folder itself, its Mods folder or a Client/Server subfolder all work), and .zip files."""
+    found = []
+    if any(f.lower() == 'modinfo.ini' for f in os.listdir(folder)):
+        return [folder]
+
+    def walk(d, level):
+        for entry in sorted(os.listdir(d)):
+            full = os.path.join(d, entry)
+            if os.path.isdir(full):
+                try:
+                    inside = os.listdir(full)
+                except OSError:
+                    continue
+                if any(f.lower() == 'modinfo.ini' for f in inside):
+                    found.append(full)
+                elif level < depth:
+                    walk(full, level + 1)
+            elif entry.lower().endswith('.zip'):
+                try:
+                    z = zipfile.ZipFile(full)
+                    ok = any(n.replace('\\', '/').split('/')[-1].lower() == 'modinfo.ini' for n in z.namelist())
+                    z.close()
+                except Exception:
+                    ok = False
+                if ok:
+                    found.append(full)
+    walk(folder, 1)
+    return found
+
+
+def folder_to_zip(folder, zip_path):
+    z = zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED)
+    try:
+        for d, dirs, files in os.walk(folder):
+            for fn in files:
+                full = os.path.join(d, fn)
+                z.write(full, os.path.relpath(full, folder).replace('\\', '/'))
+    finally:
+        z.close()
+
+
+def create_package(zip_path, name, files, author='', version='1.00', summary=''):
+    """files: list of (display path inside archives, local file path) -> Replace/ entries."""
+    z = zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED)
+    try:
+        z.writestr('ModInfo.ini', modinfo_text(name, author, version, summary))
+        for inner, local in files:
+            z.write(local, 'Replace/' + inner.replace('\\', '/'))
+    finally:
+        z.close()
+
+
+# ---------------------------------------------------------------- install state
+class ModManager(object):
+    def __init__(self, index, state_dir, backup_root, log=None):
+        self.index = index
+        self.state_dir = state_dir
+        self.backup_root = backup_root
+        self.log = log or (lambda m: None)
+        self.state_path = os.path.join(state_dir, 'installed.json')
+        self.store = os.path.join(state_dir, 'packages')
+        for d in (state_dir, self.store):
+            if not os.path.isdir(d):
+                os.makedirs(d)
+        self.installed = self._load()
+
+    def _load(self):
+        try:
+            fh = open(self.state_path)
+            data = json.load(fh)
+            fh.close()
+            return data.get('mods', [])
+        except Exception:
+            return []
+
+    def _save(self):
+        fh = open(self.state_path, 'w')
+        json.dump({'game': self.index.root, 'mods': self.installed}, fh, indent=1)
+        fh.close()
+
+    # plan ---------------------------------------------------------------
+    def plan(self, pkg):
+        """Returns ({archive rel: {stored name: (type, bytes)}}, [names not found])."""
+        lookup = _stored_lookup(self.index)
+        types = known_types(self.index)
+        plan = {}
+        missing = []
+        self.redirected = []
+        for disp, data in sorted(pkg.everywhere.items()):
+            hit = lookup.get(disp.lower())
+            if not hit:
+                missing.append(disp)
+                continue
+            stored, typ = hit
+            for rel, n, t, s in self.index.copies_of(stored):
+                if t == typ:
+                    plan.setdefault(rel, {})[stored] = (typ, data)
+        for (arc, disp), data in sorted(pkg.targeted.items()):
+            rel = self._match_archive(arc)
+            if not rel:
+                # This game has no such archive (e.g. no top-level level-00.fbrb in a Dist/Package layout):
+                # put the file into every archive that holds a copy of it instead.
+                hit = lookup.get(disp.lower())
+                copies = [c for c in self.index.copies_of(hit[0]) if c[2] == hit[1]] if hit else []
+                if not copies:
+                    missing.append('%s -> wants archive "%s", which this game folder does not have, and no '
+                                   'other archive holds this file' % (disp, arc))
+                    continue
+                self.redirected.append('%s: no %s here, used every copy (%d archives)' % (disp, arc, len(copies)))
+                for c in copies:
+                    plan.setdefault(c[0], {})[hit[0]] = (hit[1], data)
+                continue
+            hit = lookup.get(disp.lower())
+            stored, typ = hit if hit else display_to_stored(disp, types)
+            plan.setdefault(rel, {})[stored] = (typ, data)
+        return plan, missing
+
+    def _match_archive(self, arc):
+        """Finds the archive a mod folder means. 'level-00.fbrb' is the one in the game's data folder;
+        the Package copy wins when there is one, because that is the copy the game loads."""
+        arc = arc.lower().lstrip('/')
+        names = dict((r.lower(), r) for r in self.index.archives)
+        for base in ('package/', 'dist/win32/', 'win32/', ''):
+            if base + arc in names:
+                return names[base + arc]
+        return None
+
+    # apply --------------------------------------------------------------
+    def _backup(self, rel):
+        bak = os.path.join(self.backup_root, *rel.split('/'))
+        if not os.path.exists(bak):
+            if not os.path.isdir(os.path.dirname(bak)):
+                os.makedirs(os.path.dirname(bak))
+            shutil.copy2(self.index.full_path(rel), bak)
+            self.log('Backed up %s' % rel)
+        return bak
+
+    def _apply(self, rel, change):
+        """change: {stored name: (type, bytes)}; existing files are replaced, others added."""
+        full = self.index.full_path(rel)
+        present = set(e.name for e in fbrb.Archive(full).entries if e.type != '*deleted*')
+        replace = dict((n, d) for n, (t, d) in change.items() if n in present)
+        add = [(n, t, d) for n, (t, d) in sorted(change.items()) if n not in present]
+        fbrb.modify_archive(full, full, replace, add, level=self._level(full))
+
+    def install(self, pkg_path, progress=None):
+        pkg = Package(pkg_path)
+        plan, missing = self.plan(pkg)
+        if not plan:
+            raise ModError('None of the files in this mod match anything in the game.\n' + '\n'.join(missing[:10]))
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        keep = os.path.join(self.store, re.sub(r'[^A-Za-z0-9._-]+', '_', pkg.name) + '_' + stamp + '.zip')
+        if os.path.isdir(pkg_path):
+            folder_to_zip(pkg_path, keep)
+        else:
+            shutil.copy2(pkg_path, keep)
+        rels = sorted(plan)
+        for i, rel in enumerate(rels):
+            self._backup(rel)
+            self._apply(rel, plan[rel])
+            if progress:
+                progress(i + 1, len(rels), rel)
+        self.installed.append({'name': pkg.name, 'version': pkg.info.get('version', ''),
+                               'author': pkg.info.get('author', ''), 'summary': pkg.info.get('summary', ''),
+                               'package': keep, 'archives': rels,
+                               'installed': time.strftime('%Y-%m-%d %H:%M')})
+        self._save()
+        return rels, missing
+
+    # rebuild ----------------------------------------------------------
+    @staticmethod
+    def is_enabled(mod):
+        return mod.get('enabled', True)
+
+    def _plan_for(self, mod, cache):
+        key = mod['package']
+        if key not in cache:
+            cache[key] = self.plan(Package(key))[0]
+        return cache[key]
+
+    def rebuild(self, rel, cache=None):
+        """Rebuilds one archive from its original plus every enabled mod that touches it, in list order.
+        All mods are merged first (later ones win) and written in ONE pass straight from the backup."""
+        cache = {} if cache is None else cache
+        full = self.index.full_path(rel)
+        bak = os.path.join(self.backup_root, *rel.split('/'))
+        users = [m for m in self.installed if self.is_enabled(m) and rel in m['archives']]
+        if not users:
+            if os.path.exists(bak):
+                shutil.copy2(bak, full)
+                os.remove(bak)
+            return
+        self._backup(rel)
+        merged = {}
+        for m in users:
+            merged.update(self._plan_for(m, cache).get(rel, {}))
+        present = set(e.name for e in fbrb.Archive(bak).entries if e.type != '*deleted*')
+        replace = dict((n, d) for n, (t, d) in merged.items() if n in present)
+        add = [(n, t, d) for n, (t, d) in sorted(merged.items()) if n not in present]
+        fbrb.modify_archive(bak, full, replace, add, level=self._level(bak))
+
+    @staticmethod
+    def _level(path):
+        # big level archives: fastest compression (the game doesn't care, it only costs a little disk space)
+        return 1 if os.path.getsize(path) > 64 * 1024 * 1024 else 6
+
+    def _rebuild_all(self, rels, progress=None):
+        """Rebuilds archives a few at a time (one per CPU core, up to 4): each rebuild mostly waits on
+        zlib, which runs outside Python's lock, so this scales with cores."""
+        import threading
+        rels = sorted(set(rels))
+        if not rels:
+            return rels
+        cache = {}
+        for m in self.installed:                      # plan every mod once, before the threads start
+            if self.is_enabled(m) and set(m['archives']) & set(rels):
+                self._plan_for(m, cache)
+        try:
+            import multiprocessing
+            cores = multiprocessing.cpu_count()
+        except Exception:
+            cores = 2
+        workers = max(1, min(4, cores, len(rels)))
+        # biggest archives first so the long ones don't end up last on a single thread
+        todo = sorted(rels, key=lambda r: -self._size(r))
+        lock = threading.Lock()
+        state = {'done': 0, 'error': None}
+
+        def worker():
+            while True:
+                with lock:
+                    if not todo or state['error']:
+                        return
+                    rel = todo.pop(0)
+                try:
+                    self.rebuild(rel, cache)
+                except Exception as ex:
+                    import traceback
+                    with lock:
+                        state['error'] = (rel, ex, traceback.format_exc())
+                    return
+                with lock:
+                    state['done'] += 1
+                    n = state['done']
+                if progress:
+                    progress(n, len(rels), rel)
+
+        threads = [threading.Thread(target=worker) for _ in range(workers)]
+        for t in threads:
+            t.daemon = True
+            t.start()
+        for t in threads:
+            t.join()
+        if state['error']:
+            rel, ex, tb = state['error']
+            raise ModError('Rebuilding %s failed: %s\n%s' % (rel, ex, tb))
+        return rels
+
+    def _size(self, rel):
+        try:
+            return os.path.getsize(self.index.full_path(rel))
+        except OSError:
+            return 0
+
+    def set_enabled(self, idx, enabled, progress=None):
+        mod = self.installed[idx]
+        if self.is_enabled(mod) == enabled:
+            return []
+        rels = list(mod['archives'])
+        if enabled:
+            plan, _ = self.plan(Package(mod['package']))   # pick up archives that are new since install
+            rels = sorted(set(rels) | set(plan))
+            mod['archives'] = sorted(plan) or mod['archives']
+        mod['enabled'] = enabled
+        self._save()
+        return self._rebuild_all(rels, progress)
+
+    def uninstall(self, idx, progress=None):
+        mod = self.installed.pop(idx)
+        self._save()
+        # a disabled mod is already out of the game files: nothing to rebuild
+        rels = self._rebuild_all(mod['archives'], progress) if self.is_enabled(mod) else []
+        try:
+            os.remove(mod['package'])
+        except OSError:
+            pass
+        return rels
+
+    def uninstall_many(self, idxs, progress=None):
+        """Removes several mods and rebuilds each affected archive only once."""
+        idxs = sorted(set(idxs), reverse=True)
+        gone = [self.installed.pop(i) for i in idxs]
+        self._save()
+        rels = set()
+        for m in gone:
+            if self.is_enabled(m):
+                rels.update(m['archives'])
+        done = self._rebuild_all(rels, progress) if rels else []
+        for m in gone:
+            try:
+                os.remove(m['package'])
+            except OSError:
+                pass
+        return [m['name'] for m in gone], done
+
+    def forget_all(self):
+        """Called after every backup was restored by hand."""
+        for m in self.installed:
+            try:
+                os.remove(m['package'])
+            except OSError:
+                pass
+        self.installed = []
+        self._save()
