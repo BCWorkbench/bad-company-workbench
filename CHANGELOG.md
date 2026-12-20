@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.5
+- **Patches from different mods now stack.** When two mods patch the same dbx file (for example MA37's scope and FOV edits and a supply crate mod both editing the AEK), both sets of edits are applied, in list order. Before, the lower mod's version replaced the other's.
+
 ## 0.13.4
 - **Drag and drop**: drop mod .zip files (or loose mod folders) from Explorer onto the Mods list to install them. Several at once are queued; a newer version of an installed mod still offers Update; other files are skipped with a note in the log. Works on Python 2.7 and 3 with nothing extra to install.
 

@@ -355,6 +355,11 @@ def parse_patch(text):
     return ops
 
 
+class Patched(bytes):
+    """Bytes of a patched file that also remember the patch edits (.ops), so edits from several mods to the
+    same file can be stacked instead of the last mod's version replacing the others."""
+
+
 def _single_line_tag(l):
     return l.endswith('/>') or '</' in l
 
@@ -493,7 +498,8 @@ class ModManager(object):
                 if t != typ:
                     continue
                 try:
-                    data = apply_patch(self._original_bytes(rel, stored), ops)
+                    data = Patched(apply_patch(self._original_bytes(rel, stored), ops))
+                    data.ops = ops
                 except (PatchError, Exception) as ex:
                     self.redirected.append('%s in %s: patch not applied (%s)' % (disp, rel, ex))
                     continue
@@ -632,7 +638,20 @@ class ModManager(object):
         self._backup(rel)
         merged = {}
         for m in users:
-            merged.update(self._plan_for(m, cache).get(rel, {}))
+            for name, (typ, data) in self._plan_for(m, cache).get(rel, {}).items():
+                prev = merged.get(name)
+                ops = getattr(data, 'ops', None)
+                if prev is not None and ops is not None:
+                    # two mods patch the same file: apply this mod's edits on top of the earlier result
+                    try:
+                        stacked = Patched(apply_patch(prev[1], ops))
+                        stacked.ops = ops
+                        merged[name] = (typ, stacked)
+                        continue
+                    except Exception as ex:
+                        self.log('%s: "%s" could not be applied on top of the mod above it in the list (%s); '
+                                 'its own version is used.' % (name, m['name'], ex))
+                merged[name] = (typ, data)
         # Nothing to do when the archive already holds exactly this result (for example after swapping
         # one version of a mod for another, or toggling a mod that shares a patch with another one).
         fp = self._fingerprint(self._stamp(bak), merged)

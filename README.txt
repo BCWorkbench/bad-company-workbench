@@ -1,4 +1,4 @@
-Bad Company Workbench 0.13.4 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.13.5 - mod tool for Battlefield: Bad Company 2 (PC)
 ======================================================================
 
 Start: double-click BCWorkbench.pyw
@@ -85,6 +85,8 @@ What it does in this version
 - Replace Everywhere: select a file, pick your replacement, and it is
   swapped into every archive that holds a copy. It shows up on the Mods
   tab as "Manual: <file>" so it can be uninstalled the same way.
+- Patches stack: when two mods patch the same dbx, both sets of edits are
+  applied (in list order) instead of the lower mod's version replacing the other.
 - Drag and drop: drag mod .zip files (or loose mod folders) from Explorer onto
   the Mods list to install them; several at once are queued.
 - Update Mod (Mods tab): click Update on a mod's row (next to its On box), or
