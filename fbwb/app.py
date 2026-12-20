@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.17'
+VERSION = '0.17.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -79,6 +79,13 @@ def friendly_type(name, typ):
     if typ == '*deleted*':
         return 'deleted marker'
     return typ
+
+
+def program_dir():
+    """The folder Workbench runs from: the .exe's folder for the Windows build, else the one with BCWorkbench.pyw."""
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def human_size(n):
@@ -1163,12 +1170,18 @@ class App(object):
         self.install_update_zip(path)
 
     def install_update_zip(self, path, confirm=True):
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if getattr(sys, 'frozen', False):
+            return self._install_exe_update(path, confirm)
+        here = program_dir()
         try:
             z = zipfile.ZipFile(path)
             names = z.namelist()
             app_entry = [n for n in names if n.replace('\\', '/').endswith('fbwb/app.py')]
             if not app_entry:
+                if any(n.lower().endswith('.exe') for n in names):
+                    messagebox.showerror(APP_NAME, 'That is the Windows (.exe) version. This copy runs with Python: '
+                                         'choose the download without "Windows" in its name.')
+                    return
                 messagebox.showerror(APP_NAME, 'That zip is not a Bad Company Workbench update.')
                 return
             prefix = app_entry[0].replace('\\', '/')[:-len('fbwb/app.py')]
@@ -1213,10 +1226,70 @@ class App(object):
         if messagebox.askyesno(APP_NAME, 'Update %s installed. Restart Bad Company Workbench now?' % version):
             self.restart()
 
-    def restart(self):
-        """Starts a fresh copy of Workbench and closes this one (also works for a future .exe build)."""
+    def _install_exe_update(self, path, confirm=True):
+        """Windows build: unpack the new version beside this one, then a small script swaps the files in once
+        Workbench has closed (a running .exe can't be overwritten) and starts the new version."""
+        here = program_dir()
+        exe_name = os.path.basename(sys.executable)
+        try:
+            z = zipfile.ZipFile(path)
+            names = [n.replace('\\', '/') for n in z.namelist()]
+            exe_entry = [n for n in names if n.lower().endswith('/' + exe_name.lower()) or n.lower() == exe_name.lower()]
+            if not exe_entry:
+                messagebox.showerror(APP_NAME, 'That zip is not the Windows (.exe) version of Bad Company Workbench. '
+                                     'Choose the download with "Windows" in its name.')
+                return
+            prefix = exe_entry[0][:-len(exe_name)]
+            m = re.search(r'(\d+(?:\.\d+)+)', os.path.basename(path))
+            version = m.group(1) if m else '?'
+            if confirm and not messagebox.askyesno(APP_NAME, 'Install Bad Company Workbench %s over this copy (%s)?\n\n'
+                                                   'Workbench closes, the files are swapped, and the new version '
+                                                   'starts by itself.' % (version, VERSION)):
+                return
+            stage = os.path.join(here, '_update')
+            if os.path.isdir(stage):
+                shutil.rmtree(stage, ignore_errors=True)
+            os.makedirs(stage)
+            for n in z.namelist():
+                rel = n.replace('\\', '/')
+                if not rel.startswith(prefix) or rel.endswith('/'):
+                    continue
+                rel = rel[len(prefix):]
+                if not rel or '..' in rel.split('/'):
+                    continue
+                dst = os.path.join(stage, *rel.split('/'))
+                if not os.path.isdir(os.path.dirname(dst)):
+                    os.makedirs(os.path.dirname(dst))
+                with open(dst, 'wb') as fh:
+                    fh.write(z.read(n))
+            z.close()
+            bat = os.path.join(here, '_update.bat')
+            with open(bat, 'w') as fh:
+                fh.write('@echo off\n'
+                         ':wait\n'
+                         'tasklist /FI "PID eq %d" 2>NUL | find "%d" >NUL && (timeout /t 1 /nobreak >NUL & goto wait)\n'
+                         'robocopy "%s" "%s" /E /MOVE /NFL /NDL /NJH /NJS /NP >NUL\n'
+                         'rmdir /S /Q "%s" 2>NUL\n'
+                         'start "" "%s"\n'
+                         'del "%%~f0"\n' % (os.getpid(), os.getpid(), stage, here, stage, sys.executable))
+        except Exception as ex:
+            messagebox.showerror(APP_NAME, 'The update could not be installed:\n%s' % ex)
+            self._write_error_log(traceback.format_exc())
+            return
+        self.log('Update %s unpacked; Workbench restarts to finish installing it.' % version)
+        messagebox.showinfo(APP_NAME, 'Update %s is ready. Workbench will close now and start again in a few '
+                            'seconds with the new version.' % version)
         self._save_settings()
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        try:
+            subprocess.Popen(['cmd', '/c', bat], creationflags=0x08000000, cwd=here)   # CREATE_NO_WINDOW
+        except Exception:
+            pass
+        self.root.destroy()
+
+    def restart(self):
+        """Starts a fresh copy of Workbench and closes this one (also works for the .exe build)."""
+        self._save_settings()
+        here = program_dir()
         if getattr(sys, 'frozen', False):
             cmd = [sys.executable]
         else:
@@ -1488,7 +1561,7 @@ class App(object):
             a = self._archive(self._abs_archive(arc))
             text = dbx.to_xml(a.read(a.find(name)))
             fh = open(path, 'wb')
-            fh.write(text.replace('\n', '\r\n').encode('latin-1'))
+            fh.write(text.replace('\n', '\n').encode('latin-1'))
             fh.close()
             return path
         self._run('Exporting...', work, lambda p: (self.log('Exported %s' % p), self.status_var.set('Ready')), exclusive=False)

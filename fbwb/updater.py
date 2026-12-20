@@ -110,6 +110,15 @@ def latest_release(repo):
     data = json.loads(raw.decode('utf-8'))
     assets = [a for a in data.get('assets', []) if a.get('name', '').lower().endswith('.zip')]
     pick = [a for a in assets if 'workbench' in a['name'].lower()] or assets
+    # the .exe build updates from the Windows download; the Python version from the plain one
+    win = [a for a in pick if 'windows' in a['name'].lower()]
+    if getattr(sys, 'frozen', False):
+        if not win:
+            raise UpdateError('The newest release (%s) has no Windows (.exe) download yet. Try again later, or '
+                              'download it from the release page.' % data.get('tag_name', '?'))
+        pick = win
+    else:
+        pick = [a for a in pick if a not in win] or pick
     if not pick:
         raise UpdateError('The newest release (%s) has no .zip attached.' % data.get('tag_name', '?'))
     a = pick[0]

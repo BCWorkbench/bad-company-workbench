@@ -24,6 +24,9 @@ One app to browse, mod and play **Battlefield: Bad Company 2** (PC). It replaces
 - **Play Game**, Light/Dark/Match Windows themes, and **updates itself** from this page's releases.
 
 ## Install
+**Easiest:** download `Bad_Company_Workbench_x_Windows.zip` from [Releases](https://github.com/BCWorkbench/bad-company-workbench/releases/latest), unzip it anywhere and run `Bad Company Workbench.exe`. No Python needed.
+
+**Or with Python:**
 1. Python 2.7 (the one the BFBC2 Toolkit uses) or Python 3. Online updates work on any 2.7 build (older ones use Windows' own curl).
 2. Download `Bad_Company_Workbench_x.zip` from [Releases](https://github.com/BCWorkbench/bad-company-workbench/releases/latest) and unzip it anywhere.
 3. Double-click `BCWorkbench.pyw`, then **Open Game Folder**.

@@ -1,0 +1,48 @@
+# Builds the Windows .exe version on GitHub's Windows machines.
+# - Publishing a release: the Windows zip is built and attached to that release automatically.
+# - Actions tab > "Build Windows exe" > "Run workflow": builds it as a download on the run page.
+name: Build Windows exe
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pyinstaller
+          python -m PyInstaller --noconfirm --clean --windowed --name "Bad Company Workbench" --collect-submodules fbwb BCWorkbench.pyw
+          Copy-Item README.txt, CHANGELOG.md, LICENSE "dist/Bad Company Workbench/"
+          $ver = python -c "from fbwb.app import VERSION; print(VERSION)"
+          $zip = "Bad_Company_Workbench_${ver}_Windows.zip"
+          Compress-Archive -Force -Path "dist/Bad Company Workbench" -DestinationPath "dist/$zip"
+          "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Smoke test (the exe starts)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/Bad Company Workbench/Bad Company Workbench.exe" -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw "The exe closed by itself (exit code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/${{ env.ZIP }}
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "dist/${{ env.ZIP }}" --clobber

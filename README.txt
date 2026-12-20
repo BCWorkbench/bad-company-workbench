@@ -1,6 +1,12 @@
-Bad Company Workbench 0.13.8 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.17.1 - mod tool for Battlefield: Bad Company 2 (PC)
+and the Bad Company 1 / 1943 PC recomps
 ======================================================================
 
+Windows .exe version (Bad_Company_Workbench_x_Windows.zip):
+       unzip anywhere and double-click "Bad Company Workbench.exe".
+       Nothing else to install.
+
+Python version (Bad_Company_Workbench_x.zip):
 Start: double-click BCWorkbench.pyw
 Needs: Python 2.7 (the one BFBC2 Toolkit uses) or Python 3, with Tkinter
        (Tkinter is included in the standard Windows Python installers).

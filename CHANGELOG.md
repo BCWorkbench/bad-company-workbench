@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+- **Windows .exe version**: Bad Company Workbench now also comes as a normal Windows program (`Bad_Company_Workbench_x_Windows.zip`). Unzip it anywhere and run `Bad Company Workbench.exe`; no Python needed. The Python version still works as before.
+- Updates know which version you have: the .exe updates from the Windows download, the Python version from the regular one. An .exe update closes Workbench, swaps the files and starts the new version by itself.
+
 ## 0.17
 - **New tabs next to Game Files, Search and Mods**, so the Mods tab is back to mods only:
   - **Weapons**: List Weapons shows every weapon by folder with its in-game name, class, unlock entry and levels. Click one to see its file on the right. Save Report writes the list and compares it with lists made on other game tabs.
