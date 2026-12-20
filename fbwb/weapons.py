@@ -113,7 +113,8 @@ def scan(index, progress=None, log=None):
                 kind, nm = where(rel)
                 places.setdefault(kind, set()).add(nm)
             cls = f.get('WeaponClass', '')
-            weapons.append({'folder': m.group(1), 'file': names[k], 'id': iid or os.path.basename(k)[:-4],
+            weapons.append({'folder': m.group(1), 'file': names[k], 'archives': sorted(holders[k]),
+                            'id': iid or os.path.basename(k)[:-4],
                             'name': f.get('Name', ''), 'class': CLASSES.get(cls, cls.replace('wc', '')),
                             'unlock': u['id'] if u else '', 'unlock_type': u['type'] if u else '',
                             'unlock_list': u['list'] if u else '',

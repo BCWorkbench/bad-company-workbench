@@ -1,0 +1,517 @@
+"""The Weapons, Vehicles, Assets, Campaign, Multiplayer and Unused tabs of the main window.
+
+Each tab is filled from the open game's index (fast) or a background scan, and clicking a file in any of
+them shows it on the right, the same as in Game Files. Works on Python 2.7 and 3.
+"""
+import os
+import re
+
+try:
+    import tkinter as tk
+    from tkinter import ttk, filedialog, messagebox
+except ImportError:
+    import Tkinter as tk
+    import ttk
+    import tkFileDialog as filedialog
+    import tkMessageBox as messagebox
+
+from . import unused, weapons
+
+VEHICLE = re.compile(r'^objects/vehicles/(land|air|sea)/([^/]+)/')
+LEVEL = re.compile(r'levels/([^/]+)/')
+ASSET_GROUPS = (
+    ('Models', ('Mesh', 'MeshSet', 'SkinnedMesh', 'RigidMesh', 'CompositeMesh', 'GrannyModel', 'SootMesh',
+                'OccluderMesh', 'WaterMesh')),
+    ('Textures', ('Texture', 'ITexture')),
+    ('Animations', ('Animation', 'AnimTree', 'AimAnimation', 'DeltaAnimation', 'GrannyAnimation')),
+    ('Sounds', ('Wave', 'Sound', 'Sns', 'Music')),
+    ('Shaders', ('Shader',)),
+    ('Terrain and water', ('Terrain', 'Heightfield', 'Water', 'Irradiance')),
+    ('Menus and fonts', ('SwfMovie', 'Font')),
+    ('AI and physics', ('PathData', 'Havok', 'Physics')),
+)
+ASSET_TEXT = 'Click "Show Assets" to sort every file of the game by kind: models, textures, animations, sounds...'
+
+
+def _group_of(typ, name):
+    if typ in ('<non-resource>', '*deleted*'):
+        return 'Data files (dbx and others)' if typ == '<non-resource>' else None
+    for label, keys in ASSET_GROUPS:
+        if any(k.lower() in typ.lower() for k in keys):
+            return label
+    return 'Other resources'
+
+
+def level_kind(lvl):
+    lvl = lvl.lower()
+    if lvl.startswith('sp_'):
+        return 'campaign'
+    if lvl.startswith(('mp_', 'nam_')) or '_mp' in lvl or 'mp' in lvl.split('_'):
+        return 'multiplayer'
+    return 'other'
+
+
+class ExtraTabs(object):
+    def __init__(self, app, notebook, labels):
+        self.app = app
+        self.nb = notebook
+        self.labels = labels          # (detect_game, game_label, settings_dir, human_size)
+        self.rows = {}                # tree -> {iid: action}
+        self.lazy = {}                # iid -> callable that fills it
+        self.weapon_list = None
+        self.unused_rep = None
+        self.unused_out = None
+        self._build()
+
+    # ------------------------------------------------------------ helpers
+    def _tab(self, text, columns, widths, buttons, hint):
+        f = ttk.Frame(self.nb)
+        self.nb.add(f, text=text)
+        bar = ttk.Frame(f)
+        bar.pack(fill='x', pady=(4, 4))
+        for label, cmd in buttons:
+            ttk.Button(bar, text=label, command=cmd).pack(side='left', padx=(0, 4))
+        info = tk.StringVar(value=hint)
+        lab = ttk.Label(f, textvariable=info, style='Hint.TLabel', wraplength=500, justify='left')
+        lab.pack(side='bottom', fill='x', pady=(4, 0))
+        lab.bind('<Configure>', lambda e, l=lab: l.configure(wraplength=max(200, e.width - 8)))
+        box = self.app._scrolled_box(f)
+        tree = ttk.Treeview(box, columns=[c for c, _w in columns], selectmode='browse')
+        tree.heading('#0', text=widths[0])
+        tree.column('#0', width=widths[1], minwidth=150)
+        for c, w in columns:
+            tree.heading(c, text=c.capitalize())
+            tree.column(c, width=w, stretch=False)
+        self.app._add_scrollbars(box, tree)
+        box.pack(fill='both', expand=True)
+        tree.bind('<<TreeviewSelect>>', lambda e, t=tree: self._on_select(t))
+        tree.bind('<<TreeviewOpen>>', lambda e, t=tree: self._on_open(t))
+        self.rows[tree] = {}
+        return tree, info
+
+    def _clear(self, tree):
+        tree.delete(*tree.get_children())
+        self.rows[tree] = {}
+
+    def _add(self, tree, parent, text, values=(), action=None, lazy=None, open_=False):
+        iid = tree.insert(parent, 'end', text=text, values=values, open=open_)
+        if action:
+            self.rows[tree][iid] = action
+        if lazy:
+            tree.insert(iid, 'end', text='...')
+            self.lazy[iid] = lazy
+        return iid
+
+    def _on_open(self, tree):
+        iid = tree.focus()
+        fill = self.lazy.pop(iid, None)
+        if fill:
+            tree.delete(*tree.get_children(iid))
+            fill(iid)
+
+    def _on_select(self, tree):
+        sel = tree.selection()
+        act = self.rows[tree].get(sel[0]) if sel else None
+        if not act:
+            return
+        kind, arc, name = act
+        if kind == 'file':
+            self.show_file(arc, name)
+        elif kind == 'archive':
+            self.show_archive(arc)
+
+    def show_file(self, arc, name):
+        idx = self.app.index
+        if not idx or arc not in idx.archives:
+            return
+        low = name.lower()
+        for n, t, s in idx.archives[arc]:
+            if n.lower() == low:
+                self.app.select_file(arc, n, t, s)
+                return
+
+    def show_archive(self, arc):
+        app = self.app
+        human = self.labels[3]
+        app.current = None
+        app._set_details(os.path.basename(arc), arc, 'archive', human(os.path.getsize(app._abs_archive(arc))))
+        app._set_buttons(file=False, archive=arc)
+        app._set_preview('%d files in this archive. Find it in Game Files to browse it, or use "Extract Archive".'
+                         % len(app.index.archives.get(arc, ())))
+
+    def _need_game(self):
+        if not self.app.index:
+            messagebox.showinfo('Bad Company Workbench', 'Open a game folder first.')
+            return False
+        return True
+
+    def _first(self, rels):
+        """The smallest archive of several (quickest to read a file from)."""
+        idx = self.app.index
+        return min(rels, key=lambda r: os.path.getsize(idx.full_path(r))) if rels else None
+
+    # ------------------------------------------------------------ build
+    def _build(self):
+        self.wtree, self.winfo = self._tab(
+            'Weapons', (('name', 120), ('class', 110), ('unlock', 150), ('where', 200)), ('Weapon', 230),
+            (('List Weapons', self.list_weapons), ('Save Report...', self.save_weapons)),
+            'Click "List Weapons" to read every weapon of the game: in-game name, class, unlock entry and '
+            'where it is. Save Report also compares this game with weapon lists made on other game tabs.')
+        self.vtree, self.vinfo = self._tab(
+            'Vehicles', (('kind', 70), ('campaign', 230), ('multiplayer', 230)), ('Vehicle', 230),
+            (('List Vehicles', self.list_vehicles),),
+            'Click "List Vehicles" to see every vehicle and which campaign and multiplayer levels have it.')
+        self.atree, self.ainfo = self._tab(
+            'Assets', (('files', 80), ('size', 90)), ('Kind', 330),
+            (('Show Assets', self.list_assets),), ASSET_TEXT)
+        self.ctree, self.cinfo = self._tab(
+            'Campaign', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
+            (('Show Levels', lambda: self.list_levels('campaign')),),
+            'Click "Show Levels" to list the campaign levels with their archives, weapons and vehicles.')
+        self.mtree, self.minfo = self._tab(
+            'Multiplayer', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
+            (('Show Levels', lambda: self.list_levels('multiplayer')),),
+            'Click "Show Levels" to list the multiplayer maps with their archives, weapons and vehicles.')
+        self.utree, self.uinfo = self._tab(
+            'Unused', (('kind', 130), ('info', 330)), ('File', 330),
+            (('Find Unused Content', self.find_unused), ('Save Report...', self.save_unused)),
+            'Click "Find Unused Content" to look for files nothing refers to (possible cut content) and '
+            'references to files that are not in the game. These are leads, not proof.')
+
+    def reset(self):
+        """A different game was opened: empty every tab."""
+        for tree in (self.wtree, self.vtree, self.atree, self.ctree, self.mtree, self.utree):
+            self._clear(tree)
+        self.lazy.clear()
+        self.weapon_list = None
+        self.unused_rep = None
+        self.winfo.set('Click "List Weapons" to read every weapon of this game.')
+        self.vinfo.set('Click "List Vehicles" to see every vehicle of this game.')
+        self.ainfo.set(ASSET_TEXT)
+        self.cinfo.set('Click "Show Levels" to list the campaign levels.')
+        self.minfo.set('Click "Show Levels" to list the multiplayer maps.')
+        self.uinfo.set('Click "Find Unused Content" to scan this game.')
+
+    # ------------------------------------------------------------ weapons
+    def _game(self):
+        detect_game, game_label = self.labels[0], self.labels[1]
+        idx = self.app.index
+        kind = detect_game(idx.root, list(idx.archives))
+        return game_label(idx.root, kind)
+
+    def _store(self):
+        return os.path.join(self.labels[2](), 'weaponlists')
+
+    def list_weapons(self):
+        if not self._need_game():
+            return
+        app = self.app
+        idx = app.index
+        label = self._game()
+        tag = app._game_tag()
+
+        def work():
+            lst = weapons.scan(idx, progress=lambda i, n, r: app._progress(i, n, r), log=lambda m: app.q.put(('log', m)))
+            lst['label'] = label
+            lst['folder'] = idx.root
+            try:
+                if not os.path.isdir(self._store()):
+                    os.makedirs(self._store())
+                weapons.save(lst, os.path.join(self._store(), tag + '.json'))
+            except (IOError, OSError):
+                pass
+            return lst
+
+        def done(lst):
+            app.status_var.set('Ready')
+            self.weapon_list = lst
+            self._fill_weapons(lst)
+            app.log('Weapon list: %d weapon files, %d unlock entries.' % (len(lst['weapons']), len(lst['unlocks'])))
+        self.nb.select(self.nb.tabs()[3])
+        app._run('Listing weapons...', work, done)
+
+    def _fill_weapons(self, lst):
+        t = self.wtree
+        self._clear(t)
+        folders = {}
+        for w in lst['weapons']:
+            folders.setdefault(w['folder'], []).append(w)
+        for folder in sorted(folders):
+            ws = folders[folder]
+            names = sorted(set(w['name'] for w in ws if w['name']))
+            node = self._add(t, '', folder, (', '.join(names)[:40], ws[0]['class'], '', ''))
+            for w in ws:
+                lv = sorted(set(w['places'].get('campaign', []) + w['places'].get('multiplayer', [])))
+                where = ', '.join(lv[:3]) + (' +%d' % (len(lv) - 3) if len(lv) > 3 else '') or \
+                    ', '.join(w['places'].get('bundle', []) + w['places'].get('common', []))[:60]
+                unlock = ('%s (%s)' % (w['unlock'], w['unlock_type'])) if w['unlock'] else '-'
+                self._add(t, node, w['id'], (w['name'], w['class'], unlock, where),
+                          action=('file', self._first(w.get('archives', [])), w['file']))
+        used = set(w['unlock'] for w in lst['weapons'] if w['unlock'])
+        spare = [u for u in lst['unlocks'] if u['id'] and u['id'] not in used]
+        if spare:
+            node = self._add(t, '', 'Unlock entries no weapon file uses (%d)' % len(spare))
+            for u in spare:
+                self._add(t, node, u['id'], ('', '', u['type'], u['list']))
+        self.winfo.set('%d weapon files in %d folders. Click a weapon to see its file on the right. Save Report '
+                       'writes the list and compares it with lists made on other game tabs.'
+                       % (len(lst['weapons']), len(folders)))
+
+    def save_weapons(self):
+        if not self.weapon_list:
+            messagebox.showinfo('Bad Company Workbench', 'Click "List Weapons" first.')
+            return
+        app = self.app
+        label = self.weapon_list.get('label', 'game')
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', label).strip() or 'game'
+        out = filedialog.asksaveasfilename(title='Save the weapon list as', defaultextension='.txt',
+                                           initialfile='%s - Weapon List.txt' % safe,
+                                           initialdir=app.settings.get('export_dir') or None,
+                                           filetypes=[('Text report', '*.txt')])
+        if not out:
+            return
+        app.settings['export_dir'] = os.path.dirname(out)
+        others = []
+        store = self._store()
+        tag = app._game_tag()
+        if os.path.isdir(store):
+            for fn in sorted(os.listdir(store)):
+                if fn.endswith('.json') and fn != tag + '.json':
+                    o = weapons.load(os.path.join(store, fn))
+                    if o and o.get('weapons') and os.path.normcase(o.get('folder', '')) != \
+                            os.path.normcase(self.weapon_list.get('folder', '')):
+                        others.append((o.get('label') or fn[:-5], o))
+        weapons.write_report(self.weapon_list, out, '%s - weapon list' % label, others)
+        app.log('Saved the weapon list to %s%s' % (out, (' (compared with %s)' % ', '.join(l for l, _o in others))
+                                                   if others else ''))
+        if messagebox.askyesno('Bad Company Workbench', 'Saved the weapon list.%s\n\nOpen it now?' % (
+                ('\n\nCompared with: %s.' % ', '.join(l for l, _o in others)) if others else
+                '\n\nList weapons on another game tab too, and the report will compare the games.')):
+            app._open_path(out)
+
+    # ------------------------------------------------------------ vehicles
+    def list_vehicles(self):
+        if not self._need_game():
+            return
+        idx = self.app.index
+        found = {}       # (kind, name) -> {'files': {key: [rels]}, 'campaign': set, 'multiplayer': set}
+        for rel, files in idx.archives.items():
+            m = LEVEL.search(rel.replace('\\', '/').lower())
+            lk = level_kind(m.group(1)) if m else None
+            for name, typ, size in files:
+                k = name.replace('\\', '/').lower()
+                v = VEHICLE.match(k)
+                if not v:
+                    continue
+                d = found.setdefault((v.group(1), v.group(2)), {'files': {}, 'campaign': set(), 'multiplayer': set()})
+                d['files'].setdefault(k, (name, []))[1].append(rel)
+                if lk in ('campaign', 'multiplayer'):
+                    d[lk].add(m.group(1))
+        t = self.vtree
+        self._clear(t)
+        kinds = {'land': 'Land', 'air': 'Air', 'sea': 'Sea'}
+        for kind in ('land', 'air', 'sea'):
+            names = sorted(n for k, n in found if k == kind)
+            if not names:
+                continue
+            top = self._add(t, '', '%s (%d)' % (kinds[kind], len(names)), open_=True)
+            for n in names:
+                d = found[(kind, n)]
+                main = '/'.join(('objects/vehicles', kind, n, n + '.dbx'))
+                act = None
+                if main in d['files']:
+                    act = ('file', self._first(d['files'][main][1]), d['files'][main][0])
+                node = self._add(t, top, n, (kinds[kind], ', '.join(sorted(d['campaign']))[:60],
+                                             ', '.join(sorted(d['multiplayer']))[:60]), action=act)
+                self._fill_files_later(t, node, d['files'])
+        self.vinfo.set('%d vehicles. Click one to see its main file; open it to see all its files.' % len(found))
+
+    def _fill_files_later(self, tree, node, files):
+        def fill(iid):
+            for k in sorted(files):
+                name, rels = files[k]
+                self._add(tree, iid, name.split('/')[-1], (), action=('file', self._first(rels), name))
+        tree.insert(node, 'end', text='...')
+        self.lazy[node] = fill
+
+    # ------------------------------------------------------------ assets
+    def list_assets(self):
+        if not self._need_game():
+            return
+        idx = self.app.index
+        human = self.labels[3]
+        groups = {}      # group -> type -> {key: (name, rel, size)}
+        for rel, files in idx.archives.items():
+            for name, typ, size in files:
+                g = _group_of(typ, name)
+                if not g:
+                    continue
+                k = name.replace('\\', '/').lower()
+                bucket = groups.setdefault(g, {}).setdefault(typ, {})
+                if k not in bucket:
+                    bucket[k] = (name, rel, size)
+        t = self.atree
+        self._clear(t)
+        order = [g for g, _k in ASSET_GROUPS] + ['Other resources', 'Data files (dbx and others)']
+        total = 0
+        for g in order:
+            types = groups.get(g)
+            if not types:
+                continue
+            n = sum(len(v) for v in types.values())
+            total += n
+            top = self._add(t, '', g, (n, human(sum(x[2] for v in types.values() for x in v.values()))))
+            for typ in sorted(types, key=lambda x: -len(types[x])):
+                files = types[typ]
+                node = self._add(t, top, typ, (len(files), human(sum(x[2] for x in files.values()))))
+                self._folders_later(t, node, files)
+        self.ainfo.set('%d different files, sorted by kind and type (each file once, however many copies). '
+                       'Open a type to browse it by folder; click a file to see it on the right.' % total)
+
+    def _folders_later(self, tree, node, files):
+        human = self.labels[3]
+
+        def fill(iid):
+            byfolder = {}
+            for k, v in files.items():
+                byfolder.setdefault(k.rsplit('/', 1)[0] if '/' in k else '(top)', []).append(v)
+            for folder in sorted(byfolder):
+                items = byfolder[folder]
+                f = self._add(tree, iid, folder, (len(items), human(sum(x[2] for x in items))))
+
+                def fill_files(fid, items=items):
+                    for name, rel, size in sorted(items, key=lambda x: x[0].lower()):
+                        self._add(tree, fid, name.split('/')[-1], ('', human(size)), action=('file', rel, name))
+                tree.insert(f, 'end', text='...')
+                self.lazy[f] = fill_files
+        tree.insert(node, 'end', text='...')
+        self.lazy[node] = fill
+
+    # ------------------------------------------------------------ levels
+    def list_levels(self, kind):
+        if not self._need_game():
+            return
+        idx = self.app.index
+        human = self.labels[3]
+        levels = {}
+        for rel, files in idx.archives.items():
+            m = LEVEL.search(rel.replace('\\', '/').lower())
+            if m and level_kind(m.group(1)) == kind:
+                levels.setdefault(m.group(1), []).append(rel)
+        t, info = (self.ctree, self.cinfo) if kind == 'campaign' else (self.mtree, self.minfo)
+        self._clear(t)
+        for lvl in sorted(levels):
+            rels = sorted(levels[lvl])
+            nfiles = sum(len(idx.archives[r]) for r in rels)
+            size = sum(os.path.getsize(idx.full_path(r)) for r in rels)
+            node = self._add(t, '', lvl, (len(rels), nfiles, human(size)))
+            self._level_later(t, node, rels)
+        what = 'campaign levels' if kind == 'campaign' else 'multiplayer maps'
+        info.set('%d %s. Open one to see its archives, weapons and vehicles.' % (len(levels), what) if levels else
+                 'No %s found in this game folder.' % what)
+
+    def _level_later(self, tree, node, rels):
+        idx = self.app.index
+        human = self.labels[3]
+
+        def fill(iid):
+            a = self._add(tree, iid, 'Archives (%d)' % len(rels))
+            for r in rels:
+                self._add(tree, a, r.split('/')[-1], ('', len(idx.archives[r]), human(os.path.getsize(idx.full_path(r)))),
+                          action=('archive', r, None))
+            weps, vehs = {}, {}
+            for r in rels:
+                for name, typ, size in idx.archives[r]:
+                    k = name.replace('\\', '/').lower()
+                    w = weapons.WEAPON_DBX.match(k)
+                    if w and k.split('/')[-1][:-4] == w.group(1):
+                        weps.setdefault(w.group(1), (r, name))
+                    v = VEHICLE.match(k)
+                    if v and k.split('/')[-1][:-4] == v.group(2):
+                        vehs.setdefault(v.group(2), (r, name))
+            for label, d in (('Weapons', weps), ('Vehicles', vehs)):
+                g = self._add(tree, iid, '%s (%d)' % (label, len(d)))
+                for n in sorted(d):
+                    self._add(tree, g, n, (), action=('file', d[n][0], d[n][1]))
+        tree.insert(node, 'end', text='...')
+        self.lazy[node] = fill
+
+    # ------------------------------------------------------------ unused
+    def find_unused(self):
+        if not self._need_game():
+            return
+        app = self.app
+        idx = app.index
+        archives = sorted(idx.archives)
+        cache = os.path.join(app.mods.state_dir, 'unused_cache') if app.mods else None
+
+        def work():
+            scans = {}
+            for i, rel in enumerate(archives):
+                app._progress(i, len(archives), rel)
+                try:
+                    scans[rel] = unused.scan_archive(idx.full_path(rel), cache)
+                except Exception as ex:
+                    app.q.put(('log', '  skipped %s: %s' % (rel, ex)))
+            return unused.analyze(scans)
+
+        def done(rep):
+            app.status_var.set('Ready')
+            self.unused_rep = rep
+            self._fill_unused(rep)
+            app.log('Unused content: %d archives, %d files; %d unreferenced, %d missing.'
+                    % (rep['archives'], rep['files'], len(rep['unreferenced']), len(rep['missing'])))
+        self.nb.select(self.nb.tabs()[8])
+        app._run('Finding unused content...', work, done)
+
+    def _fill_unused(self, rep):
+        t = self.utree
+        self._clear(t)
+
+        def by_folder(parent, rows, kind, info_of, act_of):
+            folders = {}
+            for r in rows:
+                n = r['name']
+                folders.setdefault(n.rsplit('/', 1)[0] if '/' in n else '(top)', []).append(r)
+            for folder in sorted(folders, key=lambda f: f.lower()):
+                f = self._add(t, parent, '%s (%d)' % (folder, len(folders[folder])))
+
+                def fill(fid, items=folders[folder]):
+                    for r in items:
+                        self._add(t, fid, r['name'].split('/')[-1], (kind, info_of(r)), action=act_of(r))
+                t.insert(f, 'end', text='...')
+                self.lazy[f] = fill
+
+        m = self._add(t, '', 'Missing: referenced but not in the game (%d)' % len(rep['missing']))
+        by_folder(m, rep['missing'], 'missing', lambda r: 'used by ' + ', '.join(r['referenced_by'][:2]) +
+                  (' (+%d)' % (r['count'] - 2) if r['count'] > 2 else ''), lambda r: None)
+        file_act = lambda r: ('file', self._first(r['archives']), r['name'])
+        u = self._add(t, '', 'Unreferenced: nothing refers to these (%d)' % len(rep['unreferenced']))
+        by_folder(u, rep['unreferenced'], 'unreferenced', lambda r: r['type'], file_act)
+        if rep.get('textures'):
+            x = self._add(t, '', 'Textures nothing names - weak leads (%d)' % len(rep['textures']))
+            by_folder(x, rep['textures'], 'texture', lambda r: r['type'], file_act)
+        e = self._add(t, '', 'Loaded by the engine by convention (%d)' % len(rep.get('engine', ())))
+        by_folder(e, rep.get('engine', []), 'engine', lambda r: r['type'], file_act)
+        self.uinfo.set('%d files in %d archives. Open a group to browse by folder; click a file to see it on the '
+                       'right. These are leads, not proof: some files are loaded by name in code.'
+                       % (rep['files'], rep['archives']))
+
+    def save_unused(self):
+        if not self.unused_rep:
+            messagebox.showinfo('Bad Company Workbench', 'Click "Find Unused Content" first.')
+            return
+        app = self.app
+        label = self._game()
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', label).strip() or 'game'
+        out = filedialog.asksaveasfilename(title='Save the unused content report as', defaultextension='.txt',
+                                           initialfile='%s - Unused Content.txt' % safe,
+                                           initialdir=app.settings.get('export_dir') or None,
+                                           filetypes=[('Text report', '*.txt')])
+        if not out:
+            return
+        app.settings['export_dir'] = os.path.dirname(out)
+        unused.write_report(self.unused_rep, out, '%s - unused content' % label)
+        app.log('Saved the unused content report to %s' % out)
+        if messagebox.askyesno('Bad Company Workbench', 'Saved the report.\n\nOpen it now?'):
+            app._open_path(out)

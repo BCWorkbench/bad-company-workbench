@@ -25,7 +25,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons
+from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.16'
+VERSION = '0.17'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -252,7 +252,7 @@ class App(object):
         self.tree.bind('<<TreeviewSelect>>', self._on_select)
 
         sf = ttk.Frame(left)
-        left.add(sf, text='Search Results')
+        left.add(sf, text='Search')
         rbox = self._scrolled_box(sf)
         self.results = ttk.Treeview(rbox, columns=('file', 'archive', 'type', 'size'), show='headings', selectmode='browse')
         for c, t, w, st in (('file', 'File', 260, True), ('archive', 'Archive', 300, True),
@@ -302,8 +302,6 @@ class App(object):
         ttk.Button(mbar2, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left')
         ttk.Button(mbar2, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar2, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
-        ttk.Button(mbar2, text='Find Unused Content...', command=self.find_unused).pack(side='left', padx=(4, 0))
-        ttk.Button(mbar2, text='Weapon List...', command=self.weapon_list).pack(side='left', padx=(4, 0))
         mbox = self._scrolled_box(mf)
         self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
@@ -337,6 +335,9 @@ class App(object):
         ttk.Label(mf, textvariable=self.mod_note, style='Hint.TLabel', wraplength=520,
                   justify='left').pack(side='bottom', fill='x', pady=(4, 0), before=mbox)
         self.mods = None
+
+        # Weapons, Vehicles, Assets, Campaign, Multiplayer, Unused
+        self.extra = browse.ExtraTabs(self, left, (detect_game, game_label, settings_dir, human_size))
 
         # right: details + actions + preview
         right = ttk.Frame(top)
@@ -844,6 +845,7 @@ class App(object):
                 self._init_mods()
             self.archive_cache.clear()
             self._fill_tree()
+            self.extra.reset()
             n = len(idx.archives)
             self.status_var.set('%d archives, %d files' % (n, idx.file_count))
             self.log('Loaded %d archives with %d files from %s' % (n, idx.file_count, folder))
@@ -2123,103 +2125,6 @@ class App(object):
                                 % (name, n, '\n\nSee the log for %d note%s.' % (len(notes), '' if len(notes) == 1 else 's')
                                    if notes else '', out))
         self._run('Exporting "%s" for Mod Loader...' % name, work, done)
-
-    def find_unused(self):
-        """Scans every archive for files nothing refers to (cut or leftover content) and references to missing files."""
-        if not self.index or not self.mods:
-            messagebox.showinfo(APP_NAME, 'Open the game folder first.')
-            return
-        game_name = os.path.basename(self.index.root.rstrip('/\\')) or 'game'
-        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', game_name).strip() or 'game'
-        out = filedialog.asksaveasfilename(title='Save the unused content report as', defaultextension='.txt',
-                                           initialfile='%s - Unused Content.txt' % safe,
-                                           initialdir=self.settings.get('export_dir') or None,
-                                           filetypes=[('Text report', '*.txt')])
-        if not out:
-            return
-        self.settings['export_dir'] = os.path.dirname(out)
-        archives = sorted(self.index.archives)
-        cache = os.path.join(self.mods.state_dir, 'unused_cache')
-
-        def work():
-            scans = {}
-            for i, rel in enumerate(archives):
-                self._progress(i, len(archives), rel)
-                try:
-                    scans[rel] = unused.scan_archive(self.index.full_path(rel), cache)
-                except Exception as ex:
-                    self.log('  skipped %s: %s' % (rel, ex))
-            rep = unused.analyze(scans)
-            note = ''
-            if self.mods.installed:
-                note = ' (with %d mod%s active)' % (len(self.mods.installed), '' if len(self.mods.installed) == 1 else 's')
-            unused.write_report(rep, out, '%s - unused content%s' % (game_name, note))
-            return rep
-
-        def done(rep):
-            self.status_var.set('Ready')
-            self.log('Unused content: %d archives, %d files; %d unreferenced, %d missing -> %s'
-                     % (rep['archives'], rep['files'], len(rep['unreferenced']), len(rep['missing']), out))
-            if messagebox.askyesno(APP_NAME, 'Scanned %d files in %d archives.\n\n'
-                                   '%d files nothing refers to (possible cut content)\n'
-                                   '%d references to files that are not in the game\n\n'
-                                   'These are leads, not proof: some files are loaded by name in code.\n\n'
-                                   'Open the report now?' % (rep['files'], rep['archives'], len(rep['unreferenced']),
-                                                              len(rep['missing']))):
-                self._open_path(out)
-        self._run('Finding unused content...', work, done)
-
-    def weapon_list(self):
-        """Every weapon of the open game: name, class, unlock entry, where it is; compared with other games."""
-        if not self.index or not self.mods:
-            messagebox.showinfo(APP_NAME, 'Open the game folder first.')
-            return
-        root = self.index.root
-        kind = detect_game(root, list(self.index.archives))
-        label = game_label(root, kind)
-        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', label).strip() or 'game'
-        out = filedialog.asksaveasfilename(title='Save the weapon list as', defaultextension='.txt',
-                                           initialfile='%s - Weapon List.txt' % safe,
-                                           initialdir=self.settings.get('export_dir') or None,
-                                           filetypes=[('Text report', '*.txt')])
-        if not out:
-            return
-        self.settings['export_dir'] = os.path.dirname(out)
-        store = os.path.join(settings_dir(), 'weaponlists')
-        tag = self._game_tag()
-        idx = self.index
-
-        def work():
-            lst = weapons.scan(idx, progress=lambda i, n, r: self._progress(i, n, r),
-                               log=lambda m: self.q.put(('log', m)))
-            lst['label'] = label
-            lst['folder'] = root
-            try:
-                if not os.path.isdir(store):
-                    os.makedirs(store)
-                weapons.save(lst, os.path.join(store, tag + '.json'))
-            except (IOError, OSError):
-                pass
-            others = []
-            if os.path.isdir(store):
-                for fn in sorted(os.listdir(store)):
-                    if fn.endswith('.json') and fn != tag + '.json':
-                        o = weapons.load(os.path.join(store, fn))
-                        if o and o.get('weapons') and os.path.normcase(o.get('folder', '')) != os.path.normcase(root):
-                            others.append((o.get('label') or fn[:-5], o))
-            weapons.write_report(lst, out, '%s - weapon list' % label, others)
-            return lst, others
-
-        def done(res):
-            lst, others = res
-            self.status_var.set('Ready')
-            self.log('Weapon list: %d weapon files, %d unlock entries -> %s' % (len(lst['weapons']), len(lst['unlocks']), out))
-            more = ('\n\nCompared with: %s.' % ', '.join(l for l, _o in others)) if others else \
-                   ('\n\nMake a weapon list on another game tab too, and each list will compare the games.')
-            if messagebox.askyesno(APP_NAME, 'Listed %d weapon files and %d unlock entries for %s.%s\n\nOpen the list now?'
-                                   % (len(lst['weapons']), len(lst['unlocks']), label, more)):
-                self._open_path(out)
-        self._run('Listing weapons...', work, done)
 
     def _open_path(self, path):
         try:

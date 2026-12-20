@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17
+- **New tabs next to Game Files, Search and Mods**, so the Mods tab is back to mods only:
+  - **Weapons**: List Weapons shows every weapon by folder with its in-game name, class, unlock entry and levels. Click one to see its file on the right. Save Report writes the list and compares it with lists made on other game tabs.
+  - **Vehicles**: every land, air and sea vehicle with the campaign and multiplayer levels that have it. Open one to see all its files.
+  - **Assets**: every file of the game sorted by kind (models, textures, animations, sounds, shaders, terrain, menus, AI and physics, data), then by type and folder. Each file is listed once, however many copies there are.
+  - **Campaign** and **Multiplayer**: each level or map with its archives, file count and size. Open one to see its archives, weapons and vehicles.
+  - **Unused**: Find Unused Content now shows its results in the tab, grouped by folder; click a file to see it. Save Report writes the text report as before.
+- The Search Results tab is now called Search, to make room.
+
 ## 0.16
 - **Weapon List...** (Mods tab): lists every weapon of the open game, read from the game's own files. For each one you get its in-game name, class, unlock entry and type (Unlock / Normal / Retail / LimitedEdition), and which campaign levels, multiplayer levels and weapon bundles hold it. Also lists unlock entries no weapon file uses.
 - Make a weapon list on each game tab (Bad Company 2, Bad Company 1 PC recomp, Battlefield 1943) and every list **compares the games**: weapons only in this game, only in the other, and in both.
