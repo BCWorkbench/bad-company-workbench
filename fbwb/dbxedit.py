@@ -211,6 +211,12 @@ class Doc(object):
                     raise DbxEditError('Line %d: only single item lines can be removed, not the start or end '
                                        'of a block:\n  %s' % (t + 2, old[t].strip()))
                 changes.append('removed line %d: %s' % (t + 2, old[t].strip()))
+            added = [new[t].strip() for t in range(j1 + k, j2)]
+            if added and any(_is_tag_line(x) for x in added):
+                n_ = len(added)
+                out.extend(self._clone_block(out, added, j1 + k + 2, new[j1 + k - n_:j1 + k]))
+                changes.append('added block at line %d: %s' % (j1 + k + 2, ' '.join(added[:2])[:120]))
+                continue
             for t in range(j1 + k, j2):                      # added lines
                 tmpl = None
                 for cand in ([out[-1]] if out else []) + ([self.nodes[i2]] if i2 < len(self.nodes) else []):
@@ -239,6 +245,92 @@ class Doc(object):
                 changes.append('added line %d: %s' % (t + 2, line))
         self.nodes = out
         return changes
+
+    def insert_block_after(self, line_text_index, lines):
+        """Adds a new list entry after the entry that contains body line line_text_index (0-based, as in
+        _body_lines(self.xml())). The entry is copied and given the values in lines (one XML line each, same
+        shape as that entry). '{index}' / '{index-1}' in lines become the new entry's position in its list."""
+        nodes = self.nodes
+        i = line_text_index
+        if nodes[i].kind == 'open':
+            start = i
+        else:                                            # walk back to the opening of the enclosing entry
+            depth, start = 0, i
+            while start > 0:
+                start -= 1
+                if nodes[start].kind == 'close':
+                    depth += 1
+                elif nodes[start].kind == 'open':
+                    if depth == 0:
+                        break
+                    depth -= 1
+        depth, end = 0, start
+        while True:                                      # matching close of that entry
+            end += 1
+            if nodes[end].kind == 'open':
+                depth += 1
+            elif nodes[end].kind == 'close':
+                if depth == 0:
+                    break
+                depth -= 1
+        tmpl = nodes[start:end + 1]
+        # position of the new entry among its siblings
+        n, depth, j = 0, 0, end + 1
+        while j > 0:
+            j -= 1
+            nd = nodes[j]
+            if nd.kind == 'close':
+                depth += 1
+            elif nd.kind == 'open':
+                if depth == 0:
+                    break                                # the list's own opening
+                if depth == 1 and nd.prefix == tmpl[0].prefix:
+                    n += 1
+                depth -= 1
+        lines = [l.replace('{index-1}', str(n - 1)).replace('{index}', str(n)) for l in lines]
+        body = _body_lines(self.xml())
+        made = self._clone_block(tmpl, lines, line_text_index + 2, body[start:end + 1])
+        self.nodes = nodes[:end + 1] + made + nodes[end + 1:]
+        return n
+
+    def _clone_block(self, out, lines, lineno, tmpl_lines=None):
+        """Added lines that open and close tags: a new list entry (e.g. one more <complex> in an array). It must
+        have the same shape as the lines just before it (same tags and attribute names, line by line); that
+        entry's nodes are copied and given the new values."""
+        n = len(lines)
+        tmpl = out[-n:] if len(out) >= n else []
+        tmpl_lines = tmpl_lines or [None] * n
+        if len(tmpl) != n or tmpl[0].kind != 'open' or tmpl[-1].kind != 'close':
+            raise DbxEditError('Line %d: an added block must look exactly like the block just before it '
+                               '(one more entry in the same list).' % lineno)
+        made = []
+        for i, (nd, line, tline) in enumerate(zip(tmpl, lines, tmpl_lines)):
+            if nd.kind == 'close':
+                if not line.startswith('</'):
+                    raise DbxEditError('Line %d: expected a closing tag here, like the block above:\n  %s'
+                                       % (lineno + i, line))
+                made.append(copy.copy(nd))
+                continue
+            pn = _split_line(line)
+            name = self.strings[nd.prefix]
+            tattrs = [self.strings[a] for a, _ in nd.attrs]
+            if pn is None or pn[0] != name or [k_ for k_, _ in pn[1]] != tattrs:
+                raise DbxEditError('Line %d: in an added block every line must match the block above '
+                                   '(<%s %s>):\n  %s' % (lineno + i, name, ' '.join('%s="..."' % x for x in tattrs), line))
+            c = copy.copy(nd)
+            c.attrs = [(a, self.sidx(v)) for (a, _), (_k, v) in zip(nd.attrs, pn[1])]
+            if nd.kind == 'string' and pn[2] is not None:
+                c.value = self.sidx(pn[2])
+            elif nd.kind == 'byte' and pn[2] is not None:
+                self._set_value(c, '', pn[2], lineno + i)
+            elif nd.kind == 'array':
+                c.raws = list(nd.raws)
+                if pn[2] is not None and tline is not None:
+                    tp = _split_line(tline.strip())
+                    if tp and tp[2] is not None and tp[2] != pn[2]:
+                        self._set_value(c, tp[2], pn[2], lineno + i)
+            made.append(c)
+        return made
 
     def _apply_line(self, nd, old, new, lineno):
         po, pn = _split_line(old), _split_line(new)
@@ -285,6 +377,13 @@ class Doc(object):
                 nd.raws[k] = _pack(nd.nl, a, b, lineno, floaty)
         else:
             raise DbxEditError('Line %d: this line has no value to change.' % lineno)
+
+
+def _is_tag_line(line):
+    """True for a line that only opens or closes a block: <complex>, <instance ...>, </complex>."""
+    line = line.strip()
+    return line.startswith('</') or (line.startswith('<') and line.endswith('>') and not line.endswith('/>')
+                                     and '</' not in line)
 
 
 def _body_lines(text):

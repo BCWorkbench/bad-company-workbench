@@ -1,4 +1,4 @@
-Bad Company Workbench 0.13.2 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.13.3 - mod tool for Battlefield: Bad Company 2 (PC)
 ======================================================================
 
 Start: double-click BCWorkbench.pyw
@@ -126,6 +126,11 @@ Mod package format (.zip):
                                    replace: <text>     / with: <new text>
                                    add after: <text>   / line: <new line>
                                    set: <field name>   / to: <value>
+  add after block: <text>   followed by several "line:" lines: adds a whole new
+                            list entry (for example a <complex> ... </complex> block)
+                            after the last entry containing <text>. It must have the
+                            same shape as that entry. {index} and {index-1} in a line
+                            become the new entry's position in its list.
                                  (# starts a comment)
 
 - Event Log: Save Log / Copy Log, right-click to copy. Every line is also

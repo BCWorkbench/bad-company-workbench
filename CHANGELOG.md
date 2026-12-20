@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.3
+- **Patch mods can add whole list entries**: `add after block: <text>` followed by `line:` lines inserts a new entry (e.g. one more weapon in Flynn's supply crate) after the last entry containing `<text>`, copying that entry's structure with the new values. `{index}` / `{index-1}` are worked out per copy of the file. The dbx editor accepts an added block the same way.
+
 ## 0.13.2
 - Game Settings: **field of view is a slider** with the number shown live and 45 / 60 / 75 / 90 marks under it; the box next to it still takes an exact value.
 

@@ -320,6 +320,8 @@ def parse_patch(text):
     replace: <text>          then the next line   with: <new text>     every occurrence must exist
     add after: <text>        then the next line   line: <new line>     adds a line below each line containing <text>
     set: <field name>        then the next line   to: <value>          sets <field name="...">value</field>
+    add after block: <text>  then several lines   line: <xml line>     adds a whole list entry (e.g. a <complex>
+                             block) after the last entry containing <text>; it must look like that entry
     Blank lines and lines starting with # are ignored.
     """
     ops, pending = [], None
@@ -330,10 +332,15 @@ def parse_patch(text):
         key, _, val = line.partition(':')
         key = key.strip().lower()
         val = val[1:] if val.startswith(' ') else val
-        if key in ('replace', 'add after', 'set'):
+        if key in ('replace', 'add after', 'set', 'add after block'):
             if pending:
                 raise PatchError('"%s:" has no matching next line' % pending[0])
             pending = (key, val)
+        elif key == 'line' and ops and ops[-1][0] == 'add after block' and not pending:
+            ops[-1] = (ops[-1][0], ops[-1][1], ops[-1][2] + [val])      # more lines of the same block
+        elif key == 'line' and pending and pending[0] == 'add after block':
+            ops.append((pending[0], pending[1], [val]))
+            pending = None
         elif key in ('with', 'line', 'to') and pending:
             if (pending[0], key) not in (('replace', 'with'), ('add after', 'line'), ('set', 'to')):
                 raise PatchError('"%s:" cannot follow "%s:"' % (key, pending[0]))
@@ -346,6 +353,10 @@ def parse_patch(text):
     if not ops:
         raise PatchError('the patch has no edits')
     return ops
+
+
+def _single_line_tag(l):
+    return l.endswith('/>') or '</' in l
 
 
 def apply_patch(data, ops):
@@ -362,6 +373,14 @@ def apply_patch(data, ops):
             continue
         if find not in text:
             raise PatchError('"%s" not found' % (find if len(find) < 60 else find[:57] + '...'))
+        if kind == 'add after block':
+            # done on the file's structure, not by matching text: lists of look-alike entries would confuse that
+            doc.apply_xml(text)
+            body = dbxedit._body_lines(doc.xml())
+            at = [k for k, l in enumerate(body) if find in l]
+            doc.insert_block_after(at[-1], [l.strip() for l in new])   # the last entry containing <text>
+            text = doc.xml()
+            continue
         if kind == 'replace':
             text = text.replace(find, new)
         else:
