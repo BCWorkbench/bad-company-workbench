@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.2
+- Game Settings: **field of view is a slider** with the number shown live and 45 / 60 / 75 / 90 marks under it; the box next to it still takes an exact value.
+
 ## 0.13.1
 - Every row on the Mods tab has its own **Update** button next to the On box (the trash can stays on the left), so updating a mod is one click on its row.
 

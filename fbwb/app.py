@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.13.1'
+VERSION = '0.13.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -1922,6 +1922,60 @@ class App(object):
         return True
 
     # ------------------------------------------------------------ game settings (settings.ini)
+    def _slider(self, parent, var, lo, hi, default=None):
+        """A slider with the number shown live, tick labels under it, and a box for typing an exact value.
+        var (a StringVar) always holds the whole number."""
+        box = ttk.Frame(parent)
+        try:
+            start = int(float(var.get()))
+        except ValueError:
+            start = default if default is not None else lo
+        sv = tk.DoubleVar(value=min(max(start, lo), hi))
+        num = ttk.Label(box, text=str(start), width=4, anchor='e', font=('Segoe UI', 11, 'bold'))
+        syncing = [False]
+
+        def from_slider(_val):
+            if syncing[0]:
+                return
+            n = int(round(float(sv.get())))
+            syncing[0] = True
+            sv.set(n)
+            var.set(str(n))
+            num.configure(text=str(n))
+            syncing[0] = False
+
+        def from_box(*_a):
+            if syncing[0]:
+                return
+            try:
+                n = int(str(var.get()).strip())
+            except ValueError:
+                return
+            syncing[0] = True
+            sv.set(min(max(n, lo), hi))
+            num.configure(text=str(n))
+            syncing[0] = False
+
+        scale = ttk.Scale(box, from_=lo, to=hi, orient='horizontal', variable=sv, command=from_slider, length=240)
+        scale.grid(row=0, column=0, sticky='ew')
+        num.grid(row=0, column=1, padx=(8, 4))
+        spin = ttk.Spinbox(box, from_=lo, to=hi, textvariable=var, width=5) if hasattr(ttk, 'Spinbox') \
+            else tk.Spinbox(box, from_=lo, to=hi, textvariable=var, width=5)
+        spin.grid(row=0, column=2, padx=(4, 0))
+        ticks = ttk.Frame(box, height=18)
+        ticks.grid(row=1, column=0, sticky='ew')
+        step = 15 if hi - lo >= 30 else 5
+        marks = list(range(lo, hi, step)) + [hi]
+        if len(marks) > 2 and hi - marks[-2] < step / 2.0:
+            marks.pop(-2)
+        for i, mval in enumerate(marks):
+            frac = float(mval - lo) / (hi - lo)
+            ttk.Label(ticks, text='%d' % mval, style='Hint.TLabel').place(
+                relx=frac, rely=0, anchor='nw' if i == 0 else ('ne' if i == len(marks) - 1 else 'n'))
+        var.trace('w', from_box)
+        var.set(str(start))
+        return box
+
     def graphics_settings(self):
         path = self.settings.get('settings_ini') or gamecfg.default_path()
         if not os.path.isfile(path):
@@ -1995,8 +2049,7 @@ class App(object):
                 w = ttk.Checkbutton(frame, variable=v)
             elif kind == 'int':
                 v = tk.StringVar(value=value if value is not None else '55')
-                w = ttk.Spinbox(frame, from_=choices[0], to=choices[1], textvariable=v, width=6) \
-                    if hasattr(ttk, 'Spinbox') else tk.Spinbox(frame, from_=choices[0], to=choices[1], textvariable=v, width=6)
+                w = self._slider(frame, v, choices[0], choices[1], default=55 if key == 'Fov' else None)
             else:
                 v = tk.StringVar(value=value if value is not None else choices[-1])
                 w = ttk.Combobox(frame, textvariable=v, values=choices, width=10, state='readonly')
