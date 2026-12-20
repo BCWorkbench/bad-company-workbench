@@ -20,6 +20,46 @@ class UpdateError(Exception):
     pass
 
 
+class SecureConnectionError(UpdateError):
+    """This Python can't do the TLS 1.2 GitHub requires (old Python 2.7 builds)."""
+    pass
+
+
+def _curl_exe():
+    """Windows 10/11 ship curl.exe, which speaks modern TLS even when an old Python can't."""
+    if not sys.platform.startswith('win'):
+        return None
+    import os
+    p = os.path.join(os.environ.get('SystemRoot', 'C:\\Windows'), 'System32', 'curl.exe')
+    return p if os.path.isfile(p) else None
+
+
+def _curl(url, dest=None, timeout=60):
+    """Fetch with curl.exe. Returns the body (or None when saved to dest)."""
+    import subprocess
+    exe = _curl_exe()
+    if not exe:
+        raise UpdateError('No curl.exe on this system.')
+    cmd = [exe, '-sS', '-L', '--max-time', str(timeout), '-A', USER_AGENT,
+           '-H', 'Accept: application/vnd.github+json', '-w', '%{http_code}']
+    cmd += ['-o', dest] if dest else ['-o', '-']
+    cmd.append(url)
+    flags = 0x08000000 if sys.platform.startswith('win') else 0   # CREATE_NO_WINDOW
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+    out, err = p.communicate()
+    if p.returncode != 0:
+        raise UpdateError('Could not reach GitHub: %s' % (err.decode('utf-8', 'replace').strip() or 'curl failed'))
+    code = out[-3:].decode('ascii', 'replace')
+    body = out[:-3]
+    if code == '404':
+        raise UpdateError('No published release was found (the project may not have one yet).')
+    if code == '403':
+        raise UpdateError('GitHub refused the request (error 403). Try again in an hour.')
+    if not code.startswith('2'):
+        raise UpdateError('GitHub answered with error %s.' % code)
+    return None if dest else body
+
+
 def parse_version(text):
     """'v0.6.3' / '0.6.3' -> (0, 6, 3). Anything after the numbers (e.g. '-beta') is ignored."""
     nums = re.findall(r'\d+', (text or '').split('-')[0])
@@ -47,11 +87,13 @@ def _open(url, timeout=20):
     except URLError as ex:
         reason = str(getattr(ex, 'reason', ex))
         if 'SSL' in reason or 'TLS' in reason or 'PROTOCOL' in reason.upper():
-            raise UpdateError('A secure connection to GitHub could not be made (%s).\n\nThis Python (%s) may be '
+            raise SecureConnectionError('A secure connection to GitHub could not be made (%s).\n\nThis Python (%s) may be '
                               'too old: online updates need Python 2.7.9 or newer. "Install from File" still '
                               'works.' % (reason, sys.version.split()[0]))
         raise UpdateError('Could not reach GitHub: %s\nCheck your internet connection.' % reason)
     except Exception as ex:
+        if 'SSL' in str(ex) or 'TLS' in str(ex):
+            raise SecureConnectionError('A secure connection to GitHub could not be made (%s).' % ex)
         raise UpdateError('Could not reach GitHub: %s' % ex)
 
 
@@ -59,7 +101,13 @@ def latest_release(repo):
     """{'version', 'name', 'notes', 'zip_url', 'zip_name', 'size', 'page'} for owner/repo's newest release."""
     if not repo or '/' not in repo:
         raise UpdateError('No update source is set.')
-    data = json.loads(_open(API % repo).read().decode('utf-8'))
+    try:
+        raw = _open(API % repo).read()
+    except SecureConnectionError:
+        if not _curl_exe():
+            raise
+        raw = _curl(API % repo, timeout=20)
+    data = json.loads(raw.decode('utf-8'))
     assets = [a for a in data.get('assets', []) if a.get('name', '').lower().endswith('.zip')]
     pick = [a for a in assets if 'workbench' in a['name'].lower()] or assets
     if not pick:
@@ -71,7 +119,19 @@ def latest_release(repo):
 
 
 def download(url, dest, progress=None):
-    resp = _open(url, timeout=60)
+    try:
+        resp = _open(url, timeout=60)
+    except SecureConnectionError:
+        if not _curl_exe():
+            raise
+        if progress:
+            progress(0, 0)
+        _curl(url, dest=dest, timeout=300)
+        import os
+        size = os.path.getsize(dest)
+        if progress:
+            progress(size, size)
+        return dest
     total = int(resp.headers.get('Content-Length') or 0)
     got = 0
     with open(dest, 'wb') as fh:

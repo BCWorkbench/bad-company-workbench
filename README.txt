@@ -1,4 +1,4 @@
-Bad Company Workbench 0.7 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.13 - mod tool for Battlefield: Bad Company 2 (PC)
 ======================================================================
 
 Start: double-click BCWorkbench.pyw
@@ -52,15 +52,24 @@ What it does in this version
 - Play Game: starts the game. The first time it finds the game program in
   your game folder and asks to confirm; the "..." button next to it picks
   a different program and sets launch options.
-- Updates: Check Now looks for a newer version online and installs it (needs
-  Python 2.7.9+ or 3); Install from File takes a downloaded .zip. Workbench
+- Edit dbx: select a .dbx and press Edit dbx... to change its values in the
+  XML view (text between tags, or attribute values such as ref="...").
+  Find / Replace / Replace All help with long ref paths. Check Changes validates; Save as Mod writes a mod package - applied to every
+  copy of the file (copies with different content are skipped and logged) -
+  and offers to install it. To add an item to a list, copy an <item .../> line
+  next to itself and change its value; single item lines can also be removed.
+- Updates: Check Now looks for a newer version online and installs it (with old
+  Python 2.7 builds it uses Windows' curl.exe for the connection); Install from File takes a downloaded .zip. Workbench
   also checks quietly at start-up (can be turned off).
 - App Settings: Appearance - Match Windows (default; uses Windows' light/dark
   app setting each time Workbench starts), Light, or Dark. Changing it
   restarts Workbench so every control picks up the new look.
 - Mods: tick the On box to turn a mod off/on. Rebuilds now merge every mod into
   each archive in one pass, several archives at once, and only re-read the
-  archives that changed (no full rescan). Delete (the trash can on each row,
+  archives that changed (no full rescan). Big level archives keep a cache of
+  their content in independent compressed blocks (in the
+  "<game folder> - Workbench Backups_segments" folder), so after the first change only the blocks with
+  changed files are recompressed: seconds instead of tens of seconds. Delete (the trash can on each row,
   or the Delete
   key, several mods at once with Ctrl/Shift+click) removes mods for good; mods
   that are already off are deleted instantly.
@@ -76,8 +85,30 @@ What it does in this version
 - Replace Everywhere: select a file, pick your replacement, and it is
   swapped into every archive that holds a copy. It shows up on the Mods
   tab as "Manual: <file>" so it can be uninstalled the same way.
+- Update Mod (Mods tab): select a mod, click Update Mod... and pick its new
+  version. Installing a mod whose name looks like a new version of one you
+  have (e.g. "MA37 v3.5" with "MA37 v3.4" installed) offers the same update.
+  An update is one rebuild instead of two (delete + install), keeps the mod's
+  place in the list and its on/off state, and skips every archive that comes
+  out the same, so usually only a few archives are rewritten.
+- Export for Mod Loader (Mods tab): saves the selected mod, or a mod .zip you
+  pick, in BFBC2 Mod Loader's layout (ModInfo.ini + "<archive> FbRB" folders),
+  so people who use Mod Loader can install it. Workbench-only parts are worked
+  out against your game: files meant for every copy get a folder for each
+  archive that holds them, and patches become finished dbx files. Mod Loader
+  knows archives only by file name; when same-named archives (level-00) hold
+  different versions of a file, the Package version is kept and the log says so.
+- Job queue: you don't have to wait for one change to finish. Clicks while
+  Workbench is busy (ticking, unticking, deleting, installing) are queued and
+  run in order; waiting mods show an hourglass and the status bar says how
+  many jobs are waiting. Clicking a mod's box twice flips it back. Closing
+  the window while jobs are running or waiting asks first.
 - Restore Backups: puts every changed archive back at once and clears the
-  Mods list. Backups live in %APPDATA%\BCWorkbench\backups.
+  Mods list. Backups live in a folder next to the game folder, for example
+  "D:\Games\Battlefield Bad Company 2 - Workbench Backups" (same drive, so
+  putting an original back is an instant move). If that folder can't be
+  written to, they go in %APPDATA%\BCWorkbench\backups instead. Older
+  backups in %APPDATA% are moved there once, automatically.
 
 Mod Loader mods made for a game with a top-level level-00.fbrb also work on
 installs that split it into levels\*\level-00 (Dist/Package layout): a file
@@ -89,6 +120,13 @@ Mod package format (.zip):
   Replace\<path in archives>     replaces that file in EVERY archive with a copy
   <archive path> FbRB\<path>     replaces or adds the file in that archive only
                                  (BFBC2 Mod Loader folder layout also works)
+  Patch\<path>.dbx.patch         edits applied to every copy of that dbx when the
+                                 mod is installed, so the mod works with any version
+                                 of the file. Lines:
+                                   replace: <text>     / with: <new text>
+                                   add after: <text>   / line: <new line>
+                                   set: <field name>   / to: <value>
+                                 (# starts a comment)
 
 - Event Log: Save Log / Copy Log, right-click to copy. Every line is also
   written to %APPDATA%\BCWorkbench\eventlog.txt.

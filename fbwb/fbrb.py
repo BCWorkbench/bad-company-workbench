@@ -20,6 +20,7 @@ import gzip
 import io
 import os
 import struct
+import time
 import zlib
 
 MAGIC = b'FbRB'
@@ -140,6 +141,7 @@ class Archive(object):
                         yield pos, tail
                     return
                 out = d.decompress(block)
+                _yield_gui()
                 if out:
                     yield pos, out
                     pos += len(out)
@@ -335,14 +337,39 @@ def modify_archive(src_path, dst_path, replace=None, add=None, level=None):
     return done, added
 
 
+def _yield_gui():
+    """Lets other threads (the window) run: Python 2's lock otherwise starves them during long rewrites."""
+    time.sleep(0.001)
+
+
+class _BatchWriter(object):
+    """Collects small writes into ~1 MB blocks: far fewer calls into gzip."""
+
+    def __init__(self, sink, size=1 << 20):
+        self.sink, self.size, self.buf = sink, size, bytearray()
+
+    def write(self, data):
+        self.buf += data
+        if len(self.buf) >= self.size:
+            self.flush()
+
+    def flush(self):
+        if self.buf:
+            self.sink.write(bytes(self.buf))
+            self.buf = bytearray()
+            _yield_gui()
+
+
 def _stream_rows(arc, rows, sink):
     """Writes rows in order, copying kept files straight from the source payload stream."""
+    out = _BatchWriter(sink)
     stream = arc._payload_stream()
     buf = bytearray()
     buf_start = 0            # payload offset of buf[0]
+    pos = 0                  # bytes of buf already used (dropped only now and then, not per file)
     for name, typ, flags, src, new in rows:
         if src is None:
-            sink.write(new)
+            out.write(new)
             continue
         start, end = src.offset, src.offset + src.size
         while buf_start + len(buf) < end:
@@ -350,11 +377,14 @@ def _stream_rows(arc, rows, sink):
                 _pos, block = next(stream)
             except StopIteration:
                 raise FbrbError('archive is truncated reading %s' % src.name)
+            if pos > (1 << 22) and pos > len(buf) // 2:
+                del buf[:pos]
+                buf_start += pos
+                pos = 0
             buf.extend(block)
         a, b = start - buf_start, end - buf_start
-        sink.write(bytes(buf[a:b]))
-        # drop everything before the end of this file
-        del buf[:b]
-        buf_start = end
+        out.write(memoryview(buf)[a:b])
+        pos = b
+    out.flush()
     for _ in stream:
         pass

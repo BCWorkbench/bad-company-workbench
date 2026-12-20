@@ -25,7 +25,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import fbrb, dbx, game, mods, gamecfg, updater
+from . import fbrb, dbx, dbxedit, game, mods, gamecfg, updater
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -56,7 +56,8 @@ APP_NAME = 'Bad Company Workbench'
 UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo that publishes releases; filled in once the project is online
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
-VERSION = '0.7'
+BACKUP_SUFFIX = ' - Workbench Backups'
+VERSION = '0.13'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -111,6 +112,9 @@ class App(object):
         self.archive_cache = {}
         self.node_info = {}         # tree item -> dict
         self.busy = False
+        self.job_queue = []      # exclusive jobs waiting their turn: (label, work, done)
+        self.pending = {}        # mod package -> 'on' / 'off' / 'delete' while queued or running
+        self._busy_label = ''
         self.settings_path = os.path.join(settings_dir(), 'settings.json')
         self.settings = self._load_settings()
         self.current = None         # selected file: (archive rel/abs, entry name)
@@ -194,36 +198,34 @@ class App(object):
         self.left_tabs = left
         bf = ttk.Frame(left)
         left.add(bf, text='Game Files')
-        self.tree = ttk.Treeview(bf, columns=('type', 'size'), selectmode='browse')
+        tbox = self._scrolled_box(bf)
+        tbox.pack(fill='both', expand=True)
+        self.tree = ttk.Treeview(tbox, columns=('type', 'size'), selectmode='browse')
         self.tree.heading('#0', text='Name')
         self.tree.heading('type', text='Type')
         self.tree.heading('size', text='Size')
-        self.tree.column('#0', width=330)
+        self.tree.column('#0', width=330, minwidth=200)
         self.tree.column('type', width=160, stretch=False)
         self.tree.column('size', width=80, anchor='e', stretch=False)
-        ys = ttk.Scrollbar(bf, orient='vertical', command=self.tree.yview)
-        self.tree.configure(yscrollcommand=ys.set)
-        self.tree.pack(side='left', fill='both', expand=True)
-        ys.pack(side='right', fill='y')
+        self._add_scrollbars(tbox, self.tree)
         self.tree.bind('<<TreeviewOpen>>', self._on_open)
         self.tree.bind('<<TreeviewSelect>>', self._on_select)
 
         sf = ttk.Frame(left)
         left.add(sf, text='Search Results')
-        self.results = ttk.Treeview(sf, columns=('file', 'archive', 'type', 'size'), show='headings', selectmode='browse')
+        rbox = self._scrolled_box(sf)
+        self.results = ttk.Treeview(rbox, columns=('file', 'archive', 'type', 'size'), show='headings', selectmode='browse')
         for c, t, w, st in (('file', 'File', 260, True), ('archive', 'Archive', 300, True),
                             ('type', 'Type', 110, False), ('size', 'Size', 80, False)):
             self.results.heading(c, text=t)
             self.results.column(c, width=w, stretch=st, anchor='e' if c == 'size' else 'w')
         self._result_rows = {}
-        rs = ttk.Scrollbar(sf, orient='vertical', command=self.results.yview)
-        self.results.configure(yscrollcommand=rs.set)
-        self.results.pack(side='left', fill='both', expand=True)
-        rs.pack(side='right', fill='y')
+        self._add_scrollbars(rbox, self.results)
         self.results.bind('<<TreeviewSelect>>', self._on_result_select)
         self.results.bind('<Double-1>', self._on_result_double)
         rbar = ttk.Frame(sf)
-        rbar.pack(side='bottom', fill='x', before=self.results)
+        rbar.pack(side='bottom', fill='x')
+        rbox.pack(fill='both', expand=True)
         ttk.Button(rbar, text='Save List...', command=self.save_results).pack(side='left', pady=(4, 0))
         ttk.Button(rbar, text='Copy List', command=self.copy_results).pack(side='left', padx=(4, 0), pady=(4, 0))
         rmenu = tk.Menu(self.root, tearoff=0)
@@ -244,13 +246,17 @@ class App(object):
         mbar = ttk.Frame(mf)
         mbar.pack(fill='x', pady=(4, 4))
         ttk.Button(mbar, text='Install Mod...', command=self.install_mod).pack(side='left')
+        self.btn_update = ttk.Button(mbar, text='Update Mod...', command=self.update_mod_pick, state='disabled')
+        self.btn_update.pack(side='left', padx=(4, 0))
         self.btn_toggle = ttk.Button(mbar, text='Disable', command=self.toggle_mod, state='disabled', width=9)
         self._trash_icon = self._make_trash_icon()
         self.btn_uninstall = ttk.Button(mbar, text='Delete', image=self._trash_icon, compound='left',
                                         command=self.uninstall_mod, state='disabled')   # not shown: trash can per row
         ttk.Button(mbar, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(12, 0))
         ttk.Button(mbar, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left', padx=(4, 0))
-        self.mod_list = ttk.Treeview(mf, columns=('on', 'name', 'version', 'author', 'archives', 'when'),
+        ttk.Button(mbar, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
+        mbox = self._scrolled_box(mf)
+        self.mod_list = ttk.Treeview(mbox, columns=('on', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
         self.mod_list.tag_configure('off', foreground='#999')
         # the tree column (#0) holds each row's trash can
@@ -261,13 +267,15 @@ class App(object):
                             ('when', 'Installed', 120, False)):
             self.mod_list.heading(c, text=t)
             self.mod_list.column(c, width=w, stretch=st, anchor='center' if c == 'on' else 'w')
-        self.mod_list.pack(fill='both', expand=True)
+        self._add_scrollbars(mbox, self.mod_list)
+        mbox.pack(fill='both', expand=True)
         self.mod_list.bind('<<TreeviewSelect>>', self._on_mod_select)
         self.mod_list.bind('<Button-1>', self._on_mod_click, add='+')
         self.mod_list.bind('<space>', lambda e: (self.toggle_mod(), 'break')[1])
         self.mod_list.bind('<Delete>', lambda e: (self.uninstall_mod(), 'break')[1])
         self.mod_note = tk.StringVar(value='Open a game folder to manage mods.')
-        ttk.Label(mf, textvariable=self.mod_note, style='Hint.TLabel', wraplength=520, justify='left').pack(fill='x', pady=(4, 0))
+        ttk.Label(mf, textvariable=self.mod_note, style='Hint.TLabel', wraplength=520,
+                  justify='left').pack(side='bottom', fill='x', pady=(4, 0), before=mbox)
         self.mods = None
 
         # right: details + actions + preview
@@ -289,6 +297,8 @@ class App(object):
         self.btn_export.pack(side='left')
         self.btn_xml = ttk.Button(acts, text='Export as XML...', command=self.export_xml, state='disabled')
         self.btn_xml.pack(side='left', padx=(4, 0))
+        self.btn_edit = ttk.Button(acts, text='Edit dbx...', command=self.edit_dbx, state='disabled')
+        self.btn_edit.pack(side='left', padx=(4, 0))
         self.btn_copies = ttk.Button(acts, text='Find All Copies', command=self.find_copies, state='disabled')
         self.btn_copies.pack(side='left', padx=(4, 0))
         self.btn_extract = ttk.Button(acts, text='Extract Archive...', command=self.extract_archive, state='disabled')
@@ -577,10 +587,16 @@ class App(object):
         """
         if exclusive:
             if self.busy:
-                self.log('Please wait, still busy.')
+                self.job_queue.append((label, work, done))
+                self.log('Queued: %s (%d waiting)' % (label.rstrip('.'), len(self.job_queue)))
+                self._show_busy()
                 return
             self.busy = True
+            self._busy_label = label
+            self._set_cursor('watch')
         self.status_var.set(label)
+        if exclusive:
+            self._show_busy()
 
         def target():
             try:
@@ -592,37 +608,93 @@ class App(object):
         t.daemon = True
         t.start()
 
+    def _set_cursor(self, cur):
+        try:
+            self.root.configure(cursor=cur)
+            for w in (getattr(self, 'mod_list', None), getattr(self, 'tree', None)):
+                if w is not None:
+                    w.configure(cursor=cur)
+        except tk.TclError:
+            pass
+
+    def _show_busy(self):
+        n = len(self.job_queue)
+        if self.busy:
+            self.status_var.set(self._busy_label + ('   (%d more waiting)' % n if n else ''))
+
+    def _next_job(self):
+        """Starts the next queued job, if any (called when an exclusive job ends)."""
+        if self.job_queue and not self.busy:
+            label, work, done = self.job_queue.pop(0)
+            self.log('Starting queued job: %s' % label.rstrip('.'))
+            self._run(label, work, done)
+
+    def _still_working(self):
+        self.status_var.set('Still working on the last change - please wait. (%s)' % self._busy_label)
+        self.root.bell()
+
     def _progress(self, i, n, text=''):
         self.q.put(('progress', i, n, text))
 
     def _poll(self):
+        """Handles messages from background jobs. Never lets an error stop it: if this loop died, finished
+        jobs would never be noticed and queued jobs would never start."""
         try:
             while True:
-                item = self.q.get_nowait()
-                if item[0] == 'progress':
-                    _, i, n, text = item
-                    self.progress['maximum'] = max(n, 1)
-                    self.progress['value'] = i
-                    if text:
-                        self.status_var.set('%d / %d  %s' % (i, n, text))
-                elif item[0] == 'done':
-                    if item[3]:
+                try:
+                    item = self.q.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    self._handle(item)
+                except Exception:
+                    tb = traceback.format_exc()
+                    self.log('Problem while finishing a job: %s' % tb.strip().splitlines()[-1])
+                    try:
+                        self._write_error_log(tb)
+                    except Exception:
+                        pass
+                    if item[0] in ('done', 'error') and item[3]:
                         self.busy = False
-                    self.progress['value'] = 0
-                    if item[1]:
-                        item[1](item[2])
-                elif item[0] == 'error':
-                    if item[3]:
-                        self.busy = False
-                    self.progress['value'] = 0
-                    self.status_var.set('Error')
-                    self.log('Problem during "%s": %s' % (item[1], item[2].splitlines()[0]))
-                    self._write_error_log(item[2])
-                elif item[0] == 'log':
-                    self.log(item[1])
-        except queue.Empty:
-            pass
-        self.root.after(100, self._poll)
+                        self._set_cursor('')
+                        self.root.after(50, self._next_job)
+        finally:
+            self.root.after(100, self._poll)
+
+    def _handle(self, item):
+        if item[0] == 'progress':
+            _, i, n, text = item
+            self.progress['maximum'] = max(n, 1)
+            self.progress['value'] = i
+            if text:
+                self.status_var.set('%d / %d  %s' % (i, n, text))
+        elif item[0] == 'done':
+            if item[3]:
+                self.busy = False
+                self._set_cursor('')
+            self.progress['value'] = 0
+            try:
+                if item[1]:
+                    item[1](item[2])
+            finally:
+                if item[3]:
+                    self.root.after(10, self._next_job)
+        elif item[0] == 'error':
+            if item[3]:
+                self.busy = False
+                self._set_cursor('')
+            self.progress['value'] = 0
+            self.status_var.set('Error')
+            self.log('Problem during "%s": %s' % (item[1], item[2].splitlines()[0]))
+            if item[3]:
+                if not self.job_queue and self.pending:
+                    self.pending.clear()          # nothing left that could finish them
+                self.root.after(50, self._next_job)
+            if getattr(self, 'mods', None):
+                self._fill_mods()          # clear any hourglass left on the mod list
+            self._write_error_log(item[2])
+        elif item[0] == 'log':
+            self.log(item[1])
 
     def _write_error_log(self, text):
         try:
@@ -651,6 +723,13 @@ class App(object):
             pass
 
     def _on_close(self):
+        if self.busy or self.job_queue:
+            waiting = len(self.job_queue)
+            if not messagebox.askyesno(APP_NAME, 'Workbench is still changing game files (%s%s).\n\n'
+                                       'Closing now can leave an archive half written. Close anyway?'
+                                       % (self._busy_label.rstrip('.'),
+                                          ', %d more waiting' % waiting if waiting else '')):
+                return
         self._save_settings()
         self.root.destroy()
 
@@ -1112,6 +1191,7 @@ class App(object):
     def _set_buttons(self, file=False, archive=None, is_dbx=False):
         self.btn_export.configure(state='normal' if file else 'disabled')
         self.btn_xml.configure(state='normal' if is_dbx else 'disabled')
+        self.btn_edit.configure(state='normal' if (is_dbx and self.index) else 'disabled')
         self.btn_copies.configure(state='normal' if (file and self.index) else 'disabled')
         self.btn_replace.configure(state='normal' if (file and self.index) else 'disabled')
         self.btn_extract.configure(state='normal' if archive else 'disabled')
@@ -1218,6 +1298,22 @@ class App(object):
 
         self._run('Exporting...', work, lambda p: (self.log('Exported %s' % p), self.status_var.set('Ready')), exclusive=False)
 
+    # ---------------------------------------------------------------- dbx editor
+    def edit_dbx(self):
+        if not self.current or not self.index:
+            return
+        arc, name, typ, size = self.current
+
+        def work():
+            a = self._archive(self._abs_archive(arc))
+            data = a.read(a.find(name))
+            return dbxedit.Doc(data)
+
+        def done(doc):
+            self.status_var.set('Ready')
+            DbxEditor(self, arc, name, doc)
+        self._run('Opening %s...' % name.split('/')[-1], work, done, exclusive=False)
+
     def export_xml(self):
         if not self.current:
             return
@@ -1260,8 +1356,7 @@ class App(object):
 
     # ---------------------------------------------------------------- replace everywhere
     def _backup_root(self):
-        tag = '%08x' % (zlib.crc32(self.index.root.lower().encode('utf-8')) & 0xffffffff)
-        return os.path.join(settings_dir(), 'backups', tag)
+        return self.mods.backup_root
 
     def replace_everywhere(self):
         if not self.current or not self.index:
@@ -1304,7 +1399,8 @@ class App(object):
         files = []
         for d, dirs, fs in os.walk(root):
             for fn in fs:
-                files.append(os.path.relpath(os.path.join(d, fn), root).replace('\\', '/'))
+                if fn.lower().endswith('.fbrb'):
+                    files.append(os.path.relpath(os.path.join(d, fn), root).replace('\\', '/'))
         if not files:
             messagebox.showinfo(APP_NAME, 'There are no backups for this game folder. Nothing has been changed.')
             return
@@ -1319,8 +1415,13 @@ class App(object):
             for i, rel in enumerate(files):
                 src = os.path.join(root, *rel.split('/'))
                 dst = self.index.full_path(rel)
-                shutil.copy2(src, dst)
-                os.remove(src)
+                try:
+                    if os.path.exists(dst):
+                        os.remove(dst)
+                    os.rename(src, dst)           # instant on the same drive
+                except OSError:
+                    shutil.copy2(src, dst)
+                    os.remove(src)
                 self.archive_cache.pop(dst, None)
                 self._progress(i + 1, len(files), rel)
                 self.q.put(('log', 'Restored %s' % rel))
@@ -1337,17 +1438,83 @@ class App(object):
     def _game_tag(self):
         return '%08x' % (zlib.crc32(self.index.root.lower().encode('utf-8')) & 0xffffffff)
 
+    def _choose_backup_dir(self, tag):
+        """Backups live next to the game folder (same drive, so restoring an original is an instant
+        move) when that folder can be written to; otherwise in Workbench's settings folder."""
+        saved = self.settings.get('backup_dirs', {}).get(tag)
+        if saved:
+            return saved
+        root = self.index.root.rstrip('/\\')
+        parent = os.path.dirname(root)
+        if parent and parent != root:
+            cand = os.path.join(parent, os.path.basename(root) + BACKUP_SUFFIX)
+        else:                                   # game at the top of a drive
+            cand = os.path.join(root, 'Workbench Backups')
+        try:
+            if not os.path.isdir(cand):
+                os.makedirs(cand)
+            test = os.path.join(cand, '.write_test')
+            fh = open(test, 'w')
+            fh.write('ok')
+            fh.close()
+            os.remove(test)
+            path = cand
+        except (IOError, OSError):
+            path = os.path.join(settings_dir(), 'backups', tag)
+        self.settings.setdefault('backup_dirs', {})[tag] = path
+        try:
+            self._save_settings()
+        except Exception:
+            pass
+        return path
+
     def _init_mods(self):
         tag = self._game_tag()
-        self.mods = mods.ModManager(self.index, os.path.join(settings_dir(), 'games', tag),
-                                    os.path.join(settings_dir(), 'backups', tag),
+        old = os.path.join(settings_dir(), 'backups', tag)
+        new = self._choose_backup_dir(tag)
+        self.mods = mods.ModManager(self.index, os.path.join(settings_dir(), 'games', tag), new,
                                     log=lambda m: self.q.put(('log', m)))
         self._fill_mods()
-        if not self.mods.installed:
+        moves = []
+        if os.path.normcase(os.path.abspath(old)) != os.path.normcase(os.path.abspath(new)):
+            for src_root, dst_root in ((old, new), (old + '_segments', new + '_segments')):
+                for d, _dirs, fs in os.walk(src_root):
+                    for fn in fs:
+                        src = os.path.join(d, fn)
+                        moves.append((src, os.path.join(dst_root, os.path.relpath(src, src_root))))
+        if moves:
+            self._move_backups(moves, old, new)
+        elif not self.mods.installed:
             n = sum(len(f) for _d, _s, f in os.walk(self.mods.backup_root))
             if n:
                 self.log('Note: %d archive%s changed by an earlier Replace Everywhere (before 0.3). '
                          'Restore Backups undoes that.' % (n, '' if n == 1 else 's'))
+
+    def _move_backups(self, moves, old, new):
+        """One-time move of the backups (and the fast-rebuild cache) to the new folder. Runs before any
+        mod change can start; if it's interrupted, the next start carries on where it stopped."""
+        total = sum(os.path.getsize(s) for s, _d in moves if os.path.exists(s))
+        self.log('Moving backups to %s (%s, one time only)...' % (new, human_size(total)))
+
+        def work():
+            done = 0
+            for i, (src, dst) in enumerate(moves):
+                if not os.path.isdir(os.path.dirname(dst)):
+                    os.makedirs(os.path.dirname(dst))
+                if os.path.exists(dst):
+                    os.remove(dst)                # left half-copied by an interrupted move
+                size = os.path.getsize(src)
+                shutil.move(src, dst)             # keeps the file date, which the caches check
+                done += size
+                self._progress(i + 1, len(moves), '%s of %s' % (human_size(done), human_size(total)))
+            for r in (old + '_segments', old):
+                shutil.rmtree(r, ignore_errors=True)
+            return len(moves)
+
+        def finished(n):
+            self.status_var.set('Ready')
+            self.log('Backups moved to %s.' % new)
+        self._run('Moving backups...', work, finished)
 
     def _fill_mods(self):
         self.mod_list.delete(*self.mod_list.get_children())
@@ -1355,8 +1522,9 @@ class App(object):
             return
         for i, m in enumerate(self.mods.installed):
             on = mods.ModManager.is_enabled(m)
+            mark = u'\u231b' if m['package'] in self.pending else (CHECK_ON if on else CHECK_OFF)
             self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=() if on else ('off',),
-                                 values=(CHECK_ON if on else CHECK_OFF, m['name'], m.get('version', ''),
+                                 values=(mark, m['name'], m.get('version', ''),
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
         n = len(self.mods.installed)
         on = sum(1 for m in self.mods.installed if mods.ModManager.is_enabled(m))
@@ -1365,11 +1533,13 @@ class App(object):
                           'same file, the one lower in the list wins.' % (n, '' if n == 1 else 's', on))
         self.btn_uninstall.configure(state='disabled')
         self.btn_toggle.configure(state='disabled', text='Disable')
+        self.btn_update.configure(state='disabled')
 
     def _on_mod_select(self, _evt):
         sel = [x for x in self.mod_list.selection() if self.mods and x.isdigit() and int(x) < len(self.mods.installed)]
         self.btn_uninstall.configure(state='normal' if sel else 'disabled')
         self.btn_toggle.configure(state='normal' if sel else 'disabled')
+        self.btn_update.configure(state='normal' if len(sel) == 1 else 'disabled')
         if sel:
             m = self.mods.installed[int(sel[0])]
             self.btn_toggle.configure(text='Disable' if mods.ModManager.is_enabled(m) else 'Enable')
@@ -1398,6 +1568,19 @@ class App(object):
         if not plan:
             messagebox.showerror(APP_NAME, 'None of the files in "%s" match anything in this game.' % pkg.name)
             return
+        older = self.mods.find_older(pkg)
+        if older is not None and self.pending.get(self.mods.installed[older]['package']) != 'delete':
+            o = self.mods.installed[older]
+            ans = messagebox.askyesnocancel(
+                APP_NAME, '"%s" looks like a new version of the installed mod "%s"%s.\n\n'
+                'Yes: update it - one quick rebuild, keeps its place in the list and its on/off state.\n'
+                'No: install it as a separate mod.\nCancel: do nothing.'
+                % (pkg.name, o['name'], ''))
+            if ans is None:
+                return
+            if ans:
+                self._update_mod(o['package'], path)
+                return
         listing = '\n'.join('  ' + a for a in sorted(plan)[:20]) + ('\n  ...' if len(plan) > 20 else '')
         warn = ('\n\nNot found in this game (skipped):\n' + '\n'.join('  ' + m for m in missing[:10])) if missing else ''
         if not messagebox.askyesno(APP_NAME, 'Install "%s"%s%s?\n\nIt changes %d archive%s:\n%s%s\n\n'
@@ -1408,12 +1591,77 @@ class App(object):
             return
         self._install_package(path)
 
+    def update_mod_pick(self):
+        """Update Mod... button: pick the new version for the selected mod."""
+        sel = [x for x in self.mod_list.selection() if self.mods and x.isdigit() and int(x) < len(self.mods.installed)]
+        if len(sel) != 1:
+            return
+        m = self.mods.installed[int(sel[0])]
+        if self.pending.get(m['package']) == 'delete':
+            return
+        path = filedialog.askopenfilename(title='New version of "%s"' % m['name'],
+                                          initialdir=self.settings.get('mod_dir') or None,
+                                          filetypes=[('Mod package', '*.zip'), ('All files', '*.*')])
+        if not path:
+            return
+        self.settings['mod_dir'] = os.path.dirname(path)
+        try:
+            pkg = mods.Package(path)
+        except Exception as ex:
+            messagebox.showerror(APP_NAME, 'This mod package cannot be used:\n%s' % ex)
+            return
+        if mods.ModManager.base_name(pkg.name) != mods.ModManager.base_name(m['name']):
+            if not messagebox.askyesno(APP_NAME, 'Replace "%s" with "%s"?\n\nThe names don\'t look like two versions '
+                                       'of the same mod.' % (m['name'], pkg.name)):
+                return
+        self._update_mod(m['package'], path)
+
+    def _update_mod(self, old_pkg, path):
+        name_before = [m['name'] for m in self.mods.installed if m['package'] == old_pkg][0]
+        self.pending[old_pkg] = 'update'
+        i = self._mod_index(old_pkg)
+        try:
+            self.mod_list.set(str(i), 'on', u'\u231b')
+        except tk.TclError:
+            pass
+        box = {}
+
+        def work():
+            i = self._mod_index(old_pkg)
+            if i is None:
+                return None
+            t0 = time.time()
+            rels, missing = self.mods.update(i, path, progress=lambda a, b, r: self._progress(a, b, r))
+            for r in rels:
+                self.archive_cache.pop(self.index.full_path(r), None)
+            self.index.refresh(rels)
+            box['skipped'] = self.mods.skipped
+            return self.mods.installed[i]['name'], len(rels), missing, time.time() - t0
+
+        def finished(res):
+            self.pending.pop(old_pkg, None)
+            self.status_var.set('Ready')
+            if res is None:
+                self.log('"%s" was deleted before its update could run.' % name_before)
+            else:
+                name, n, missing, secs = res
+                skipped = box.get('skipped', 0)
+                self.log('Updated "%s" to "%s": %d archive%s rewritten%s in %.0f s.'
+                         % (name_before, name, n - skipped, '' if n - skipped == 1 else 's',
+                            ', %d already right' % skipped if skipped else '', secs))
+                for m in missing:
+                    self.log('  not found in this game, skipped: %s' % m)
+            self._fill_mods()
+        self._run('Updating "%s"...' % name_before, work, finished)
+
     def _install_package(self, path, remove_after=False):
         def work():
             rels, missing = self.mods.install(path, progress=lambda i, n, r: self._progress(i, n, r))
             for r in rels:
                 self.archive_cache.pop(self.index.full_path(r), None)
             self.index.refresh(rels)
+            for note in list(self.mods.redirected):
+                self.log('  ' + note)
             return rels, missing
 
         def finished(res):
@@ -1433,8 +1681,6 @@ class App(object):
         self._run('Installing mod...', work, finished)
 
     def _on_mod_click(self, evt):
-        if self.busy:
-            return
         row = self.mod_list.identify_row(evt.y)
         if row and self.mod_list.identify_column(evt.x) == '#0':     # trash can: delete this mod
             self.mod_list.selection_set(row)
@@ -1460,6 +1706,23 @@ class App(object):
         widget.bind('<Button-4>', on_wheel)
         widget.bind('<Button-5>', on_wheel)
 
+    @staticmethod
+    def _scrolled_box(parent):
+        """A frame for a list/tree with scrollbars that can never be squeezed out."""
+        box = ttk.Frame(parent)
+        box.rowconfigure(0, weight=1)
+        box.columnconfigure(0, weight=1)
+        return box
+
+    @staticmethod
+    def _add_scrollbars(box, widget):
+        ys = ttk.Scrollbar(box, orient='vertical', command=widget.yview)
+        xs = ttk.Scrollbar(box, orient='horizontal', command=widget.xview)
+        widget.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
+        widget.grid(row=0, column=0, sticky='nsew')
+        ys.grid(row=0, column=1, sticky='ns')
+        xs.grid(row=1, column=0, sticky='ew')
+
     def _make_trash_icon(self):
         """A small trash can drawn in code (no image files, works on Tk 8.5)."""
         img = tk.PhotoImage(width=16, height=16)
@@ -1474,15 +1737,35 @@ class App(object):
                 img.put('#f5d0cc', to=(x, y, x + 1, y + 1))
         return img
 
+    def _mod_index(self, package):
+        for i, m in enumerate(self.mods.installed):
+            if m['package'] == package:
+                return i
+        return None
+
     def toggle_mod(self):
         sel = self.mod_list.selection()
         if not sel or not self.mods:
             return
-        i = int(sel[0])
-        m = self.mods.installed[i]
-        turn_on = not mods.ModManager.is_enabled(m)
+        m = self.mods.installed[int(sel[0])]
+        pkg = m['package']
+        state = self.pending.get(pkg)
+        if state == 'delete':
+            self.log('"%s" is already waiting to be deleted.' % m['name'])
+            return
+        # the state it will have once the queue gets to it, so clicking twice flips it back
+        now_on = (state == 'on') if state in ('on', 'off') else mods.ModManager.is_enabled(m)
+        turn_on = not now_on
+        self.pending[pkg] = 'on' if turn_on else 'off'
+        try:
+            self.mod_list.set(sel[0], 'on', u'\u231b')
+        except tk.TclError:
+            pass
 
         def work():
+            i = self._mod_index(pkg)
+            if i is None:
+                return None
             t0 = time.time()
             rels = self.mods.set_enabled(i, turn_on, progress=lambda a, b, r: self._progress(a, b, r))
             for r in rels:
@@ -1491,21 +1774,29 @@ class App(object):
             return len(rels), time.time() - t0
 
         def finished(res):
-            n, secs = res
+            if self.pending.get(pkg) == ('on' if turn_on else 'off'):
+                self.pending.pop(pkg, None)
             self.status_var.set('Ready')
-            self.log('%s "%s" (%d archives updated in %.0f s).' % ('Enabled' if turn_on else 'Disabled', m['name'],
-                                                                n, secs))
+            if res is not None:
+                n, secs = res
+                self.log('%s "%s" (%d archives updated in %.0f s).' % ('Enabled' if turn_on else 'Disabled',
+                                                                    m['name'], n, secs))
             self._fill_mods()
-            self.mod_list.selection_set(str(i))
-        self._run('Enabling mod...' if turn_on else 'Disabling mod...', work, finished)
+            i = self._mod_index(pkg)
+            if i is not None and not self.job_queue:
+                self.mod_list.selection_set(str(i))
+        self._run('%s "%s" (%d archives)...' % ('Turning on' if turn_on else 'Turning off', m['name'],
+                                                len(m['archives'])), work, finished)
 
     def uninstall_mod(self):
         """Delete button / Delete key: removes the selected mods from the game and from the list."""
         sel = self.mod_list.selection()
-        if not sel or not self.mods or self.busy:
+        if not sel or not self.mods:
             return
         idxs = sorted(int(x) for x in sel)
-        chosen = [self.mods.installed[i] for i in idxs]
+        chosen = [self.mods.installed[i] for i in idxs if self.pending.get(self.mods.installed[i]['package']) != 'delete']
+        if not chosen:
+            return
         on = [m for m in chosen if mods.ModManager.is_enabled(m)]
         names = '\n'.join('  ' + m['name'] + ('' if mods.ModManager.is_enabled(m) else '   (off)') for m in chosen)
         extra = ('\n\nMods that are on are taken out of the game files first; anything they changed is put back, '
@@ -1514,8 +1805,21 @@ class App(object):
                                                                      '%d mods' % len(chosen), names, extra)):
             return
 
+        pkgs = [m['package'] for m in chosen]
+        for p_ in pkgs:
+            self.pending[p_] = 'delete'
+            i = self._mod_index(p_)
+            try:
+                self.mod_list.set(str(i), 'on', u'\u231b')
+            except tk.TclError:
+                pass
+
         def work():
-            gone, rels = self.mods.uninstall_many(idxs, progress=lambda a, b, r: self._progress(a, b, r))
+            now = [self._mod_index(p_) for p_ in pkgs]
+            now = [i for i in now if i is not None]
+            if not now:
+                return [], 0
+            gone, rels = self.mods.uninstall_many(now, progress=lambda a, b, r: self._progress(a, b, r))
             for r in rels:
                 self.archive_cache.pop(self.index.full_path(r), None)
             self.index.refresh(rels)
@@ -1523,13 +1827,59 @@ class App(object):
 
         def finished(res):
             gone, n = res
+            for p_ in pkgs:
+                self.pending.pop(p_, None)
             self.status_var.set('Ready')
             for name in gone:
                 self.log('Deleted "%s".' % name)
             if n:
                 self.log('%d archives updated.' % n)
             self._fill_mods()
-        self._run('Deleting mods...', work, finished)
+        self._run('Deleting %s...' % ('"%s"' % chosen[0]['name'] if len(chosen) == 1 else '%d mods' % len(chosen)),
+                  work, finished)
+
+    def export_modloader(self):
+        """Saves the selected mod (or a mod .zip you pick) in BFBC2 Mod Loader's layout."""
+        if not self.mods:
+            messagebox.showinfo(APP_NAME, 'Open the game folder first: the export is worked out against your game files.')
+            return
+        sel = [x for x in self.mod_list.selection() if x.isdigit() and int(x) < len(self.mods.installed)]
+        if sel:
+            m = self.mods.installed[int(sel[0])]
+            src, name = m['package'], m['name']
+        else:
+            src = filedialog.askopenfilename(title='Mod to export for BFBC2 Mod Loader',
+                                             initialdir=self.settings.get('mod_dir') or None,
+                                             filetypes=[('Mod package', '*.zip'), ('All files', '*.*')])
+            if not src:
+                return
+            try:
+                name = mods.Package(src).name
+            except Exception as ex:
+                messagebox.showerror(APP_NAME, 'This mod package cannot be used:\n%s' % ex)
+                return
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', name).strip() or 'mod'
+        out = filedialog.asksaveasfilename(title='Save the Mod Loader version as', defaultextension='.zip',
+                                           initialfile='%s - Mod Loader.zip' % safe,
+                                           initialdir=self.settings.get('export_dir') or None,
+                                           filetypes=[('Mod Loader package', '*.zip')])
+        if not out:
+            return
+        self.settings['export_dir'] = os.path.dirname(out)
+
+        def work():
+            return mods.export_modloader(self.mods, src, out, progress=lambda i, n, r: self._progress(i, n, r))
+
+        def done(res):
+            n, notes = res
+            self.status_var.set('Ready')
+            self.log('Exported "%s" for Mod Loader: %d files -> %s' % (name, n, out))
+            for note in notes:
+                self.log('  ' + note)
+            messagebox.showinfo(APP_NAME, 'Saved "%s" for BFBC2 Mod Loader (%d files).%s\n\n%s'
+                                % (name, n, '\n\nSee the log for %d note%s.' % (len(notes), '' if len(notes) == 1 else 's')
+                                   if notes else '', out))
+        self._run('Exporting "%s" for Mod Loader...' % name, work, done)
 
     # ---------------------------------------------------------------- play
     GAME_EXES = ('bfbc2game.exe', 'bfbc2.exe', 'frost.game.main_win32_final.exe', 'frost.game.main_win32_retail.exe')
@@ -1725,6 +2075,54 @@ class App(object):
         ttk.Button(b, text='Cancel', command=d.destroy).pack(side='right', padx=(0, 6))
         d.grab_set()
 
+    def _ask_mod_info(self, parent, title, default_name, n_copies):
+        """Name/version/author/summary, where it applies, and where to save. None when cancelled."""
+        d = tk.Toplevel(parent)
+        d.title(title)
+        d.transient(parent)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        vals = {}
+        for r, (key, label, default) in enumerate((('name', 'Mod name', default_name), ('version', 'Version', '1.00'),
+                                                   ('author', 'Author', self.settings.get('author', '')),
+                                                   ('summary', 'Summary', ''))):
+            ttk.Label(f, text=label + ':').grid(row=r, column=0, sticky='w', pady=2)
+            v = tk.StringVar(value=default)
+            e = ttk.Entry(f, textvariable=v, width=60)
+            e.grid(row=r, column=1, sticky='we', pady=2)
+            self._add_edit_menu(e)
+            vals[key] = v
+        every = tk.BooleanVar(value=n_copies > 1)
+        ttk.Checkbutton(f, text='Apply to every copy of this file (%d archive%s)' % (n_copies, '' if n_copies == 1 else 's'),
+                        variable=every).grid(row=4, column=0, columnspan=2, sticky='w', pady=(8, 0))
+        ttk.Label(f, text='Copies whose content differs from the one you edited are skipped and listed in the log.',
+                  style='Hint.TLabel').grid(row=5, column=0, columnspan=2, sticky='w')
+        res = []
+
+        def ok():
+            name = vals['name'].get().strip()
+            if not name:
+                return
+            fn = re.sub(r'[^A-Za-z0-9 ._-]+', '', name).strip() or 'My mod'
+            path = filedialog.asksaveasfilename(parent=d, title='Save mod package', initialfile=fn + '.zip',
+                                                defaultextension='.zip', filetypes=[('Mod package', '*.zip')],
+                                                initialdir=self.settings.get('mod_save_dir') or None)
+            if not path:
+                return
+            self.settings['mod_save_dir'] = os.path.dirname(path)
+            self.settings['author'] = vals['author'].get().strip()
+            self._save_settings()
+            res.append((name, vals['version'].get().strip() or '1.00', vals['author'].get().strip(),
+                        vals['summary'].get().strip(), bool(every.get()), path))
+            d.destroy()
+        b = ttk.Frame(f, padding=(0, 10, 0, 0))
+        b.grid(row=6, column=0, columnspan=2, sticky='we')
+        ttk.Button(b, text='Save...', command=ok).pack(side='right')
+        ttk.Button(b, text='Cancel', command=d.destroy).pack(side='right', padx=(0, 6))
+        d.grab_set()
+        parent.wait_window(d)
+        return res[0] if res else None
+
     def _ask_text(self, title, prompt, value):
         d = tk.Toplevel(self.root)
         d.title(title)
@@ -1841,6 +2239,424 @@ class App(object):
         arc = getattr(self, '_sel_archive', None)
         if arc:
             open_in_explorer(self._abs_archive(arc))
+
+
+class DbxEditor(object):
+    """Edit the values of a binary dbx as XML text, then save the change as a mod (one copy per archive)."""
+
+    def __init__(self, app, arc, name, doc):
+        self.app, self.arc, self.name, self.doc = app, arc, name, doc
+        self.original = doc.xml()
+        w = self.win = tk.Toplevel(app.root)
+        w.title('Edit %s' % name.split('/')[-1])
+        w.geometry('1000x720')
+        top = ttk.Frame(w, padding=(8, 8, 8, 4))
+        top.pack(fill='x')
+        ttk.Label(top, text=name).pack(anchor='w')
+        ttk.Label(top, text='Change values only: the text between tags, or attribute values such as ref="...". '
+                  'Write decimals with a point (1.0), whole numbers without (1). To add an item to a list, copy an '
+                  '<item ... /> line, paste it on its own line next to it and change its value.', style='Hint.TLabel', wraplength=960, justify='left').pack(anchor='w', pady=(2, 0))
+        # bottom bar first, so it is never pushed off the window (Windows display scaling makes things bigger)
+        self.status = tk.StringVar(value='No changes.')
+        bar = ttk.Frame(w, padding=8)
+        bar.pack(side='bottom', fill='x')
+        ttk.Label(bar, textvariable=self.status, style='Hint.TLabel').pack(side='left')
+        ttk.Button(bar, text='Save as Mod...', command=self.save_as_mod).pack(side='right')
+        ttk.Button(bar, text='Save dbx File...', command=self.save_file).pack(side='right', padx=(0, 6))
+        ttk.Button(bar, text='Check Changes', command=self.check).pack(side='right', padx=(0, 6))
+        ttk.Button(bar, text='Undo All', command=self.undo_all).pack(side='right', padx=(0, 6))
+
+        cf = ttk.LabelFrame(w, text='Changes in this file (double-click to jump to one)', padding=(6, 4))
+        cf.pack(side='bottom', fill='x', padx=8)
+        cbox = app._scrolled_box(cf)
+        cbox.pack(fill='x')
+        self.changes = tk.Listbox(cbox, height=5, font=('Consolas', 9), activestyle='none')
+        app._add_scrollbars(cbox, self.changes)
+        self.changes.bind('<Double-1>', self._jump_to_change)
+        self._change_lines = []
+
+        fr = ttk.LabelFrame(w, text='Find and replace', padding=(8, 4))
+        fr.pack(fill='x', padx=8, pady=(0, 6))
+        fr.columnconfigure(1, weight=1)
+        ttk.Label(fr, text='Find').grid(row=0, column=0, sticky='w', padx=(0, 8))
+        self.find_var = tk.StringVar()
+        fe = ttk.Entry(fr, textvariable=self.find_var)
+        fe.grid(row=0, column=1, sticky='we', pady=2)
+        app._add_edit_menu(fe)
+        self.count_var = tk.StringVar(value='')
+        ttk.Label(fr, textvariable=self.count_var, width=14, style='Hint.TLabel').grid(row=0, column=2, padx=6)
+        ttk.Button(fr, text=u'\u25c0 Previous', command=lambda: self.find(back=True)).grid(row=0, column=3, padx=(0, 4))
+        ttk.Button(fr, text=u'Next \u25b6', command=self.find).grid(row=0, column=4)
+        self.case_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(fr, text='Match case', variable=self.case_var,
+                        command=self._highlight_all).grid(row=0, column=5, padx=(10, 0))
+        ttk.Label(fr, text='Replace with').grid(row=1, column=0, sticky='w', padx=(0, 8))
+        self.repl_var = tk.StringVar()
+        re_ = ttk.Entry(fr, textvariable=self.repl_var)
+        re_.grid(row=1, column=1, sticky='we', pady=2)
+        app._add_edit_menu(re_)
+        ttk.Button(fr, text='Replace', command=self.replace_one).grid(row=1, column=3, sticky='we', padx=(0, 4))
+        ttk.Button(fr, text='Replace All', command=self.replace_all).grid(row=1, column=4, sticky='we')
+        ttk.Label(fr, text='Enter = next match (or replace, in the Replace box). Ctrl+F / Ctrl+H jump here.',
+                  style='Hint.TLabel').grid(row=2, column=0, columnspan=6, sticky='w')
+        fe.bind('<Return>', lambda e: self.find())
+        fe.bind('<Shift-Return>', lambda e: self.find(back=True))
+        re_.bind('<Return>', lambda e: self.replace_one())
+        self.find_var.trace('w', lambda *a: self.win.after(150, self._highlight_all))
+        w.bind('<Control-f>', lambda e: (fe.focus_set(), fe.select_range(0, 'end'), 'break')[-1])
+        w.bind('<Control-h>', lambda e: (re_.focus_set(), re_.select_range(0, 'end'), 'break')[-1])
+        body = ttk.Frame(w, padding=(8, 0, 8, 0))
+        body.pack(fill='both', expand=True)
+        ys = ttk.Scrollbar(body, orient='vertical')
+        xs = ttk.Scrollbar(body, orient='horizontal')
+        self.text = tk.Text(body, wrap='none', undo=True, font=('Consolas', 10),
+                            yscrollcommand=ys.set, xscrollcommand=xs.set)
+        ys.configure(command=self.text.yview)
+        xs.configure(command=self.text.xview)
+        ys.pack(side='right', fill='y')
+        xs.pack(side='bottom', fill='x')
+        self.text.pack(fill='both', expand=True)
+        self.text.insert('1.0', self.original)
+        self.text.edit_reset()
+        self.win.after(10, self._mark_changes)
+        self.text.tag_configure('found', background='#806a1a' if getattr(app, 'dark', False) else '#ffe27a')
+        self.text.tag_configure('changed', background='#2f4d2f' if getattr(app, 'dark', False) else '#d9f2d0')
+        self.text.tag_configure('match', background='#4a4020' if getattr(app, 'dark', False) else '#fff3b8')
+        self.text.tag_raise('match')
+        self.text.tag_raise('found')
+        self.text.bind('<<Modified>>', self._on_modified)
+        app._add_edit_menu(self.text)
+        app._wheel(self.text)
+        w.protocol('WM_DELETE_WINDOW', self.close)
+
+    # ------------------------------------------------------------------ helpers
+    def _on_modified(self, _evt=None):
+        if not self.text.edit_modified():
+            return
+        self.text.edit_modified(False)
+        self.app.root.after(300, self._mark_changes)
+
+    def _mark_changes(self):
+        try:
+            cur = self.text.get('1.0', 'end-1c').splitlines()
+        except tk.TclError:
+            return
+        old = self.original.splitlines()
+        self.text.tag_remove('changed', '1.0', 'end')
+        self.changes.delete(0, 'end')
+        self._change_lines = []
+        n = 0
+        if len(cur) == len(old):
+            for i, line in enumerate(cur):
+                if line != old[i]:
+                    self.text.tag_add('changed', '%d.0' % (i + 1), '%d.end' % (i + 1))
+                    self._change_lines.append(i + 1)
+                    self.changes.insert('end', self._describe(i + 1, old[i], line))
+                    n += 1
+        else:
+            for tag, i1, i2, j1, j2 in dbxedit.line_ops(old, cur):
+                if tag == 'equal':
+                    continue
+                k = min(i2 - i1, j2 - j1) if tag == 'replace' else 0
+                for t in range(k):
+                    self.text.tag_add('changed', '%d.0' % (j1 + t + 1), '%d.end' % (j1 + t + 1))
+                    self._change_lines.append(j1 + t + 1)
+                    self.changes.insert('end', self._describe(j1 + t + 1, old[i1 + t], cur[j1 + t]))
+                    n += 1
+                for t in range(j1 + k, j2):
+                    self.text.tag_add('changed', '%d.0' % (t + 1), '%d.end' % (t + 1))
+                    self._change_lines.append(t + 1)
+                    self.changes.insert('end', 'line %-5d added     %s' % (t + 1, cur[t].strip()))
+                    n += 1
+                for t in range(i1 + k, i2):
+                    self._change_lines.append(max(j1, 1))
+                    self.changes.insert('end', 'line %-5d removed   %s' % (t + 1, old[t].strip()))
+                    n += 1
+        if not n:
+            self.changes.insert('end', 'No changes yet.')
+        self.status.set('%d change%s.' % (n, '' if n == 1 else 's') if n else 'No changes.')
+
+    @staticmethod
+    def _describe(lineno, old, new):
+        """'line 22  Meshes1p item: ...kobra_mesh/f11b...  ->  ...acog_4x_mesh/6236...'"""
+        po, pn = dbxedit._split_line(old.strip()), dbxedit._split_line(new.strip())
+        label = ''
+        if po:
+            label = dict(po[1]).get('name') or po[0]
+        def short(v):
+            return v if len(v) <= 48 else '...' + v[-45:]
+        if po and pn and po[0] == pn[0]:
+            diffs = ['%s: %s -> %s' % (k, short(a), short(b)) for (k, a), (_k, b) in zip(po[1], pn[1]) if a != b]
+            if po[2] != pn[2]:
+                diffs.append('%s -> %s' % (short(po[2] or ''), short(pn[2] or '')))
+            if diffs:
+                return 'line %-5d %s   %s' % (lineno, label, '; '.join(diffs))
+        return 'line %-5d %s   %s  ->  %s' % (lineno, label, short(old.strip()), short(new.strip()))
+
+    def _jump_to_change(self, _evt=None):
+        sel = self.changes.curselection()
+        if not sel or sel[0] >= len(self._change_lines):
+            return
+        ln = self._change_lines[sel[0]]
+        self.text.see('%d.0' % ln)
+        self.text.mark_set('insert', '%d.0' % ln)
+        self.text.tag_remove('found', '1.0', 'end')
+        self.text.tag_add('found', '%d.0' % ln, '%d.end' % ln)
+        self.text.focus_set()
+
+    def _matches(self):
+        t = self.find_var.get()
+        if not t:
+            return []
+        nocase = not self.case_var.get()
+        out, idx = [], '1.0'
+        while True:
+            idx = self.text.search(t, idx, 'end', nocase=nocase)
+            if not idx:
+                return out
+            end = '%s+%dc' % (idx, len(t))
+            out.append((idx, end))
+            idx = end
+
+    def _highlight_all(self):
+        try:
+            self.text.tag_remove('match', '1.0', 'end')
+        except tk.TclError:
+            return
+        hits = self._matches()
+        for a, b in hits:
+            self.text.tag_add('match', a, b)
+        if not self.find_var.get():
+            self.count_var.set('')
+        else:
+            self.count_var.set('No matches' if not hits else '%d match%s' % (len(hits), '' if len(hits) == 1 else 'es'))
+
+    def find(self, back=False):
+        """Moves to the next (or previous) match and highlights it. Returns its start, or None."""
+        t = self.find_var.get()
+        if not t:
+            return None
+        nocase = not self.case_var.get()
+        on_match = bool(self.text.tag_ranges('found'))
+        self._highlight_all()
+        self.text.tag_remove('found', '1.0', 'end')
+        if back:
+            start = self.text.index('insert-%dc' % (len(t) + 1)) if on_match else 'insert'
+            idx = self.text.search(t, start, '1.0', nocase=nocase, backwards=True) or \
+                self.text.search(t, 'end', '1.0', nocase=nocase, backwards=True)
+        else:
+            idx = self.text.search(t, 'insert', 'end', nocase=nocase) or self.text.search(t, '1.0', 'end', nocase=nocase)
+        if not idx:
+            return None
+        end = '%s+%dc' % (idx, len(t))
+        self.text.tag_add('found', idx, end)
+        self.text.mark_set('insert', end)
+        self.text.see(idx)
+        hits = self._matches()
+        pos = [h[0] for h in hits].index(self.text.index(idx)) + 1 if self.text.index(idx) in [h[0] for h in hits] else 0
+        if pos:
+            self.count_var.set('%d of %d' % (pos, len(hits)))
+        return idx
+
+    def _check_repl(self):
+        r = self.repl_var.get()
+        if '\n' in r or '"' in r and '"' not in self.find_var.get():
+            messagebox.showerror(APP_NAME, 'The replacement cannot contain a line break, or a " unless the '
+                                 'text you are finding has one too.', parent=self.win)
+            return None
+        return r
+
+    def replace_one(self):
+        """Replaces the highlighted match (or finds the next one first), then moves to the next."""
+        t, r = self.find_var.get(), self._check_repl()
+        if not t or r is None:
+            return
+        rng = self.text.tag_ranges('found')
+        if not rng:
+            if not self.find():
+                self.status.set('"%s" not found.' % t)
+            return
+        self.text.edit_separator()
+        self.text.delete(rng[0], rng[1])
+        self.text.insert(rng[0], r)
+        self.text.mark_set('insert', '%s+%dc' % (rng[0], len(r)))
+        self.text.edit_separator()
+        self._mark_changes()
+        self.app.log('Edit %s: line %s replaced "%s" with "%s" (not saved yet)'
+                     % (self.name.split('/')[-1], str(rng[0]).split('.')[0], t, r))
+        self.text.tag_remove('found', '1.0', 'end')
+        if not self.find():
+            self._highlight_all()
+
+    def replace_all(self):
+        t, r = self.find_var.get(), self._check_repl()
+        if not t or r is None:
+            return
+        nocase = not self.case_var.get()
+        self.text.tag_remove('found', '1.0', 'end')
+        self.text.edit_separator()
+        n, idx = 0, '1.0'
+        while True:
+            idx = self.text.search(t, idx, 'end', nocase=nocase)
+            if not idx:
+                break
+            self.text.delete(idx, '%s+%dc' % (idx, len(t)))
+            self.text.insert(idx, r)
+            idx = '%s+%dc' % (idx, len(r))
+            n += 1
+        self.text.edit_separator()
+        self._mark_changes()
+        self._highlight_all()
+        self.count_var.set('Replaced %d' % n if n else 'No matches')
+        if n:
+            self.app.log('Edit %s: replaced %d x "%s" with "%s" (not saved yet)' % (self.name.split('/')[-1], n, t, r))
+        if not n:
+            self.status.set('"%s" not found.' % t)
+
+    def undo_all(self):
+        if messagebox.askyesno(APP_NAME, 'Throw away all changes in this window?', parent=self.win):
+            self.text.delete('1.0', 'end')
+            self.text.insert('1.0', self.original)
+            self._mark_changes()
+
+    def close(self):
+        if self.text.get('1.0', 'end-1c') != self.original and not messagebox.askyesno(
+                APP_NAME, 'Close without saving your changes?', parent=self.win):
+            return
+        self.win.destroy()
+
+    def _has_changes(self):
+        return self.text.get('1.0', 'end-1c').splitlines() != self.original.splitlines()
+
+    def check(self):
+        try:
+            if not self._has_changes():
+                messagebox.showinfo(APP_NAME, 'No changes yet.', parent=self.win)
+                return
+            doc = dbxedit.Doc(self.doc.to_bytes())
+            notes = doc.apply_xml(self.text.get('1.0', 'end-1c'))
+            doc2 = dbxedit.Doc(doc.to_bytes())              # the result must read back the same
+            if doc2.xml() != doc.xml():
+                raise dbxedit.DbxEditError('The edited file did not read back the same. Nothing was saved.')
+        except dbxedit.DbxEditError as ex:
+            messagebox.showerror(APP_NAME, str(ex), parent=self.win)
+            return
+        messagebox.showinfo(APP_NAME, 'These changes are valid:\n\n' + '\n'.join(notes[:30]) +
+                            ('\n...' if len(notes) > 30 else ''), parent=self.win)
+
+    # ------------------------------------------------------------------ save
+    def _edited_bytes(self):
+        doc = dbxedit.Doc(self.doc.to_bytes())
+        doc.apply_xml(self.text.get('1.0', 'end-1c'))
+        data = doc.to_bytes()
+        if dbxedit.Doc(data).xml() != doc.xml():
+            raise dbxedit.DbxEditError('The edited file did not read back the same. Nothing was saved.')
+        return data
+
+    def save_file(self):
+        """Writes the edited binary .dbx to a file of your choice (for sharing, or the Toolkit / Mod Loader)."""
+        try:
+            if not self._has_changes():
+                messagebox.showinfo(APP_NAME, 'No changes to save.', parent=self.win)
+                return
+            data = self._edited_bytes()
+        except dbxedit.DbxEditError as ex:
+            messagebox.showerror(APP_NAME, str(ex), parent=self.win)
+            return
+        app = self.app
+        path = filedialog.asksaveasfilename(parent=self.win, title='Save edited dbx',
+                                            initialfile=self.name.split('/')[-1], defaultextension='.dbx',
+                                            filetypes=[('Binary dbx', '*.dbx')],
+                                            initialdir=app.settings.get('dbx_save_dir') or None)
+        if not path:
+            return
+        app.settings['dbx_save_dir'] = os.path.dirname(path)
+        app._save_settings()
+        fh = open(path, 'wb')
+        fh.write(data)
+        fh.close()
+        app.log('Saved edited %s to %s (the game itself is unchanged; use Save as Mod to put it in the game)'
+                % (self.name.split('/')[-1], path))
+        for i in range(self.changes.size()):
+            app.log('  ' + self.changes.get(i))
+        self.status.set('Saved to %s' % path)
+
+    def save_as_mod(self):
+        if not self._has_changes():
+            messagebox.showinfo(APP_NAME, 'No changes to save.', parent=self.win)
+            return
+        try:
+            self._edited_bytes()            # validates the edit before asking anything
+        except dbxedit.DbxEditError as ex:
+            messagebox.showerror(APP_NAME, str(ex), parent=self.win)
+            return
+        app = self.app
+        copies = [c for c in app.index.copies_of(self.name) if c[2] != '*deleted*']
+        base = self.name.split('/')[-1].rsplit('.', 1)[0]
+        info = app._ask_mod_info(self.win, 'Save changes as a mod', base + ' edit', len(copies))
+        if not info:
+            return
+        mod_name, version, author, summary, every, path = info
+        targets = [c[0] for c in copies] if every else [self.arc]
+        orig_lines = dbxedit._body_lines(self.original)
+        edited_body = dbxedit._body_lines(self.text.get('1.0', 'end-1c'))
+        change_list = [self.changes.get(i) for i in range(self.changes.size())]
+        win = self.win
+
+        def work():
+            files, skipped = [], []
+            for rel in targets:
+                a = app._archive(app._abs_archive(rel))
+                doc = dbxedit.Doc(a.read(a.find(self.name)))
+                lines = dbxedit.patch_lines(orig_lines, edited_body, dbxedit._body_lines(doc.xml()))
+                if lines is None:
+                    skipped.append(rel)
+                    continue
+                doc.apply_xml('\n'.join(lines))
+                data = doc.to_bytes()
+                if dbxedit._body_lines(dbxedit.Doc(data).xml()) != lines:
+                    raise dbxedit.DbxEditError('%s did not read back the same after editing.' % rel)
+                files.append((rel, data))
+            if not files:
+                raise dbxedit.DbxEditError('None of the copies matched the lines you edited.')
+            z = zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED)
+            try:
+                z.writestr('ModInfo.ini', mods.modinfo_text(mod_name, author, version, summary))
+                for rel, data in files:
+                    z.writestr(rel[:-len('.fbrb')] + ' FbRB/' + self.name, data)
+            finally:
+                z.close()
+            return files, skipped
+
+        def done(res):
+            files, skipped = res
+            app.status_var.set('Ready')
+            app.log('Saved "%s" (%d cop%s of %s) to %s' % (mod_name, len(files), 'y' if len(files) == 1 else 'ies',
+                                                           self.name, path))
+            for line in change_list:
+                app.log('  ' + line)
+            for rel, _d in files:
+                app.log('  in %s' % rel)
+            for rel in skipped:
+                app.log('  skipped %s: that copy is different from the one you edited' % rel)
+            self.original = self.text.get('1.0', 'end-1c')
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
+            if messagebox.askyesno(APP_NAME, 'Saved %s.\n\nInstall it now?%s' % (
+                    os.path.basename(path), ('\n\n%d cop%s skipped (different content); see the Event Log.'
+                                             % (len(skipped), 'y was' if len(skipped) == 1 else 'ies were'))
+                    if skipped else '')):
+                app._install_package(path)
+
+        def failed_wrap():
+            try:
+                return ('ok', work())
+            except dbxedit.DbxEditError as ex:
+                return ('err', str(ex))
+        app._run('Saving mod...', failed_wrap,
+                 lambda r: done(r[1]) if r[0] == 'ok' else messagebox.showerror(APP_NAME, r[1], parent=win))
 
 
 class ImportDialog(object):

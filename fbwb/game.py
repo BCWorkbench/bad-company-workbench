@@ -15,7 +15,8 @@ def find_archives(root):
     """All .fbrb files under root, as paths relative to root (forward slashes), sorted."""
     found = []
     for d, dirs, files in os.walk(root):
-        dirs.sort()
+        # never index Workbench's own backups (a game at the top of a drive keeps them inside it)
+        dirs[:] = sorted(x for x in dirs if not x.lower().startswith('workbench backups'))
         for fn in files:
             if fn.lower().endswith('.fbrb'):
                 rel = os.path.relpath(os.path.join(d, fn), root).replace('\\', '/')
@@ -37,6 +38,8 @@ class GameIndex(object):
         self.archives = {}   # rel path -> list of (name, type, size)
         self.errors = {}     # rel path -> message
         self._stamps = {}
+        self.generation = 0  # goes up whenever the file lists change; mods.py keys its lookups on it
+        self._by_name = None
 
     def build(self, progress=None):
         cache = self._load_cache()
@@ -62,8 +65,13 @@ class GameIndex(object):
             self._stamps[rel] = stamp
             if progress:
                 progress(i + 1, len(paths), rel)
+        self._changed()
         self._save_cache()
         return self
+
+    def _changed(self):
+        self.generation += 1
+        self._by_name = None
 
     def refresh(self, rels):
         """Re-reads just these archives (after a mod changed them). The on-disk cache isn't rewritten:
@@ -79,6 +87,7 @@ class GameIndex(object):
             self.archives[rel] = [(e.name, e.type, e.size) for e in arc.entries]
             self._stamps[rel] = [st.st_size, int(st.st_mtime)]
             self.errors.pop(rel, None)
+        self._changed()
 
     def _load_cache(self):
         if not self.cache_path or not os.path.exists(self.cache_path):
@@ -125,9 +134,16 @@ class GameIndex(object):
         return hits
 
     def copies_of(self, name):
-        """Every archive holding a file with exactly this name."""
-        return [(rel, n, t, s) for rel in sorted(self.archives)
-                for n, t, s in self.archives[rel] if n == name]
+        """Every archive holding a file with exactly this name (sorted by archive).
+        Uses a name table built once per change of the index: a game has ~700,000 files, and
+        scanning them all for every file of a mod made installing and deleting mods very slow."""
+        if self._by_name is None:
+            table = {}
+            for rel in sorted(self.archives):
+                for n, t, s in self.archives[rel]:
+                    table.setdefault(n, []).append((rel, n, t, s))
+            self._by_name = table
+        return list(self._by_name.get(name, ()))
 
     @property
     def file_count(self):

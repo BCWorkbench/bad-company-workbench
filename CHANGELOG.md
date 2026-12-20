@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.13
+- **Update Mod.** Swap an installed mod for its new version in one step: Update Mod... on the Mods tab, or just install the new version: Workbench notices it looks like a newer version of an installed mod and offers to update. One rebuild instead of delete + install, same place in the list, same on/off state, and archives that come out the same are skipped (MA37 v3.4 -> v3.5: only the AEK bundles are rewritten; sp_common and the 44 map archives aren't touched). The result is byte-identical to a fresh install.
+
+## 0.12
+- **Export for Mod Loader** on the Mods tab: turns any Workbench mod into a BFBC2 Mod Loader package (ModInfo.ini + "<archive> FbRB" folders). "Replace everywhere" files get a folder per archive and patches become finished dbx files, worked out against your game. Tested: installing the export gives byte-identical archives to installing the original mod.
+- **Fixed: the job queue could stop starting queued jobs.** An error while finishing a job stopped the loop that notices finished jobs; it now logs the error ("Problem while finishing a job") and carries on with the queue. The log also says when each queued job starts.
+- Mod Loader mods naming an archive only by file name (e.g. "sp_rgl_aek971-00 FbRB") now go to that archive wherever it is in the game folder.
+
+## 0.11
+- **Job queue.** Ticking, unticking, deleting or installing while Workbench is busy no longer beeps "still working": the job is queued and runs as soon as the current one ends. Waiting mods show an hourglass; the status bar shows how many jobs are waiting and the log lists each queued job.
+- Queued jobs find their mod when they run, so deleting one mod doesn't make a later queued change hit the wrong row; clicking a box twice flips it back.
+- Closing the window while jobs are running or waiting asks first (closing mid-rebuild can leave an archive half written).
+
+## 0.10.2
+- **Backups now live next to the game folder** ("<game folder> - Workbench Backups", same drive), so putting an original back after deleting or unticking a mod is an instant move instead of a copy of hundreds of MB. Existing backups (and the fast-rebuild cache) move there once, automatically, with progress shown; an interrupted move carries on at the next start. If the folder can't be written to, Workbench keeps using %APPDATA%.
+- Restore Backups also moves instead of copying.
+- Workbench never indexes its own backup folders as game archives.
+
+## 0.10.1
+- **Archives that would come out the same are left alone.** Workbench remembers what it last wrote into each archive; swapping one version of a mod for another, or toggling a mod whose files another mod also changes, skips every archive whose contents would not change (deleting MA37 v3.2 with v3.3 installed: 0.1 s instead of rebuilding 44 map archives).
+- Working out a mod's changes no longer scans all ~700,000 game file names once per file in the mod: the name table is built once and reused.
+- Patch mods keep the unmodded copy of each patched file in a small cache, so big level archives aren't unpacked again for every change.
+- Restoring an original from its backup is a move instead of a copy when the backup is on the same drive.
+
+## 0.10
+- **Much faster mod changes on big archives.** The first change to a level archive also stores its content as independent compressed blocks; after that, turning a mod on or off, installing or deleting only recompresses the blocks with changed files (about 1–2 s instead of 10–30 s for a level archive). The result is one ordinary gzip stream, checked to decompress to exactly the same files.
+- Clear feedback: the mod's row shows an hourglass the moment you click, the cursor shows busy, the status bar names the mod being changed, and clicks while busy say "still working" instead of being silently ignored.
+- Restore Backups only restores archive backups.
+
+## 0.9.2
+- Patch mods and added lines in the dbx editor now work on early Python 2.7 builds (2.7.0), which lack an option the line matching used; Workbench falls back to its own matcher there.
+
+## 0.9.1
+- Workbench stays responsive while mods are turned on/off, deleted or installed: archive rewrites hand time back to the window regularly, and Python 2.7 uses two worker threads instead of four.
+- Archive rewriting copies unchanged files without reshuffling memory for each one, and writes in larger blocks.
+
+## 0.9
+- **Patch mods**: a mod can carry dbx edits (`Patch/<path>.dbx.patch`: replace / add after / set) instead of whole files. They are applied to every copy of the file at install, so they work with any game version and alongside other mods.
+- dbx editor: add an item to a list (copy an `<item ... />` line next to itself and change it) or remove one; the Changes list shows added and removed lines.
+- Install Mod logs any copy a patch could not be applied to.
+
+## 0.8.4
+- dbx editor: a Changes panel lists every changed line live (line, what it was, what it is now; double-click to jump), and replacements and saves are written to the Event Log.
+
+## 0.8.3
+- dbx editor: Save dbx File… saves the edited file to disk; the save buttons can no longer be pushed off a scaled-up window.
+- Simpler find and replace: live match count ("1 of 2"), all matches highlighted, Previous/Next, Enter to find or replace, Ctrl+F / Ctrl+H.
+
+## 0.8.2
+- dbx editor: Replace with, Replace (one at a time) and Replace All, plus Match case.
+
+## 0.8.1
+- Game Files, Search Results and Mods lists always show their scrollbars (vertical and sideways for long paths).
+
+## 0.8
+- **Edit dbx…**: change the values of any binary .dbx in an XML view (text, numbers, true/false, and references such as ref="..."), check the changes, and save them as a mod that is applied to every copy of the file. Tested to write back all 8,211 dbx files of a level archive byte for byte.
+- Mod package dialog remembers your author name and save folder.
+
+## 0.7.1
+- Online updates now work with older Python 2.7 builds: when Python can't make the secure connection GitHub needs, Workbench uses Windows' built-in curl.exe instead.
+
 ## 0.7
 - New name: **Bad Company Workbench** (was BC Workbench). Settings, installed mods and backups carry over.
 - **Updates…** window: Check Now downloads and installs new versions from GitHub; Install from File for a downloaded zip; optional check at start-up.
