@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.13'
+VERSION = '0.13.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -256,17 +256,17 @@ class App(object):
         ttk.Button(mbar, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
         mbox = self._scrolled_box(mf)
-        self.mod_list = ttk.Treeview(mbox, columns=('on', 'name', 'version', 'author', 'archives', 'when'),
+        self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
         self.mod_list.tag_configure('off', foreground='#999')
         # the tree column (#0) holds each row's trash can
         self.mod_list.heading('#0', text='')
         self.mod_list.column('#0', width=34, minwidth=34, stretch=False, anchor='center')
-        for c, t, w, st in (('on', 'On', 40, False), ('name', 'Mod', 220, True), ('version', 'Version', 60, False),
+        for c, t, w, st in (('on', 'On', 40, False), ('upd', '', 74, False), ('name', 'Mod', 220, True), ('version', 'Version', 60, False),
                             ('author', 'Author', 100, False), ('archives', 'Archives', 70, False),
                             ('when', 'Installed', 120, False)):
             self.mod_list.heading(c, text=t)
-            self.mod_list.column(c, width=w, stretch=st, anchor='center' if c == 'on' else 'w')
+            self.mod_list.column(c, width=w, stretch=st, anchor='center' if c in ('on', 'upd') else 'w')
         self._add_scrollbars(mbox, self.mod_list)
         mbox.pack(fill='both', expand=True)
         self.mod_list.bind('<<TreeviewSelect>>', self._on_mod_select)
@@ -1524,7 +1524,7 @@ class App(object):
             on = mods.ModManager.is_enabled(m)
             mark = u'\u231b' if m['package'] in self.pending else (CHECK_ON if on else CHECK_OFF)
             self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=() if on else ('off',),
-                                 values=(mark, m['name'], m.get('version', ''),
+                                 values=(mark, 'Update', m['name'], m.get('version', ''),
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
         n = len(self.mods.installed)
         on = sum(1 for m in self.mods.installed if mods.ModManager.is_enabled(m))
@@ -1685,6 +1685,10 @@ class App(object):
         if row and self.mod_list.identify_column(evt.x) == '#0':     # trash can: delete this mod
             self.mod_list.selection_set(row)
             self.root.after(10, self.uninstall_mod)
+            return 'break'
+        if row and self.mod_list.identify_column(evt.x) == '#2':     # Update...: pick this mod's new version
+            self.mod_list.selection_set(row)
+            self.root.after(10, self.update_mod_pick)
             return 'break'
         if row and self.mod_list.identify_column(evt.x) == '#1':
             self.mod_list.selection_set(row)

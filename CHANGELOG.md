@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.1
+- Every row on the Mods tab has its own **Update** button next to the On box (the trash can stays on the left), so updating a mod is one click on its row.
+
 ## 0.13
 - **Update Mod.** Swap an installed mod for its new version in one step: Update Mod... on the Mods tab, or just install the new version: Workbench notices it looks like a newer version of an installed mod and offers to update. One rebuild instead of delete + install, same place in the list, same on/off state, and archives that come out the same are skipped (MA37 v3.4 -> v3.5: only the AEK bundles are rewritten; sp_common and the 44 map archives aren't touched). The result is byte-identical to a fresh install.
 
