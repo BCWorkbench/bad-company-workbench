@@ -26,7 +26,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome
+from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -58,7 +58,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.1'
+VERSION = '0.18.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -223,6 +223,8 @@ class App(object):
         self.btn_rome = ttk.Button(bar, text='Project Rome...', command=self.rome_window)
         if self.settings.get('rome_button'):
             self.btn_rome.pack(side='left', padx=(4, 0), after=self.btn_play_more)
+        self.root.bind_all('<Control-Shift-A>', lambda e: self.research_window())
+        self.root.bind_all('<Control-Shift-a>', lambda e: self.research_window())
         self.root.bind_all('<Control-Shift-R>', lambda e: self.rome_window())
         self.root.bind_all('<Control-Shift-r>', lambda e: self.rome_window())
         ttk.Button(bar, text='Game Settings...', command=self.graphics_settings).pack(side='left', padx=(4, 0))
@@ -2931,6 +2933,200 @@ class App(object):
         b.pack(fill='x')
         ttk.Button(b, text='Close', command=d.destroy).pack(side='right')
         refresh()
+
+    # ------------------------------------------------------------ Send to Claude (private research archive)
+    def _game_folder_name(self):
+        label = self.extra._game() if self.index else 'files'
+        return re.sub(r'[^A-Za-z0-9 ._()-]+', '', label).strip() or 'game'
+
+    def research_window(self):
+        if getattr(self, '_res_win', None) is not None and self._res_win.winfo_exists():
+            self._res_win.lift()
+            return
+        d = self._res_win = tk.Toplevel(self.root)
+        d.title('Send to Claude (private research archive)')
+        d.transient(self.root)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text='Files sent here go to a private GitHub repository on your account (%s), where Claude '
+                          'can read them. Files already there with the same content are skipped.'
+                          % research.REPO_NAME, wraplength=560, justify='left').pack(anchor='w')
+        acct = tk.StringVar(value='GitHub: not checked yet')
+        ttk.Label(f, textvariable=acct).pack(anchor='w', pady=(8, 0))
+        top = ttk.Frame(f)
+        top.pack(fill='x', pady=(4, 8))
+        cols = ('size', 'dest')
+        tv = ttk.Treeview(f, columns=cols, height=10, selectmode='extended')
+        tv.heading('#0', text='File')
+        tv.heading('size', text='Size')
+        tv.heading('dest', text='Goes to')
+        tv.column('#0', width=260)
+        tv.column('size', width=80, anchor='e')
+        tv.column('dest', width=300)
+        tv.pack(fill='both', expand=True)
+        total = tk.StringVar()
+        ttk.Label(f, textvariable=total, style='Hint.TLabel').pack(anchor='w', pady=(4, 0))
+        items = {}          # iid -> (dest, size, kind, source)
+
+        def add(label, dest, size, kind, source):
+            dest = research.clean_path(dest)
+            for v in items.values():
+                if v[0] == dest:
+                    return
+            iid = tv.insert('', 'end', text=label, values=(human_size(size), dest))
+            items[iid] = (dest, size, kind, source)
+            n = sum(v[1] for v in items.values())
+            total.set('%d files, %s%s' % (len(items), human_size(n),
+                                           '  (big: this can take a long time)' if n > 1024 ** 3 else ''))
+
+        def add_selected():
+            if not self.current:
+                messagebox.showinfo(APP_NAME, 'Select a file in the game first.', parent=d)
+                return
+            arc, name, typ, size = self.current
+            add(name.split('/')[-1], 'files/%s/%s' % (self._game_folder_name(), name), size, 'entry', (arc, name))
+
+        def add_archive():
+            if not self.current:
+                messagebox.showinfo(APP_NAME, 'Select a file in the game first: its whole archive is added.', parent=d)
+                return
+            path = self._abs_archive(self.current[0])
+            rel = os.path.relpath(path, self.index.root) if self.index else os.path.basename(path)
+            add(os.path.basename(path), 'archives/%s/%s' % (self._game_folder_name(), rel),
+                os.path.getsize(path), 'file', path)
+
+        def add_folder():
+            folder = filedialog.askdirectory(title='Choose a folder to send (for example one level folder)',
+                                             initialdir=self.index.root if self.index else None, parent=d)
+            if not folder:
+                return
+            base = self.index.root if self.index and os.path.normcase(folder).startswith(
+                os.path.normcase(self.index.root)) else os.path.dirname(folder)
+            for dp, _dn, fns in os.walk(folder):
+                for fn in fns:
+                    p = os.path.join(dp, fn)
+                    add(fn, 'archives/%s/%s' % (self._game_folder_name(), os.path.relpath(p, base)),
+                        os.path.getsize(p), 'file', p)
+
+        def add_reports():
+            sd = settings_dir()
+            for sub in ('weaponlists', 'assetlists'):
+                dd = os.path.join(sd, sub)
+                if os.path.isdir(dd):
+                    for fn in sorted(os.listdir(dd)):
+                        p = os.path.join(dd, fn)
+                        add('%s/%s' % (sub, fn), 'reports/%s/%s' % (sub, fn), os.path.getsize(p), 'file', p)
+            p = os.path.join(sd, 'eventlog.txt')
+            if os.path.isfile(p):
+                add('eventlog.txt', 'reports/eventlog.txt', os.path.getsize(p), 'file', p)
+
+        def add_files():
+            for p in filedialog.askopenfilenames(title='Choose files to send', parent=d) or ():
+                add(os.path.basename(p), 'uploads/%s' % os.path.basename(p), os.path.getsize(p), 'file', p)
+
+        def remove():
+            for iid in tv.selection():
+                items.pop(iid, None)
+                tv.delete(iid)
+        for text, cmd in (('Selected File', add_selected), ("Selected File's Archive", add_archive),
+                          ('Folder...', add_folder), ('Reports and Log', add_reports), ('Files...', add_files)):
+            ttk.Button(top, text=text, command=cmd).pack(side='left', padx=(0, 4))
+        ttk.Button(top, text='Remove', command=remove).pack(side='right')
+        bottom = ttk.Frame(f, padding=(0, 10, 0, 0))
+        bottom.pack(fill='x')
+        ttk.Button(bottom, text='Sign In to GitHub', command=lambda: self._research_sign_in(d)).pack(side='left')
+        ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
+        send = ttk.Button(bottom, text='Upload')
+        send.pack(side='right', padx=(0, 6))
+
+        def upload():
+            if not items:
+                messagebox.showinfo(APP_NAME, 'Add some files first.', parent=d)
+                return
+            todo = [(iid,) + items[iid] for iid in tv.get_children('')]
+            send.configure(state='disabled')
+
+            def work():
+                client = research.Client(research.get_token())
+                login = client.login()
+                repo = client.ensure_repo(login)
+                done = {'sent': 0, 'same': 0, 'pieces': 0}
+                for i, (iid, dest, size, kind, source) in enumerate(todo):
+                    self._progress(i, len(todo), dest)
+                    if kind == 'entry':
+                        arc, name = source
+                        a = self._archive(self._abs_archive(arc))
+                        reader = research.bytes_reader(a.read(a.find(name)))
+                    else:
+                        reader = research.file_reader(source)
+                    r = research.upload_item(client, repo, dest, reader, size)
+                    done[r] += 1
+                    self.q.put(('log', '  %s %s' % ('unchanged' if r == 'same' else 'sent', dest)))
+                return repo, done
+
+            def finished(res):
+                self.status_var.set('Ready')
+                send.configure(state='normal')
+                if isinstance(res, tuple) and res and res[0] == 'error':
+                    acct.set('GitHub: %s' % res[1])
+                    messagebox.showerror(APP_NAME, res[1], parent=d if d.winfo_exists() else None)
+                    return
+                repo, done = res
+                msg = ('Sent %d files%s to %s (%d already there).\n\nTell Claude: "the files are in %s".'
+                       % (done['sent'] + done['pieces'], ' (%d in pieces)' % done['pieces'] if done['pieces'] else '',
+                          repo, done['same'], repo))
+                self.log('Send to Claude: ' + msg.split('\n')[0])
+                if d.winfo_exists():
+                    acct.set('GitHub: %s (private)' % repo)
+                    for iid in list(items):
+                        items.pop(iid)
+                        tv.delete(iid)
+                    total.set('')
+                messagebox.showinfo(APP_NAME, msg, parent=d if d.winfo_exists() else None)
+
+            def safe():
+                try:
+                    return work()
+                except research.ResearchError as ex:
+                    return ('error', str(ex))
+                except Exception as ex:
+                    self._write_error_log(traceback.format_exc())
+                    return ('error', 'Upload failed: %s' % ex)
+            self._run('Sending files to GitHub...', safe, finished, exclusive=False)
+        send.configure(command=upload)
+
+        def check():
+            def work():
+                try:
+                    c = research.Client(research.get_token())
+                    return 'GitHub: signed in as %s - files go to %s/%s (private)' % (
+                        c.login(), c.login(), research.REPO_NAME)
+                except research.ResearchError as ex:
+                    return 'GitHub: %s' % ex
+                except Exception as ex:
+                    return 'GitHub: %s' % ex
+            res = []
+            t = threading.Thread(target=lambda: res.append(work()))
+            t.daemon = True
+            t.start()
+
+            def poll():
+                if res:
+                    if d.winfo_exists():
+                        acct.set(res[0])
+                elif d.winfo_exists():
+                    d.after(300, poll)
+            poll()
+        d._check = check
+        check()
+
+    def _research_sign_in(self, parent):
+        try:
+            research.sign_in()
+            messagebox.showinfo(APP_NAME, 'A window opened to sign in to GitHub in your browser. When it says you '
+                                'are logged in, close it and reopen this window.', parent=parent)
+        except research.ResearchError as ex:
+            messagebox.showinfo(APP_NAME, str(ex), parent=parent)
 
     def import_dialog(self):
         if not self.mods:
