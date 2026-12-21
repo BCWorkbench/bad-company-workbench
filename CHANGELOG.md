@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.8
+- **Easier Easy names**: with the box ticked, the Weapons and Vehicles tabs are plain lists with no drop-downs: one row per weapon or vehicle, sorted by kind (Assault rifles, Pistols, Sniper rifles...) and then A to Z, with where it is used beside it. Click a row to see it. Untick the box for the full view with every file.
+
 ## 0.18.7
 - **Easy names in every tab**: the Easy names box is now on the Weapons, Vehicles, Assets, Campaign, Multiplayer and Unused tabs too, and switching it redraws the lists straight away.
 - **Plainer weapon names**: model first, then the kind, with the side in brackets: `bu_rif_f2000` reads "F2000 Rifle", `ru_hg_mp443grach` "MP-443 Grach Handgun (Russian)", `sp_at_m136` "M136 Rocket Launcher (campaign)".

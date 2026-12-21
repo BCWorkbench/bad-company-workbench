@@ -349,14 +349,18 @@ class ExtraTabs(object):
                 continue
             node = self._add(t, '', self._ez(folder), (', '.join(names)[:40], self._ez_class(ws[0]['class']), '', ''))
             self._weapon_rows(t, node, ws)
-        for cls in sorted(groups):
-            items = groups[cls]
-            plural = {'Anti-tank': 'Anti-tank weapons', 'Melee': 'Melee weapons', 'Explosive': 'Explosives',
-                      'Other': 'Other', 'SMG': 'SMGs'}.get(cls) or (cls if cls.endswith('s') else cls + 's')
-            top = self._add(t, '', '%s (%d)' % (plural, len(items)), open_=True)
-            for folder, ws, names in items:
-                node = self._add(t, top, self._ez(folder, False), (', '.join(names)[:40], cls, '', ''))
-                self._weapon_rows(t, node, ws)
+        if A.EASY[0]:
+            # Easy names: one plain row per weapon, no drop-downs - sorted by kind, then A to Z
+            for cls in sorted(groups):
+                for folder, ws, names in groups[cls]:
+                    w = ws[0]
+                    lv = sorted(set(w['places'].get('campaign', []) + w['places'].get('multiplayer', [])))
+                    where = ', '.join(A.easy_name(x) for x in lv[:3]) + (' +%d more' % (len(lv) - 3) if len(lv) > 3 else '')
+                    self._add(t, '', self._ez(folder, False), (', '.join(names)[:40], cls, 'Yes' if w['unlock'] else '-', where),
+                              action=('file', self._first(w.get('archives', [])), w['file']))
+            self.winfo.set('%d weapons. Click one to see it. Untick Easy names for every file of each weapon.'
+                           % sum(len(v) for v in groups.values()))
+            return
         self._weapon_spare(t, lst)
 
     def _weapon_rows(self, t, node, ws):
@@ -437,13 +441,19 @@ class ExtraTabs(object):
             names = sorted((n for k, n in found if k == kind), key=lambda n: self._ez(n, False).lower())
             if not names:
                 continue
-            top = self._add(t, '', '%s (%d)' % (kinds[kind], len(names)), open_=True)
+            from . import app as A
+            top = None if A.EASY[0] else self._add(t, '', '%s (%d)' % (kinds[kind], len(names)), open_=True)
             for n in names:
                 d = found[(kind, n)]
                 main = '/'.join(('objects/vehicles', kind, n, n + '.dbx'))
                 act = None
                 if main in d['files']:
                     act = ('file', self._first(d['files'][main][1]), d['files'][main][0])
+                if A.EASY[0]:          # plain rows, no drop-downs
+                    self._add(t, '', self._ez(n, False), (kinds[kind],
+                              ', '.join(A.easy_name(x) for x in sorted(d['campaign']))[:60],
+                              ', '.join(A.easy_name(x) for x in sorted(d['multiplayer']))[:60]), action=act)
+                    continue
                 node = self._add(t, top, self._ez(n), (kinds[kind], ', '.join(sorted(d['campaign']))[:60],
                                              ', '.join(sorted(d['multiplayer']))[:60]), action=act)
                 self._fill_files_later(t, node, d['files'])
