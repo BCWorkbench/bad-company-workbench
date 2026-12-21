@@ -75,11 +75,76 @@ def settings_dir():
     return d
 
 
+EASY = [False]      # Easy names in the file lists (set from the Game Files checkbox)
+
+TYPE_NAMES = {
+    'ITexture': 'Picture (texture)', 'XenonTexture': 'Picture (Xbox texture)', 'Ps3Texture': 'Picture (PS3 texture)',
+    'MeshData': '3D model data', 'SkinnedMeshSet': '3D model (character / bends)', 'RigidMeshSet': '3D model (solid)',
+    'CompositeMeshSet': '3D model (breakable)', 'SootMesh': 'Scorch marks model', 'OccluderMesh': 'Hidden-surface model',
+    'Wave': 'Sound', 'SoundBank': 'Sound bank', 'GrannyAnimation': 'Animation', 'DeltaAnimation': 'Animation (layered)',
+    'AimAnimation': 'Animation (aiming)', 'AnimTreeInfo': 'Animation setup', 'HavokPhysicsData': 'Physics',
+    'XenonPixelShader': 'Shader (Xbox)', 'XenonVertexShader': 'Shader (Xbox)', 'ShaderDatabase': 'Shaders',
+    'ShaderDb': 'Shaders', 'Terrain': 'Terrain', 'TerrainHeightfield': 'Terrain height map', 'Bink': 'Video',
+    'BinkMemory': 'Video', 'LocalizedStrings': 'Text (translations)', 'SwfMovie': 'Menu / HUD screen',
+    'Dx10PixelShader': 'Shader', 'Dx10VertexShader': 'Shader', 'Dx9PixelShader': 'Shader', 'Dx9VertexShader': 'Shader',
+}
+
+FOLDER_NAMES = {
+    'levels': 'Maps and missions', 'async': 'Loaded during play', 'weapon': 'Weapons', 'weapons': 'Weapons',
+    'handheld': 'Hand-held weapons', 'vehicles': 'Vehicles', 'characters': 'Soldiers and characters',
+    'objects': 'Objects', 'sound': 'Sounds', 'sounds': 'Sounds', 'audio': 'Sounds', 'vo': 'Voice', 'voice': 'Voice',
+    'textures': 'Pictures (textures)', 'animations': 'Animations', 'fx': 'Effects', 'effects': 'Effects',
+    'ui': 'Menus and HUD', 'menu': 'Menus', 'persistence': 'Unlocks and stats', 'shaders': 'Shaders',
+    'terrain': 'Terrain', 'dist': 'Game data', 'win32': 'PC data', 'xenon': 'Xbox data', 'ps3': 'PS3 data',
+    'common': 'Shared', 'sp_common': 'Single-player (shared)', 'mp_common': 'Multiplayer (shared)',
+    'levels-common': 'Maps (shared)', 'gameplay': 'Gameplay', 'kits': 'Kits (classes)', 'props': 'Props',
+}
+
+
+def easy_name(text, is_archive=False):
+    """A friendlier label for a folder or archive name (Easy names)."""
+    low = text.lower()
+    if is_archive:
+        low = re.sub(r'-0+$', '', low)
+        if low in ('level', 'level-00'):
+            return 'Map (main)'
+        if low.startswith('reduced-level'):
+            return 'Map'
+    if low in FOLDER_NAMES:
+        return FOLDER_NAMES[low]
+    m = re.match(r'^(sp|mp)_(\d+)(?:_(.*))?$', low)
+    if m:
+        kind = 'Single-player' if m.group(1) == 'sp' else 'Multiplayer'
+        rest = (m.group(3) or '').replace('_', ' ').title()
+        return '%s %s%s' % (kind, m.group(2), (': ' + rest) if rest else '')
+    pretty = re.sub(r'_s$', '', low).replace('_', ' ').replace('-', ' ').strip()
+    pretty = {'guadal canal': 'guadalcanal'}.get(pretty, pretty)
+    if not pretty:
+        return text
+    return ' '.join(EASY_WORDS.get(w, w.title() if not re.match(r'^[a-z]+\d', w) else w.upper())
+                    for w in pretty.split())
+
+
+EASY_WORDS = {
+    'jap': 'Japanese', 'us': 'US', 'gren': 'Grenade', 'rgl': 'Rifle Grenade', 'expack': 'Explosives Pack',
+    'ondemand': 'On-demand', 'm1garand': 'M1 Garand', 'type97': 'Type 97', 'type5': 'Type 5', 'shingunto': 'Shin Gunto',
+    'springfield1903': 'Springfield 1903', 'nambu100': 'Nambu Type 100', 'longknife': 'Long Knife', 'vo': 'Voice',
+    'hg': 'Handgun', 'smg': 'SMG', 'lmg': 'Machine Gun', 'hmg': 'Heavy Machine Gun', 'sni': 'Sniper', 'rif': 'Rifle',
+    'shg': 'Shotgun', 'at': 'Anti-tank', 'sp': 'Single-player', 'mp': 'Multiplayer', 'ui': 'Menus', 'fx': 'Effects',
+    'en': 'English', 'pineapple': 'Pineapple', 'ru': 'Russian', 'mec': 'MEC', 'bu': 'BU',
+}
+
+
 def friendly_type(name, typ):
     if typ == '<non-resource>':
-        return 'data (%s)' % (os.path.splitext(name)[1] or 'no extension')
+        ext = os.path.splitext(name)[1] or 'no extension'
+        if EASY[0] and ext.lower() == '.dbx':
+            return 'Settings data (.dbx)'
+        return 'data (%s)' % ext
     if typ == '*deleted*':
         return 'deleted marker'
+    if EASY[0]:
+        return TYPE_NAMES.get(typ, typ)
     return typ
 
 
@@ -266,6 +331,12 @@ class App(object):
         self.left_tabs = left
         bf = ttk.Frame(left)
         left.add(bf, text='Game Files')
+        ebar = ttk.Frame(bf)
+        ebar.pack(fill='x', pady=(2, 2))
+        self.easy_var = tk.BooleanVar(value=bool(self.settings.get('easy_names', False)))
+        EASY[0] = self.easy_var.get()
+        ttk.Checkbutton(ebar, text='Easy names (plain-English labels, sorted by them)', variable=self.easy_var,
+                        command=self._easy_changed).pack(side='left')
         tbox = self._scrolled_box(bf)
         tbox.pack(fill='both', expand=True)
         self.tree = ttk.Treeview(tbox, columns=('type', 'size'), selectmode='browse')
@@ -1015,23 +1086,43 @@ class App(object):
         self._run('Opening archive...', work, done)
 
     # ---------------------------------------------------------------- tree
+    def _easy_changed(self):
+        EASY[0] = bool(self.easy_var.get())
+        self._set_setting('easy_names', EASY[0])
+        if self.index:
+            self._fill_tree()
+
     def _fill_tree(self):
         self.tree.delete(*self.tree.get_children())
         self.node_info.clear()
         folders = {'': ''}
-        for rel in sorted(self.index.archives, key=lambda p: (p.count('/') > 0, p.lower())):
+        easy = EASY[0]
+
+        def label(part, archive=False):
+            if archive and part.endswith('.fbrb'):
+                part = part[:-5]
+            return easy_name(part, archive) if easy else part
+
+        def sort_key(p):
+            parts = p.split('/')
+            names = [label(x, i == len(parts) - 1).lower() for i, x in enumerate(parts)] if easy else [p.lower()]
+            return (p.count('/') > 0, names)
+        for rel in sorted(self.index.archives, key=sort_key):
             parts = rel.split('/')
             parent = ''
             for i in range(len(parts) - 1):
                 key = '/'.join(parts[:i + 1])
                 if key not in folders:
-                    folders[key] = self.tree.insert(folders['/'.join(parts[:i])], 'end', text=parts[i],
+                    folders[key] = self.tree.insert(folders['/'.join(parts[:i])], 'end', text=label(parts[i]),
                                                     values=('folder', ''), open=(i == 0))
                     self.node_info[folders[key]] = {'kind': 'folder'}
                 parent = folders[key]
             files = self.index.archives[rel]
             size = os.path.getsize(self.index.full_path(rel))
-            node = self.tree.insert(parent, 'end', text=parts[-1][:-5] if parts[-1].endswith('.fbrb') else parts[-1],
+            text = label(parts[-1], True)
+            if easy and text != parts[-1][:-5]:
+                text = '%s   [%s]' % (text, parts[-1][:-5] if parts[-1].endswith('.fbrb') else parts[-1])
+            node = self.tree.insert(parent, 'end', text=text,
                                     values=('archive, %d files' % len(files), human_size(size)))
             self.node_info[node] = {'kind': 'archive', 'arc': rel, 'files': files, 'filled': False}
             self.tree.insert(node, 'end', text='...')
@@ -1044,12 +1135,18 @@ class App(object):
         info['filled'] = True
         self.tree.delete(*self.tree.get_children(node))
         dirs = {'': node}
-        for name, typ, size in sorted(info['files'], key=lambda x: x[0].lower()):
+        easy = EASY[0]
+        if easy:
+            order = lambda x: [easy_name(p).lower() for p in x[0].split('/')[:-1]] + [x[0].split('/')[-1].lower()]
+        else:
+            order = lambda x: x[0].lower()
+        for name, typ, size in sorted(info['files'], key=order):
             parts = name.split('/')
             for i in range(len(parts) - 1):
                 key = '/'.join(parts[:i + 1])
                 if key not in dirs:
-                    dirs[key] = self.tree.insert(dirs['/'.join(parts[:i])], 'end', text=parts[i], values=('folder', ''))
+                    dirs[key] = self.tree.insert(dirs['/'.join(parts[:i])], 'end',
+                                                 text=easy_name(parts[i]) if easy else parts[i], values=('folder', ''))
                     self.node_info[dirs[key]] = {'kind': 'folder'}
             e = fbrb.Entry(name, typ, 0, 0, size)
             leaf = self.tree.insert(dirs['/'.join(parts[:-1])], 'end', text=e.display_name.split('/')[-1],

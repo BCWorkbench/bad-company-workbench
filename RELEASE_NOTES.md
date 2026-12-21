@@ -1,5 +1,5 @@
 ## Bad Company Workbench 0.18.6
 
-- Small internal update (no visible changes).
+- **Easy names** in Game Files: tick the box above the list for plain-English labels, sorted by them. Types read as "Picture (texture)", "3D model (solid)", "Sound"; folders as "Maps and missions", "Weapons", "Loaded during play"; archives get readable names (e.g. "Japanese Type 97 Grenade [jap_type97_gren-00]") with the real name beside them.
 
 **Download:** `Bad_Company_Workbench_0.18.6_Windows.zip` (the .exe, no Python needed) or `Bad_Company_Workbench_0.18.6.zip` (Python version). Both appear here a few minutes after publishing.
