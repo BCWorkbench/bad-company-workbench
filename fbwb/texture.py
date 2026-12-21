@@ -1,9 +1,11 @@
-"""Decode Frostbite 1 textures for previewing (Bad Company 2 PC ITexture). Pure Python, 2.7 and 3.
+"""Decode Frostbite 1 textures for previewing (Bad Company 2 PC ITexture, Bad Company 1 XenonTexture). Pure Python, 2.7 and 3.
 
 decode(data) -> (width, height, rgba bytearray, info text) for the largest mip level that fits the
 preview size, or raises TextureError. to_ppm(...) turns that into image data Tk can show on any version.
 """
 import struct
+
+from . import xenon
 
 
 class TextureError(Exception):
@@ -102,6 +104,13 @@ def _decode_blocks(d, w, h, fmt):
                     buf[i + 2] = int((z + 1.0) * 127.5)
                     buf[i + 3] = 255
                 o += 16
+            elif fmt == 'BC4':                      # one channel, shown as grey
+                gg = _bc4_block(d, o)
+                for k in range(16):
+                    i = ((by * 4 + k // 4) * pw + bx * 4 + k % 4) * 4
+                    buf[i] = buf[i + 1] = buf[i + 2] = gg[k]
+                    buf[i + 3] = 255
+                o += 8
             elif fmt == 'DXN normal map':
                 rr = _bc4_block(d, o)
                 gg = _bc4_block(d, o + 8)
@@ -132,9 +141,76 @@ def header(data):
             'mips': h[7], 'sizes': list(h[8:8 + max(0, min(h[7], 15))])}
 
 
+# Xbox 360 (Bad Company 1 recomp XenonTexture) format numbers -> (name, bytes per block or pixel, word swap)
+XENON_FORMATS = {
+    0: ('DXT1', 8, 2), 1: ('DXT3', 16, 2), 2: ('DXT5', 16, 2), 3: ('BC4', 8, 2),
+    5: ('ARGB4444', 2, 2), 9: ('ARGB8888', 4, 4), 10: ('L8', 1, 0),
+    18: ('DXN normal map', 16, 2), 19: ('DXT5 normal map', 16, 2), 20: ('DXT5 normal map RA', 16, 2),
+}
+XENON_NAMES = {'BC4': 'DXT5A (one channel)', 'ARGB4444': 'ARGB4444 (terrain mask layers)'}
+
+
+def _shrink(w, h, rgba, max_size):
+    """Nearest-pixel shrink so the longer side is at most max_size."""
+    step = 1
+    while max(w, h) // step > max_size:
+        step *= 2
+    if step == 1:
+        return w, h, rgba
+    nw, nh = max(1, w // step), max(1, h // step)
+    out = bytearray(nw * nh * 4)
+    for y in range(nh):
+        row = (y * step) * w
+        for x in range(nw):
+            i = (row + x * step) * 4
+            o = (y * nw + x) * 4
+            out[o:o + 4] = rgba[i:i + 4]
+    return nw, nh, out
+
+
+def _decode_xenon(data, max_size):
+    hd = struct.unpack_from('>23I', data)
+    fmt = XENON_FORMATS.get(hd[2])
+    if fmt is None:
+        raise TextureError('Xbox texture format %d is not supported for preview yet.' % hd[2])
+    name, pitch, swap = fmt
+    w, h = hd[4], hd[5]
+    if not w or not h:
+        raise TextureError('Unsupported texture layout.')
+    raw = data[92:]
+    if name in ('ARGB4444', 'ARGB8888', 'L8'):
+        lin = xenon.untile(raw, w, h, pitch, swap)
+        rgba = bytearray(w * h * 4)
+        if name == 'L8':
+            rgba[0::4] = rgba[1::4] = rgba[2::4] = lin[:w * h]
+            rgba[3::4] = b'\xff' * (w * h)
+        elif name == 'ARGB8888':                   # after the swap: B, G, R, A
+            rgba[0::4], rgba[1::4], rgba[2::4], rgba[3::4] = lin[2::4], lin[1::4], lin[0::4], lin[3::4]
+        else:
+            for i in range(w * h):
+                v = lin[i * 2] | (lin[i * 2 + 1] << 8)
+                o = i * 4
+                rgba[o] = ((v >> 8) & 15) * 17
+                rgba[o + 1] = ((v >> 4) & 15) * 17
+                rgba[o + 2] = (v & 15) * 17
+                rgba[o + 3] = 255
+    else:
+        bw, bh = max(1, (w + 3) // 4), max(1, (h + 3) // 4)
+        if len(raw) < min(xenon.padded_size(bw, bh, pitch), bw * bh * pitch):
+            raise TextureError('This texture looks cut short.')
+        rgba = _decode_blocks(xenon.untile(raw, bw, bh, pitch, swap), w, h, name)
+    info = 'Xbox %s, %d x %d, %d mip levels' % (XENON_NAMES.get(name, name), w, h, hd[7])
+    sw, sh, rgba = _shrink(w, h, rgba, max_size)
+    if (sw, sh) != (w, h):
+        info += ' (showing %d x %d)' % (sw, sh)
+    return sw, sh, rgba, info
+
+
 def decode(data, max_size=512):
     """(w, h, rgba, info) of the largest mip whose sides are <= max_size."""
     data = bytearray(data)
+    if len(data) >= 92 and data[0:4] == bytearray(b'\x00\x00\x00\x03'):
+        return _decode_xenon(data, max_size)
     hd = header(data)
     fmt = FORMATS.get(hd['format'])
     if fmt is None:

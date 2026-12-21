@@ -33,6 +33,7 @@ What it does in this version
 - Show Picture / Show 3D Model: textures and meshes (weapons, vehicles,
   soldiers) open on click; drag to turn a model, wheel to zoom. Save as
   PNG or export as OBJ. "Show automatically" opens them without a click.
+  Bad Company 1 (and 1943) Xbox-format textures show too.
 - Export File / Export as XML / Extract Whole Archive / Show Archive in Folder.
   Extracted archives use the same "<name> FbRB" folder and file names as
   BFBC2 Toolkit, so they drop straight into mod folders.
@@ -186,7 +187,7 @@ Settings, the search index and error.log are kept in
 
 Planned next: mod install that also covers async bundles, editing and
 saving dbx files, heightmap/video previews, texture import, and
-Bad Company 1 texture previews. See FEATURES.md.
+testing Battlefield 1943 recomp support. See FEATURES.md.
 
 License: GNU GPL v3. Archive and dbx formats as documented by Frankelstner;
 feature set modeled on BFBC2 Toolkit and BFBC2 Mod Loader by Heico (GPL v3).

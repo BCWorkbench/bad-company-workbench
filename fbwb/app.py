@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+import webbrowser
 import time
 import re
 import traceback
@@ -25,7 +26,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer
+from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -216,7 +217,14 @@ class App(object):
         bar.pack(fill='x')
         self.btn_play = ttk.Button(bar, text='Play Game', command=self.play_game)
         self.btn_play.pack(side='left')
-        ttk.Button(bar, text='...', width=3, command=self.game_settings).pack(side='left', padx=(2, 0))
+        self.btn_play_more = ttk.Button(bar, text='...', width=3, command=self.game_settings)
+        self.btn_play_more.pack(side='left', padx=(2, 0))
+        # Project Rome tools: experimental, opened with Ctrl+Shift+R (button only if turned on there)
+        self.btn_rome = ttk.Button(bar, text='Project Rome...', command=self.rome_window)
+        if self.settings.get('rome_button'):
+            self.btn_rome.pack(side='left', padx=(4, 0), after=self.btn_play_more)
+        self.root.bind_all('<Control-Shift-R>', lambda e: self.rome_window())
+        self.root.bind_all('<Control-Shift-r>', lambda e: self.rome_window())
         ttk.Button(bar, text='Game Settings...', command=self.graphics_settings).pack(side='left', padx=(4, 0))
         ttk.Separator(bar, orient='vertical').pack(side='left', fill='y', padx=10)
         ttk.Button(bar, text='Open Game Folder...', command=self.ask_game_folder).pack(side='left')
@@ -1543,7 +1551,7 @@ class App(object):
     def _setup_media(self, typ):
         self._hide_media()
         kind = None
-        if typ == 'ITexture':
+        if typ in ('ITexture', 'XenonTexture'):
             kind = 'texture'
         elif typ == 'MeshData' or typ in self.MESH_SET_TYPES:
             kind = 'model'
@@ -2753,6 +2761,141 @@ class App(object):
             self.log('Started %s' % exe)
         except Exception as ex:
             messagebox.showerror(APP_NAME, 'The game could not be started:\n%s' % ex)
+
+    # ------------------------------------------------------------ Project Rome (experimental)
+    def rome_window(self):
+        if not self.index:
+            messagebox.showinfo(APP_NAME, 'Open the Bad Company 2 game folder first.')
+            return
+        if getattr(self, '_rome_win', None) is not None and self._rome_win.winfo_exists():
+            self._rome_win.lift()
+            return
+        root = self.index.root
+        d = self._rome_win = tk.Toplevel(self.root)
+        d.title('Project Rome (experimental)')
+        d.transient(self.root)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text='Project Rome is the Venice Unleashed service that keeps Bad Company 2 online. '
+                          'It is one file, dinput8.dll, in the game folder.',
+                  wraplength=460, justify='left').pack(anchor='w')
+        info = ttk.Frame(f, padding=(0, 10))
+        info.pack(fill='x')
+        rows = {}
+        for key, label in (('game', 'Game program:'), ('patch', 'Game patch:'), ('hook', 'Project Rome:'),
+                           ('build', 'Installed build:'), ('latest', 'Newest build:'), ('mods', 'Your mods:'),
+                           ('clash', 'Other add-ons:')):
+            r = len(rows)
+            ttk.Label(info, text=label).grid(row=r, column=0, sticky='nw', padx=(0, 8), pady=1)
+            v = tk.StringVar()
+            ttk.Label(info, textvariable=v, wraplength=360, justify='left').grid(row=r, column=1, sticky='w', pady=1)
+            rows[key] = v
+        rows['latest'].set('not checked')
+        btns = ttk.Frame(f)
+        btns.pack(fill='x', pady=(4, 0))
+        toggle = ttk.Button(btns)
+        toggle.pack(side='left')
+
+        def refresh():
+            st = rome.status(root)
+            rows['game'].set(st['exe'] and ('%s  (version %s)' % (os.path.basename(st['exe']), st['exe_version'] or '?'))
+                             or 'BFBC2Game.exe not found in %s' % root)
+            if not st['exe']:
+                rows['patch'].set('-')
+            elif st['patched']:
+                rows['patch'].set('R11 (795745), the version Project Rome needs')
+            else:
+                rows['patch'].set('Could not confirm R11 (795745). If Project Rome says "Failed to initialize", '
+                                  'the game needs the last patch.')
+            if not st['hook']:
+                rows['hook'].set('Not installed (no dinput8.dll)')
+                toggle.configure(text='Turn On', state='disabled')
+            else:
+                what = 'Project Rome' if st['is_rome'] else 'a dinput8.dll that may not be Project Rome'
+                rows['hook'].set('%s - %s' % ('ON' if st['hook_on'] else 'OFF (renamed to dinput8.dll.off)', what))
+                toggle.configure(text='Turn Off' if st['hook_on'] else 'Turn On', state='normal')
+            if st['hook']:
+                import time as _t
+                bits = []
+                if st['hook_build']:
+                    bits.append('build %s' % st['hook_build'])
+                if st['hook_version'] and st['hook_version'] != '0.0.0.0':
+                    bits.append('file version %s' % st['hook_version'])
+                bits.append('%s, dated %s' % (human_size(st['hook_size'] or 0),
+                                              _t.strftime('%Y-%m-%d', _t.localtime(st['hook_date'] or 0))))
+                rows['build'].set(', '.join(bits))
+            else:
+                rows['build'].set('-')
+            n = len(self.mods.installed) if self.mods else 0
+            on = sum(1 for m in self.mods.installed if mods.ModManager.is_enabled(m)) if self.mods else 0
+            rows['mods'].set('%d installed, %d turned on. Online servers can refuse or kick changed game files; '
+                             'turn mods off on the Mods tab before playing online if unsure.' % (n, on)
+                             if n else 'none installed')
+            rows['clash'].set(', '.join(st['other_hooks']) + ' found. ReShade and Project Rome are known not to '
+                              'work together.' if st['other_hooks'] else 'none found')
+            d._st = st
+
+        def do_toggle():
+            st = getattr(d, '_st', None)
+            if not st or not st['hook']:
+                return
+            try:
+                p = rome.set_enabled(root, not st['hook_on'])
+                self.log('Project Rome turned %s (%s)' % ('on' if not st['hook_on'] else 'off', os.path.basename(p)))
+            except rome.RomeError as ex:
+                messagebox.showerror(APP_NAME, str(ex), parent=d)
+            refresh()
+
+        def check():
+            rows['latest'].set('checking...')
+            res = []
+
+            def work():
+                try:
+                    res.append(rome.latest_build())
+                except rome.RomeError as ex:
+                    res.append(ex)
+            import threading
+
+            def poll():
+                if not res:
+                    d.after(200, poll)
+                    return
+                if not d.winfo_exists():
+                    return
+                v = res[0]
+                if isinstance(v, Exception):
+                    rows['latest'].set(str(v))
+                else:
+                    mine = getattr(d, '_st', {}).get('hook_build')
+                    note = ''
+                    if mine:
+                        note = ' (you have the newest)' if mine == v else ' (yours is %s: get the new one)' % mine
+                    rows['latest'].set('build %s%s' % (v, note))
+            t = threading.Thread(target=work)
+            t.daemon = True
+            t.start()
+            poll()
+        toggle.configure(command=do_toggle)
+        ttk.Button(btns, text='Check Newest Build', command=check).pack(side='left', padx=(6, 0))
+        ttk.Button(btns, text='Download Page', command=lambda: webbrowser.open(rome.PAGE)).pack(side='left', padx=(6, 0))
+        ttk.Button(btns, text='FAQ', command=lambda: webbrowser.open(rome.FAQ)).pack(side='left', padx=(6, 0))
+        showbtn = tk.BooleanVar(value=bool(self.settings.get('rome_button')))
+
+        def set_button():
+            self._set_setting('rome_button', bool(showbtn.get()))
+            if showbtn.get():
+                self.btn_rome.pack(side='left', padx=(4, 0), after=self.btn_play_more)
+            else:
+                self.btn_rome.pack_forget()
+        ttk.Checkbutton(f, text='Show a "Project Rome..." button next to Play Game', variable=showbtn,
+                        command=set_button).pack(anchor='w', pady=(10, 0))
+        ttk.Label(f, text='Experimental, not in the public notes yet. Ctrl+Shift+R opens this window.',
+                  style='Hint.TLabel').pack(anchor='w', pady=(4, 0))
+        b = ttk.Frame(f, padding=(0, 10, 0, 0))
+        b.pack(fill='x')
+        ttk.Button(b, text='Close', command=d.destroy).pack(side='right')
+        refresh()
 
     def import_dialog(self):
         if not self.mods:
