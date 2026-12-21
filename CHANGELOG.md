@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.0
+- **Mods can move files**: a mod package may hold `Remove/<archive path>.txt` (for example `Remove/levels/sp_01/level-00.txt`) listing files to take out of that archive, in both the Dist and Package copies. Together with a `... FbRB` folder this moves files from one archive to another. Uninstalling puts everything back as it was.
+
 ## 0.18.9
 - **Dev Window**: Suggested can now add installed mod packages when Claude's request asks for them (for example a mod to compare against).
 

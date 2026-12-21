@@ -1,7 +1,5 @@
-## Bad Company Workbench 0.18.9
+## Bad Company Workbench 0.19.0
 
-- **Dev Window**: Suggested can now add installed mod packages when Claude's request asks for them (for example a mod to compare against).
+- **Mods can move files**: a mod package may hold `Remove/<archive path>.txt` (for example `Remove/levels/sp_01/level-00.txt`) listing files to take out of that archive, in both the Dist and Package copies. Together with a `... FbRB` folder this moves files from one archive to another. Uninstalling puts everything back as it was.
 
-- **Easier Easy names**: with the box ticked, the Weapons and Vehicles tabs are plain lists with no drop-downs: one row per weapon or vehicle, sorted by kind (Assault rifles, Pistols, Sniper rifles...) and then A to Z, with where it is used beside it. Click a row to see it. Untick the box for the full view with every file.
-
-**Download:** `Bad_Company_Workbench_0.18.9_Windows.zip` (the .exe, no Python needed) or `Bad_Company_Workbench_0.18.9.zip` (Python version). Both appear here a few minutes after publishing.
+**Download:** `Bad_Company_Workbench_0.19.0_Windows.zip` (the .exe, no Python needed) or `Bad_Company_Workbench_0.19.0.zip` (Python version). Both appear here a few minutes after publishing.

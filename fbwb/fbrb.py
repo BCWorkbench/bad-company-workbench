@@ -263,14 +263,16 @@ def replace_files(src_path, dst_path, replacements, level=6):
     return done
 
 
-def modify_archive(src_path, dst_path, replace=None, add=None, level=None):
+def modify_archive(src_path, dst_path, replace=None, add=None, level=None, remove=None):
     """Copies an archive with some files replaced and some added, streaming the payload
     so even multi-hundred-MB archives (level-00) use little memory.
 
     replace: {stored_name: bytes} for files that already exist
     add:     list of (stored_name, type, bytes) for new files (or to revive a deleted marker)
+    remove:  stored names to leave out (for example files a mod moves to another archive)
     Returns (replaced_names, added_names).
     """
+    remove = set(remove or ())
     replace = dict(replace or {})
     add = list(add or [])
     arc = Archive(src_path)
@@ -280,6 +282,8 @@ def modify_archive(src_path, dst_path, replace=None, add=None, level=None):
     rows = []        # (name, type, flags, source entry or None, new bytes or None)
     done, added = [], []
     for e in arc.entries:
+        if e.name in remove:
+            continue
         if e.name in add_map:
             t, d = add_map.pop(e.name)
             rows.append((e.name, t, 0x10000, None, d))

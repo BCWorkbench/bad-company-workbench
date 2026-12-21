@@ -122,6 +122,13 @@ def modinfo_text(name, author='', version='1.00', summary='', link=''):
             'Type = mod\r\nMapID = \r\nImage = \r\nLink = %s\r\n') % (name, summary, author, version, link)
 
 
+class Removed(bytes):
+    """Plan value for a file a mod takes out of an archive (Remove/<archive>.txt)."""
+
+
+REMOVED_TYPE = '*removed by mod*'
+
+
 class Package(object):
     """A mod: a .zip, or a loose folder with ModInfo.ini (BFBC2 Mod Loader layout)."""
 
@@ -147,6 +154,7 @@ class Package(object):
         self.everywhere = {}   # display path -> bytes
         self.targeted = {}     # (archive path, display path) -> bytes
         self.patches = {}      # dbx display path -> patch text (Patch/<path>.dbx.patch)
+        self.removals = {}     # archive path -> [display paths] (Remove/<archive path>.txt: files to take out)
         for n in names:
             if not n.startswith(self.prefix):
                 continue
@@ -155,6 +163,12 @@ class Package(object):
             if low == 'modinfo.ini' or low.startswith('_docs/') or '/' not in rel:
                 continue
             parts = rel.split('/')
+            if parts[0].lower() == 'remove' and low.endswith('.txt') and len(parts) > 1:
+                arc = '/'.join(parts[1:])[:-4] + '.fbrb'
+                lines = read(n).decode('utf-8', 'replace').splitlines()
+                self.removals[arc] = [x.strip().replace('\\', '/') for x in lines
+                                      if x.strip() and not x.strip().startswith('#')]
+                continue
             if parts[0].lower() == 'replace':
                 self.everywhere['/'.join(parts[1:])] = read(n)
                 continue
@@ -176,7 +190,7 @@ class Package(object):
         if kind not in ('', 'mod'):
             raise ModError('"%s" is a %s, which Bad Company Workbench cannot install yet. Keep using the '
                            'BFBC2 Mod Loader for it.' % (self.name, kind))
-        if not self.everywhere and not self.targeted and not self.patches:
+        if not self.everywhere and not self.targeted and not self.patches and not self.removals:
             raise ModError('%s has no files that can be installed.' % os.path.basename(path))
 
     @staticmethod
@@ -259,6 +273,8 @@ def export_modloader(manager, pkg_path, out_zip, progress=None):
         if arc.lower().endswith('.fbrb'):
             arc = arc[:-5]
         for stored, (typ, data) in files.items():
+            if typ == REMOVED_TYPE:
+                continue
             disp = fbrb.Entry(stored, typ, 0, 0, len(data)).display_name
             v = groups.setdefault((arc, disp), {})
             h = hashlib.sha1(data).hexdigest()
@@ -518,6 +534,22 @@ class ModManager(object):
                 done += 1
             if not done:
                 missing.append('%s (patch did not match any copy)' % disp)
+        for arc, names in sorted(pkg.removals.items()):
+            tail = '/' + arc.lower().lstrip('/')
+            rels = [r for r in self.index.archives if ('/' + r.lower()).endswith(tail)]
+            if not rels:
+                missing.append('Remove: this game has no %s' % arc)
+                continue
+            want = set(n.lower() for n in names)
+            for rel in rels:
+                for n, t, s in self.index.archives[rel]:
+                    if t == '*deleted*':
+                        continue
+                    d = _DISPLAY.get((n, t))
+                    if d is None:
+                        d = _DISPLAY[(n, t)] = fbrb.Entry(n, t, 0, 0, s).display_name.lower()
+                    if d.lower() in want or n.lower() in want:
+                        plan.setdefault(rel, {})[n] = (REMOVED_TYPE, Removed(b''))
         return plan, missing
 
     def _original_bytes(self, rel, stored):
@@ -634,9 +666,10 @@ class ModManager(object):
         """change: {stored name: (type, bytes)}; existing files are replaced, others added."""
         full = self.index.full_path(rel)
         present = set(e.name for e in fbrb.Archive(full).entries if e.type != '*deleted*')
-        replace = dict((n, d) for n, (t, d) in change.items() if n in present)
-        add = [(n, t, d) for n, (t, d) in sorted(change.items()) if n not in present]
-        fbrb.modify_archive(full, full, replace, add, level=self._level(full))
+        gone = [n for n, (t, d) in change.items() if t == REMOVED_TYPE]
+        replace = dict((n, d) for n, (t, d) in change.items() if n in present and t != REMOVED_TYPE)
+        add = [(n, t, d) for n, (t, d) in sorted(change.items()) if n not in present and t != REMOVED_TYPE]
+        fbrb.modify_archive(full, full, replace, add, level=self._level(full), remove=gone)
 
     def install(self, pkg_path, progress=None):
         pkg = Package(pkg_path)
@@ -727,8 +760,12 @@ class ModManager(object):
 
     def _write(self, rel, full, bak, seg, merged):
         present = set(e.name for e in fbrb.Archive(bak).entries if e.type != '*deleted*')
-        replace = dict((n, d) for n, (t, d) in merged.items() if n in present)
-        add = [(n, t, d) for n, (t, d) in sorted(merged.items()) if n not in present]
+        gone = [n for n, (t, d) in merged.items() if t == REMOVED_TYPE]
+        replace = dict((n, d) for n, (t, d) in merged.items() if n in present and t != REMOVED_TYPE)
+        add = [(n, t, d) for n, (t, d) in sorted(merged.items()) if n not in present and t != REMOVED_TYPE]
+        if gone:
+            fbrb.modify_archive(bak, full, replace, add, level=self._level(bak), remove=gone)
+            return
         if os.path.getsize(bak) > 32 * 1024 * 1024:
             try:
                 if segarc.rebuild(bak, full, seg, replace, add):
