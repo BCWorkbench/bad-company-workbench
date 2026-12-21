@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.17.3'
+VERSION = '0.17.4'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -174,8 +174,10 @@ class App(object):
             root.deiconify()
             self.root.after(50, lambda: self._title_bar(self.root))
         self.root.after(100, self._poll)
+        self._offered = None          # version already offered this session (Not Now)
+        self._available = None        # newest release found, if newer than this copy
         if self.settings.get('check_updates', True):
-            self.root.after(3000, self.check_for_updates)
+            self.root.after(3000, self._periodic_update_check)
         last = self.settings.get('game_folder')
         self._fill_game_tabs(last)
         if last and os.path.isdir(last):
@@ -220,7 +222,8 @@ class App(object):
         ttk.Button(bar, text='Open Game Folder...', command=self.ask_game_folder).pack(side='left')
         ttk.Button(bar, text='Open Archive File...', command=self.ask_archive_file).pack(side='left', padx=(4, 0))
         ttk.Button(bar, text='Rescan', command=self.rescan).pack(side='left', padx=(4, 0))
-        ttk.Button(bar, text='Updates...', command=self.updates_dialog).pack(side='right')
+        self.btn_updates = ttk.Button(bar, text='Updates...', command=self.updates_dialog)
+        self.btn_updates.pack(side='right')
         ttk.Button(bar, text='App Settings...', command=self.app_settings).pack(side='right', padx=(0, 4))
         bar2 = ttk.Frame(self.root, padding=(6, 2, 6, 2))
         bar2.pack(fill='x')
@@ -1275,6 +1278,7 @@ class App(object):
                          'tasklist /FI "PID eq %d" 2>NUL | find "%d" >NUL && (timeout /t 1 /nobreak >NUL & goto wait)\n'
                          'robocopy "%s" "%s" /E /MOVE /NFL /NDL /NJH /NJS /NP >NUL\n'
                          'rmdir /S /Q "%s" 2>NUL\n'
+                         'ie4uinit.exe -show >NUL 2>&1\n'
                          'start "" "%s"\n'
                          'del "%%~f0"\n' % (os.getpid(), os.getpid(), stage, here, stage, sys.executable))
         except Exception as ex:
@@ -1319,6 +1323,13 @@ class App(object):
         f = ttk.Frame(d, padding=12)
         f.pack(fill='both', expand=True)
         ttk.Label(f, text='This is Bad Company Workbench %s.' % VERSION).pack(anchor='w')
+        if self._available and updater.is_newer(self._available['version'], VERSION):
+            rel = self._available
+            row = ttk.Frame(f)
+            row.pack(fill='x', pady=(6, 2))
+            ttk.Label(row, text='Version %s is available.' % rel['version']).pack(side='left')
+            ttk.Button(row, text='Install %s' % rel['version'],
+                       command=lambda: (d.destroy(), self._download_and_install(rel))).pack(side='right')
         repo = self._update_repo()
         msg = tk.StringVar(value=('Updates come from github.com/%s.' % repo) if repo else
                            'Online updates are not set up yet. Use Install from File for a .zip you downloaded.')
@@ -1329,7 +1340,7 @@ class App(object):
         def save_auto():
             self.settings['check_updates'] = bool(auto.get())
             self._save_settings()
-        ttk.Checkbutton(f, text='Check for updates when Workbench starts', variable=auto,
+        ttk.Checkbutton(f, text='Check for updates automatically (at start and every 2 hours)', variable=auto,
                         command=save_auto).pack(anchor='w')
         b = ttk.Frame(f, padding=(0, 12, 0, 0))
         b.pack(fill='x')
@@ -1339,6 +1350,22 @@ class App(object):
                    command=lambda: (d.destroy(), self.install_update())).pack(side='left', padx=(6, 0))
         ttk.Button(b, text='Close', command=d.destroy).pack(side='right')
         d.grab_set()
+
+    def _periodic_update_check(self):
+        """At start-up, then every 2 hours while Workbench is open (a new release can come out any time)."""
+        if self.settings.get('check_updates', True):
+            self.check_for_updates()
+        self.root.after(2 * 60 * 60 * 1000, self._periodic_update_check)
+
+    def _mark_update(self, rel):
+        """Show that an update is waiting: on the Updates button and in the window title."""
+        self._available = rel
+        try:
+            self.btn_updates.configure(text=u'Update %s available!' % rel['version'])
+            if not self.root.title().endswith('(update available)'):
+                self.root.title(self.root.title() + '  (update available)')
+        except tk.TclError:
+            pass
 
     def check_for_updates(self, quiet=True):
         """quiet: the start-up check, which says nothing unless there is a newer version."""
@@ -1355,7 +1382,14 @@ class App(object):
                 if not quiet:
                     messagebox.showinfo(APP_NAME, 'You have the newest version (%s).' % VERSION)
                 return
+            self._mark_update(rel)
+            if quiet and self._offered == rel['version']:
+                return                    # already asked this session; the button still shows it
             self.log('Bad Company Workbench %s is available (you have %s).' % (rel['version'], VERSION))
+            self._offered = rel['version']
+            if quiet and (self.busy or self.job_queue):
+                self.root.after(15000, lambda: self._offer_when_idle(rel))   # don't pop up mid-job
+                return
             self._offer_update(rel)
 
         if quiet:
@@ -1378,6 +1412,12 @@ class App(object):
             self._run('Checking for updates...',
                       safe, lambda res: done(res[1]) if res[0] == 'ok' else
                       messagebox.showerror(APP_NAME, res[1]), exclusive=False)
+
+    def _offer_when_idle(self, rel):
+        if self.busy or self.job_queue:
+            self.root.after(15000, lambda: self._offer_when_idle(rel))
+        else:
+            self._offer_update(rel)
 
     def _offer_update(self, rel):
         d = tk.Toplevel(self.root)
