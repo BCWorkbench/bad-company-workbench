@@ -15,12 +15,13 @@ import sys
 import time
 
 try:
-    from urllib.request import Request, urlopen
+    from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
     from urllib.error import HTTPError, URLError
-    from urllib.parse import quote
+    from urllib.parse import quote, urlparse
 except ImportError:
-    from urllib2 import Request, urlopen, HTTPError, URLError
+    from urllib2 import Request, urlopen, HTTPError, URLError, HTTPRedirectHandler, build_opener
     from urllib import quote
+    from urlparse import urlparse
 
 API = os.environ.get('BCWB_GITHUB_API', 'https://api.github.com')
 REPO_NAME = 'bc-research'
@@ -191,3 +192,69 @@ def file_reader(path):
 
 def bytes_reader(data):
     return lambda off, n: data[off:off + n]
+
+
+class _NoAuthOnOtherHost(HTTPRedirectHandler):
+    """GitHub sends file downloads to another server: don't pass the sign-in token along."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
+        if new is not None and urlparse(newurl).netloc != urlparse(req.get_full_url()).netloc:
+            for k in list(new.headers):
+                if k.lower() == 'authorization':
+                    del new.headers[k]
+        return new
+
+
+def download_private(token, url, dest, progress=None):
+    """Download a file from the GitHub API that needs the sign-in (a build artifact)."""
+    req = Request(url, headers={'Authorization': 'Bearer ' + token, 'User-Agent': 'BC-Workbench',
+                                'Accept': 'application/vnd.github+json'})
+    try:
+        r = build_opener(_NoAuthOnOtherHost()).open(req, timeout=300)
+    except HTTPError as ex:
+        raise ResearchError('GitHub answered %s while downloading the build' % ex.code)
+    except URLError as ex:
+        raise ResearchError('Could not reach GitHub: %s' % getattr(ex, 'reason', ex))
+    total = int(r.headers.get('Content-Length') or 0)
+    got = 0
+    with open(dest, 'wb') as fh:
+        while True:
+            chunk = r.read(256 * 1024)
+            if not chunk:
+                break
+            fh.write(chunk)
+            got += len(chunk)
+            if progress:
+                progress(got, total)
+    return dest
+
+
+def prebuilt_zip(client, repo, version, windows, workdir, progress=None):
+    """The finished test build of `version` from GitHub Actions, as a path to the update zip, or None.
+    windows: the .exe build (else the Python one)."""
+    import zipfile
+    sha = client.call('GET', '/repos/%s/commits/main' % repo)['sha']
+    runs = client.call('GET', '/repos/%s/actions/workflows/build-exe.yml/runs?head_sha=%s&status=success&per_page=5'
+                       % (repo, sha)).get('workflow_runs') or []
+    for run in runs:
+        arts = client.call('GET', '/repos/%s/actions/runs/%s/artifacts' % (repo, run['id'])).get('artifacts') or []
+        for a in arts:
+            if a.get('name') != 'windows-exe' or a.get('expired'):
+                continue
+            outer = os.path.join(workdir, 'bcwb_build_%s.zip' % version)
+            download_private(client.token, a['archive_download_url'], outer, progress)
+            z = zipfile.ZipFile(outer)
+            for n in z.namelist():
+                low = n.lower()
+                if low.endswith('.zip') and version in n and (('windows' in low) == bool(windows)):
+                    inner = os.path.join(workdir, os.path.basename(n))
+                    with open(inner, 'wb') as fh:
+                        fh.write(z.read(n))
+                    z.close()
+                    try:
+                        os.remove(outer)
+                    except OSError:
+                        pass
+                    return inner
+            z.close()
+    return None

@@ -3297,8 +3297,8 @@ class App(object):
             newer = updater.is_newer(ver, VERSION)
             if rel is None:
                 head.set('Version %s is on GitHub and not published yet (you are running %s).\n'
-                         'Publish and Update: publishes it, waits for GitHub to build the downloads '
-                         '(about 5 minutes), then installs it here and restarts Workbench.' % (ver, VERSION))
+                         'Publish and Update: downloads its finished build, publishes it, then installs it here '
+                         'and restarts Workbench.' % (ver, VERSION))
                 go.configure(text='Publish and Update', state='normal')
             elif newer:
                 head.set('Version %s is already published. You are running %s.' % (ver, VERSION))
@@ -3341,20 +3341,35 @@ class App(object):
             body = notes.get('1.0', 'end').strip()          # read here: Tk only from the main thread
 
             def work():
+                import tempfile
                 c = research.Client(research.get_token())
+                # 1. the finished test build of this version, if GitHub already has one (fast)
+                path = None
+                try:
+                    self.q.put(('log', 'Looking for the finished build of %s...' % ver))
+                    path = research.prebuilt_zip(c, self.PUBLISH_REPO, ver, frozen, tempfile.gettempdir(),
+                                                 progress=lambda got, tot: self._progress(
+                                                     got // 1024, max(tot // 1024, 1), 'Downloading the %s build' % ver))
+                except research.ResearchError as ex:
+                    self.q.put(('log', '  no ready build (%s); will wait for the release build' % ex))
+                # 2. publish
                 if not info.get('published'):
                     self.q.put(('log', 'Publishing %s on GitHub...' % ver))
                     c.call('POST', '/repos/%s/releases' % self.PUBLISH_REPO, {
                         'tag_name': 'v' + ver, 'target_commitish': 'main', 'name': 'Bad Company Workbench ' + ver,
                         'body': body})
-                    self.q.put(('log', 'Published %s. Waiting for GitHub to build the downloads...' % ver))
+                    self.q.put(('log', 'Published %s. GitHub attaches the downloads for everyone in about 5 '
+                                       'minutes.' % ver))
+                if path:
+                    return ('zip', path)
+                # 3. no ready build: wait for the release build
                 start = time.time()
                 while time.time() - start < 30 * 60:
                     rel = c.call('GET', '/repos/%s/releases/tags/v%s' % (self.PUBLISH_REPO, ver))
-                    names = [a['name'].lower() for a in rel.get('assets', [])]
+                    names = [a_['name'].lower() for a_ in rel.get('assets', [])]
                     want = [n for n in names if n.endswith('.zip') and (('windows' in n) == frozen)]
                     if want:
-                        return ver
+                        return ('release', ver)
                     runs = c.call('GET', '/repos/%s/actions/runs?event=release&per_page=1' % self.PUBLISH_REPO)
                     run_ = (runs.get('workflow_runs') or [{}])[0]
                     if run_.get('head_branch') in ('v' + ver, 'main') and run_.get('conclusion') == 'failure':
@@ -3374,9 +3389,14 @@ class App(object):
                         go.configure(state='normal')
                     messagebox.showerror(APP_NAME, res[1])
                     return
-                self.log('%s is built. Downloading and installing...' % res[1])
+                how, val = res[1]
                 if d.winfo_exists():
                     d.destroy()
+                if how == 'zip':
+                    self.log('Installing %s...' % os.path.basename(val))
+                    self.install_update_zip(val, confirm=False)
+                    return
+                self.log('%s is built. Downloading and installing...' % val)
                 try:
                     rel = updater.latest_release(self._update_repo() or self.PUBLISH_REPO)
                 except updater.UpdateError as ex:
