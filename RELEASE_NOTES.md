@@ -1,5 +1,5 @@
-## Bad Company Workbench 0.17.2
+## Bad Company Workbench 0.17.3
 
-- **New icon**: a realistic olive pineapple grenade behind a crossed combination wrench and M16-style rifle, on the window, every dialog and the .exe.
+- The small icon (title bar, taskbar) now shows the wrench and rifle too, not just the grenade.
 
-**Download:** `Bad_Company_Workbench_0.17.2_Windows.zip` (the .exe, no Python needed; appears here a few minutes after publishing) or `Bad_Company_Workbench_0.17.2.zip` (Python version).
+**Download:** `Bad_Company_Workbench_0.17.3_Windows.zip` (the .exe, no Python needed) or `Bad_Company_Workbench_0.17.3.zip` (Python version). Both appear here a few minutes after publishing.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.3
+- The small icon (title bar, taskbar) now shows the wrench and rifle too, not just the grenade.
+
 ## 0.17.2
 - **New icon**: a realistic olive pineapple grenade behind a crossed combination wrench and M16-style rifle, on the window, every dialog and the .exe.
 - Releases: both downloads (the Windows .exe and the Python version) are now built and attached by GitHub when a release is published, and `publish/Publish Release.bat` publishes a new version in one double-click.
