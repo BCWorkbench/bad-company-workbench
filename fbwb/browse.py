@@ -75,6 +75,10 @@ class ExtraTabs(object):
         bar.pack(fill='x', pady=(4, 4))
         for label, cmd in buttons:
             ttk.Button(bar, text=label, command=cmd).pack(side='left', padx=(0, 4))
+        ev = getattr(self.app, 'easy_var', None)
+        if ev is not None:
+            ttk.Checkbutton(bar, text='Easy names', variable=ev,
+                            command=self.app._easy_changed).pack(side='right')
         info = tk.StringVar(value=hint)
         lab = ttk.Label(f, textvariable=info, style='Hint.TLabel', wraplength=500, justify='left')
         lab.pack(side='bottom', fill='x', pady=(4, 0))
@@ -93,6 +97,26 @@ class ExtraTabs(object):
         self.rows[tree] = {}
         return tree, info
 
+    def refresh_easy(self):
+        """Easy names was switched: redraw every list that is showing, keeping the current tab."""
+        cur = self.nb.select()
+        try:
+            if getattr(self, 'weapon_list', None) and self.wtree.get_children():
+                self._fill_weapons(self.weapon_list)
+            if getattr(self, 'unused_rep', None) and self.utree.get_children():
+                self._fill_unused(self.unused_rep)
+            if self.app.index:
+                if self.vtree.get_children():
+                    self.list_vehicles()
+                if self.atree.get_children():
+                    self.list_assets()
+                if self.ctree.get_children():
+                    self.list_levels('campaign')
+                if self.mtree.get_children():
+                    self.list_levels('multiplayer')
+        finally:
+            self.nb.select(cur)
+
     def _clear(self, tree):
         tree.delete(*tree.get_children())
         self.rows[tree] = {}
@@ -107,6 +131,14 @@ class ExtraTabs(object):
         if nice.lower() == text.lower():
             return text
         return '%s   [%s]' % (nice, text) if keep else nice
+
+    @staticmethod
+    def _ez_class(c):
+        from . import app as A
+        if not A.EASY[0] or not c:
+            return c
+        return {'Ugl': 'Grenade launcher', 'Hg': 'Handgun', 'Smg': 'Submachine gun', 'Lmg': 'Light machine gun',
+                'Rif': 'Rifle', 'Shg': 'Shotgun', 'Sni': 'Sniper rifle', 'At': 'Anti-tank', 'None': 'Gadget'}.get(c, c)
 
     @staticmethod
     def _ez_type(typ):
@@ -257,7 +289,7 @@ class ExtraTabs(object):
         folders = {}
         for w in lst['weapons']:
             folders.setdefault(w['folder'], []).append(w)
-        for folder in sorted(folders):
+        for folder in sorted(folders, key=lambda f: self._ez(f, False).lower()):
             ws = folders[folder]
             # the gun itself first: its file is named like the folder; launchers and gadgets after
             def main_first(w, folder=folder):
@@ -268,13 +300,13 @@ class ExtraTabs(object):
             for w in ws:
                 if w['name'] and w['name'] not in names:
                     names.append(w['name'])
-            node = self._add(t, '', self._ez(folder), (', '.join(names)[:40], ws[0]['class'], '', ''))
+            node = self._add(t, '', self._ez(folder), (', '.join(names)[:40], self._ez_class(ws[0]['class']), '', ''))
             for w in ws:
                 lv = sorted(set(w['places'].get('campaign', []) + w['places'].get('multiplayer', [])))
                 where = ', '.join(lv[:3]) + (' +%d' % (len(lv) - 3) if len(lv) > 3 else '') or \
                     ', '.join(w['places'].get('bundle', []) + w['places'].get('common', []))[:60]
                 unlock = ('%s (%s)' % (w['unlock'], w['unlock_type'])) if w['unlock'] else '-'
-                self._add(t, node, w['id'], (w['name'], w['class'], unlock, where),
+                self._add(t, node, self._ez(w['id']), (w['name'], self._ez_class(w['class']), unlock, where),
                           action=('file', self._first(w.get('archives', [])), w['file']))
         used = set(w['unlock'] for w in lst['weapons'] if w['unlock'])
         spare = [u for u in lst['unlocks'] if u['id'] and u['id'] not in used]

@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.6'
+VERSION = '0.18.7'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -117,12 +117,35 @@ def easy_name(text, is_archive=False):
         kind = 'Single-player' if m.group(1) == 'sp' else 'Multiplayer'
         rest = (m.group(3) or '').replace('_', ' ').title()
         return '%s %s%s' % (kind, m.group(2), (': ' + rest) if rest else '')
+    w = re.match(r'^(?:(sp|ai)_)?(?:(bu|us|ru|mec|jap|ger|uk)_)?(?:(sp|ai)_)?(?:(rif|rgl|lmg|hmg|smg|shg|sni|hg|at)_)?'
+                 r'([a-z0-9][a-z0-9_.-]*)$', low)
+    if w and (w.group(2) or w.group(4)) and not is_archive:
+        # weapon names: model first, then the class; the side and AI/campaign copies in brackets
+        model = MODEL_NAMES.get(w.group(5)) or easy_name(w.group(5))
+        model = re.sub(r'\b(\w+) \1\b', r'\1', model, flags=re.I)
+        cls = {'sni': 'Sniper Rifle', 'at': 'Rocket Launcher'}.get(w.group(4)) or EASY_WORDS.get(w.group(4) or '', '')
+        if cls and cls.lower() in model.lower():
+            cls = ''
+        side = {'us': 'US', 'ru': 'Russian', 'mec': 'MEC', 'jap': 'Japanese', 'ger': 'German',
+                'uk': 'British'}.get(w.group(2) or '')
+        extra = [x for x in (side, {'sp': 'campaign', 'ai': 'AI'}.get(w.group(1) or w.group(3) or '')) if x]
+        return ' '.join(x for x in (model, cls) if x) + (' (%s)' % ', '.join(extra) if extra else '')
     pretty = re.sub(r'_s$', '', low).replace('_', ' ').replace('-', ' ').strip()
     pretty = {'guadal canal': 'guadalcanal'}.get(pretty, pretty)
     if not pretty:
         return text
     return ' '.join(EASY_WORDS.get(w, w.title() if not re.match(r'^[a-z]+\d', w) else w.upper())
                     for w in pretty.split())
+
+
+MODEL_NAMES = {
+    'mp443grach': 'MP-443 Grach', 'usas-12': 'USAS-12', 'an94abakan': 'AN-94 Abakan', 'aks74u': 'AKS-74U',
+    'aek971': 'AEK-971', 'fnminimi': 'FN Minimi', 'imiuzi': 'Uzi', 'pp2000': 'PP-2000', 'mp412rex': 'MP-412 Rex',
+    'vssvintores': 'VSS Vintorez', 'steyraug': 'Steyr AUG', 'carlgustaf': 'Carl Gustav', 'rpg7': 'RPG-7',
+    'sv98': 'SV-98', 'saiga12': 'Saiga 12', 'toz194': 'TOZ-194', '870mcs': '870 MCS', 'spas15': 'SPAS-15',
+    'neostead': 'Neostead', 'qby88': 'QBU-88', 'gol': 'GOL', 'ump': 'UMP', '9a91': '9A-91', 'gp30': 'GP-30',
+    'm16a2': 'M16A2', 'mg36': 'MG36', 'm1911': 'M1911', 'kord': 'Kord',
+}
 
 
 EASY_WORDS = {
@@ -1091,6 +1114,8 @@ class App(object):
         self._set_setting('easy_names', EASY[0])
         if self.index:
             self._fill_tree()
+        if getattr(self, 'extra', None):
+            self.extra.refresh_easy()
 
     def _fill_tree(self):
         self.tree.delete(*self.tree.get_children())
