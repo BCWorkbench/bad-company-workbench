@@ -3212,6 +3212,24 @@ class App(object):
             for iid in tv.selection():
                 items.pop(iid, None)
                 tv.delete(iid)
+
+        def dropped(paths):                 # files or folders dragged here from Explorer
+            n = 0
+            for path in paths:
+                if os.path.isdir(path):
+                    base = os.path.dirname(os.path.abspath(path))
+                    found = [(os.path.join(dp, fn), os.path.relpath(os.path.join(dp, fn), base).replace('\\', '/'))
+                             for dp, _dn, fns in os.walk(path) for fn in fns]
+                else:
+                    found = [(path, os.path.basename(path))] if os.path.isfile(path) else []
+                for p, rel in found:
+                    try:
+                        add(os.path.basename(p), 'uploads/%s' % rel, os.path.getsize(p), 'file', p)
+                        n += 1
+                    except OSError:
+                        pass
+            self.log('Dev Window: %d dropped file%s added.' % (n, '' if n == 1 else 's'))
+
         def add_suggested():
             if not self.index:
                 messagebox.showinfo(APP_NAME, 'Open a game first.', parent=d)
@@ -3267,6 +3285,18 @@ class App(object):
                           ('Folder...', add_folder), ('Reports and Log', add_reports), ('Files...', add_files)):
             ttk.Button(top, text=text, command=cmd).pack(side='left', padx=(0, 4))
         ttk.Button(top, text='Remove', command=remove).pack(side='right')
+        hooks = []
+        for w_ in (d, tv):
+            try:
+                h_ = filedrop.enable(w_, dropped)
+                if h_:
+                    hooks.append(h_)
+            except Exception:
+                pass
+        if hooks:
+            d._drop_hooks = hooks
+            ttk.Label(f, text='Tip: drag files or folders here from Explorer (a video, screenshots...) to add them.',
+                      style='Hint.TLabel').pack(anchor='w', before=box)
         bottom = ttk.Frame(f, padding=(0, 10, 0, 0))
         bottom.pack(fill='x')
         ttk.Button(bottom, text='Sign In to GitHub', command=lambda: self._research_sign_in(d)).pack(side='left')

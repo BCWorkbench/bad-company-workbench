@@ -31,7 +31,7 @@ ASSET_GROUPS = (
     ('Menus and fonts', ('SwfMovie', 'Font')),
     ('AI and physics', ('PathData', 'Havok', 'Physics')),
 )
-ASSET_TEXT = ('Click "Show Assets" to sort every file of the game by kind: models, textures, animations, sounds... '
+ASSET_TEXT = ('Open this tab to sort every file of the game by kind: models, textures, animations, sounds... '
               'Assets this game shares with your other game tabs are listed too. Save Report writes the comparison.')
 SHARED_GROUPS = ('Models', 'Textures', 'Animations', 'Sounds')
 
@@ -66,6 +66,25 @@ class ExtraTabs(object):
         self.unused_rep = None
         self.unused_out = None
         self._build()
+        self.nb.bind('<<NotebookTabChanged>>', lambda e: self._auto_list(), add='+')
+
+    def _auto_list(self):
+        """Opening the Weapons, Vehicles, Assets, Campaign or Multiplayer tab lists it (once per game)."""
+        try:
+            cur = self.nb.select()
+        except Exception:
+            return
+        if not cur or not self.app.index:
+            return
+        jobs = ((self.wtree, self.list_weapons), (self.vtree, self.list_vehicles), (self.atree, self.list_assets),
+                (self.ctree, lambda: self.list_levels('campaign')), (self.mtree, lambda: self.list_levels('multiplayer')))
+        for tree, job in jobs:
+            if str(tree.winfo_toplevel()) and str(tree).startswith(cur + '.') and not tree.get_children():
+                if getattr(self, '_auto_' + str(id(tree)), None) == id(self.app.index):
+                    return            # already tried for this game (nothing found)
+                setattr(self, '_auto_' + str(id(tree)), id(self.app.index))
+                job()
+                return
 
     # ------------------------------------------------------------ helpers
     def _tab(self, text, columns, widths, buttons, hint):
@@ -129,16 +148,28 @@ class ExtraTabs(object):
             return text
         nice = ' / '.join(A.easy_name(x) for x in text.split('/'))
         if nice.lower() == text.lower():
-            return text
+            return nice if not keep or nice != text.lower() else text
         return '%s   [%s]' % (nice, text) if keep else nice
+
+    @staticmethod
+    def _ez_file(leaf):
+        """Easy names for a file: readable name first, the real file name beside it."""
+        from . import app as A
+        if not A.EASY[0]:
+            return leaf
+        stem = leaf.rsplit('.', 1)[0] if '.' in leaf else leaf
+        nice = A.easy_name(stem)
+        return leaf if nice.lower() == stem.lower() else '%s   [%s]' % (nice, leaf)
 
     @staticmethod
     def _ez_class(c):
         from . import app as A
         if not A.EASY[0] or not c:
             return c
-        return {'Ugl': 'Grenade launcher', 'Hg': 'Handgun', 'Smg': 'Submachine gun', 'Lmg': 'Light machine gun',
-                'Rif': 'Rifle', 'Shg': 'Shotgun', 'Sni': 'Sniper rifle', 'At': 'Anti-tank', 'None': 'Gadget'}.get(c, c)
+        return {'Ugl': 'Grenade launcher', 'Hg': 'Pistol', 'Smg': 'SMG', 'Lmg': 'Machine gun',
+                'Rif': 'Rifle', 'Shg': 'Shotgun', 'Sni': 'Sniper rifle', 'At': 'Anti-tank', 'None': 'Gadget',
+                'Hgr': 'Hand grenade', 'C4': 'Explosive', 'Knife': 'Melee', 'PowerTool': 'Repair tool',
+                'Powertool': 'Repair tool', 'Hmg': 'Machine gun'}.get(c, c)
 
     @staticmethod
     def _ez_type(typ):
@@ -206,24 +237,24 @@ class ExtraTabs(object):
     def _build(self):
         self.wtree, self.winfo = self._tab(
             'Weapons', (('name', 120), ('class', 110), ('unlock', 150), ('where', 200)), ('Weapon', 230),
-            (('List Weapons', self.list_weapons), ('Save Report...', self.save_weapons)),
-            'Click "List Weapons" to read every weapon of the game: in-game name, class, unlock entry and '
+            (('Reload List', self.list_weapons), ('Save Report...', self.save_weapons)),
+            'Open this tab to read every weapon of the game: in-game name, class, unlock entry and '
             'where it is. Save Report also compares this game with weapon lists made on other game tabs.')
         self.vtree, self.vinfo = self._tab(
             'Vehicles', (('kind', 70), ('campaign', 230), ('multiplayer', 230)), ('Vehicle', 230),
-            (('List Vehicles', self.list_vehicles),),
-            'Click "List Vehicles" to see every vehicle and which campaign and multiplayer levels have it.')
+            (('Reload List', self.list_vehicles),),
+            'Open this tab to see every vehicle and which campaign and multiplayer levels have it.')
         self.atree, self.ainfo = self._tab(
             'Assets', (('files', 80), ('size', 90)), ('Kind', 330),
-            (('Show Assets', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT)
+            (('Reload List', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT)
         self.ctree, self.cinfo = self._tab(
             'Campaign', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
-            (('Show Levels', lambda: self.list_levels('campaign')),),
-            'Click "Show Levels" to list the campaign levels with their archives, weapons and vehicles.')
+            (('Reload List', lambda: self.list_levels('campaign')),),
+            'Open this tab to list the campaign levels with their archives, weapons and vehicles.')
         self.mtree, self.minfo = self._tab(
             'Multiplayer', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
-            (('Show Levels', lambda: self.list_levels('multiplayer')),),
-            'Click "Show Levels" to list the multiplayer maps with their archives, weapons and vehicles.')
+            (('Reload List', lambda: self.list_levels('multiplayer')),),
+            'Open this tab to list the multiplayer maps with their archives, weapons and vehicles.')
         self.utree, self.uinfo = self._tab(
             'Unused', (('kind', 130), ('info', 330)), ('File', 330),
             (('Find Unused Content', self.find_unused), ('Save Report...', self.save_unused)),
@@ -238,11 +269,12 @@ class ExtraTabs(object):
         self.weapon_list = None
         self.asset_list = None
         self.unused_rep = None
-        self.winfo.set('Click "List Weapons" to read every weapon of this game.')
-        self.vinfo.set('Click "List Vehicles" to see every vehicle of this game.')
+        self.winfo.set('The weapons of this game are listed when you open this tab.')
+        self.vinfo.set('The vehicles of this game are listed when you open this tab.')
         self.ainfo.set(ASSET_TEXT)
-        self.cinfo.set('Click "Show Levels" to list the campaign levels.')
-        self.minfo.set('Click "Show Levels" to list the multiplayer maps.')
+        self.cinfo.set('The campaign levels are listed when you open this tab.')
+        self.minfo.set('The multiplayer maps are listed when you open this tab.')
+        self.nb.after(300, self._auto_list)
         self.uinfo.set('Click "Find Unused Content" to scan this game.')
 
     # ------------------------------------------------------------ weapons
@@ -289,8 +321,18 @@ class ExtraTabs(object):
         folders = {}
         for w in lst['weapons']:
             folders.setdefault(w['folder'], []).append(w)
+        from . import app as A
+        groups = {}
         for folder in sorted(folders, key=lambda f: self._ez(f, False).lower()):
             ws = folders[folder]
+            parent = ''
+            if A.EASY[0]:
+                # Easy names: group by class (Rifles, Shotguns, ...), A to Z inside each
+                main = sorted(ws, key=lambda w: (w['class'] in ('Ugl', 'None', ''), not w['name']))[0]
+                cls = self._ez_class(main['class']) or 'Other'
+                if cls not in groups:
+                    groups[cls] = None
+                parent = cls
             # the gun itself first: its file is named like the folder; launchers and gadgets after
             def main_first(w, folder=folder):
                 fid = (w.get('id') or '').lower().replace('sp_', '').replace('ai_', '')
@@ -300,7 +342,25 @@ class ExtraTabs(object):
             for w in ws:
                 if w['name'] and w['name'] not in names:
                     names.append(w['name'])
+            if parent:
+                if groups[parent] is None:
+                    groups[parent] = []
+                groups[parent].append((folder, ws, names))
+                continue
             node = self._add(t, '', self._ez(folder), (', '.join(names)[:40], self._ez_class(ws[0]['class']), '', ''))
+            self._weapon_rows(t, node, ws)
+        for cls in sorted(groups):
+            items = groups[cls]
+            plural = {'Anti-tank': 'Anti-tank weapons', 'Melee': 'Melee weapons', 'Explosive': 'Explosives',
+                      'Other': 'Other', 'SMG': 'SMGs'}.get(cls) or (cls if cls.endswith('s') else cls + 's')
+            top = self._add(t, '', '%s (%d)' % (plural, len(items)), open_=True)
+            for folder, ws, names in items:
+                node = self._add(t, top, self._ez(folder, False), (', '.join(names)[:40], cls, '', ''))
+                self._weapon_rows(t, node, ws)
+        self._weapon_spare(t, lst)
+
+    def _weapon_rows(self, t, node, ws):
+        if True:
             for w in ws:
                 lv = sorted(set(w['places'].get('campaign', []) + w['places'].get('multiplayer', [])))
                 where = ', '.join(lv[:3]) + (' +%d' % (len(lv) - 3) if len(lv) > 3 else '') or \
@@ -308,6 +368,8 @@ class ExtraTabs(object):
                 unlock = ('%s (%s)' % (w['unlock'], w['unlock_type'])) if w['unlock'] else '-'
                 self._add(t, node, self._ez(w['id']), (w['name'], self._ez_class(w['class']), unlock, where),
                           action=('file', self._first(w.get('archives', [])), w['file']))
+
+    def _weapon_spare(self, t, lst):
         used = set(w['unlock'] for w in lst['weapons'] if w['unlock'])
         spare = [u for u in lst['unlocks'] if u['id'] and u['id'] not in used]
         if spare:
@@ -316,11 +378,11 @@ class ExtraTabs(object):
                 self._add(t, node, u['id'], ('', '', u['type'], u['list']))
         self.winfo.set('%d weapon files in %d folders. Click a weapon to see its file on the right. Save Report '
                        'writes the list and compares it with lists made on other game tabs.'
-                       % (len(lst['weapons']), len(folders)))
+                       % (len(lst['weapons']), len(set(w['folder'] for w in lst['weapons']))))
 
     def save_weapons(self):
         if not self.weapon_list:
-            messagebox.showinfo('Bad Company Workbench', 'Click "List Weapons" first.')
+            messagebox.showinfo('Bad Company Workbench', 'Open the Weapons tab first, so the list is made.')
             return
         app = self.app
         label = self.weapon_list.get('label', 'game')
@@ -372,7 +434,7 @@ class ExtraTabs(object):
         self._clear(t)
         kinds = {'land': 'Land', 'air': 'Air', 'sea': 'Sea'}
         for kind in ('land', 'air', 'sea'):
-            names = sorted(n for k, n in found if k == kind)
+            names = sorted((n for k, n in found if k == kind), key=lambda n: self._ez(n, False).lower())
             if not names:
                 continue
             top = self._add(t, '', '%s (%d)' % (kinds[kind], len(names)), open_=True)
@@ -391,7 +453,7 @@ class ExtraTabs(object):
         def fill(iid):
             for k in sorted(files):
                 name, rels = files[k]
-                self._add(tree, iid, name.split('/')[-1], (), action=('file', self._first(rels), name))
+                self._add(tree, iid, self._ez_file(name.split('/')[-1]), (), action=('file', self._first(rels), name))
         tree.insert(node, 'end', text='...')
         self.lazy[node] = fill
 
@@ -485,7 +547,7 @@ class ExtraTabs(object):
 
     def save_assets(self):
         if not self.asset_list:
-            messagebox.showinfo('Bad Company Workbench', 'Click "Show Assets" first.')
+            messagebox.showinfo('Bad Company Workbench', 'Open the Assets tab first, so the list is made.')
             return
         app = self.app
         label = self.asset_list['label']
@@ -546,7 +608,7 @@ class ExtraTabs(object):
 
                 def fill_files(fid, items=items):
                     for name, rel, size in sorted(items, key=lambda x: x[0].lower()):
-                        self._add(tree, fid, name.split('/')[-1], ('', human(size)), action=('file', rel, name))
+                        self._add(tree, fid, self._ez_file(name.split('/')[-1]), ('', human(size)), action=('file', rel, name))
                 tree.insert(f, 'end', text='...')
                 self.lazy[f] = fill_files
         tree.insert(node, 'end', text='...')
@@ -643,7 +705,7 @@ class ExtraTabs(object):
 
                 def fill(fid, items=folders[folder]):
                     for r in items:
-                        self._add(t, fid, r['name'].split('/')[-1], (kind, info_of(r)), action=act_of(r))
+                        self._add(t, fid, self._ez_file(r['name'].split('/')[-1]), (kind, info_of(r)), action=act_of(r))
                 t.insert(f, 'end', text='...')
                 self.lazy[f] = fill
 
