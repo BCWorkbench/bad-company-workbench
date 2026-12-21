@@ -3,6 +3,7 @@
 Each tab is filled from the open game's index (fast) or a background scan, and clicking a file in any of
 them shows it on the right, the same as in Game Files. Works on Python 2.7 and 3.
 """
+import json
 import os
 import re
 
@@ -30,7 +31,9 @@ ASSET_GROUPS = (
     ('Menus and fonts', ('SwfMovie', 'Font')),
     ('AI and physics', ('PathData', 'Havok', 'Physics')),
 )
-ASSET_TEXT = 'Click "Show Assets" to sort every file of the game by kind: models, textures, animations, sounds...'
+ASSET_TEXT = ('Click "Show Assets" to sort every file of the game by kind: models, textures, animations, sounds... '
+              'Assets this game shares with your other game tabs are listed too. Save Report writes the comparison.')
+SHARED_GROUPS = ('Models', 'Textures', 'Animations', 'Sounds')
 
 
 def _group_of(typ, name):
@@ -59,6 +62,7 @@ class ExtraTabs(object):
         self.rows = {}                # tree -> {iid: action}
         self.lazy = {}                # iid -> callable that fills it
         self.weapon_list = None
+        self.asset_list = None
         self.unused_rep = None
         self.unused_out = None
         self._build()
@@ -163,7 +167,7 @@ class ExtraTabs(object):
             'Click "List Vehicles" to see every vehicle and which campaign and multiplayer levels have it.')
         self.atree, self.ainfo = self._tab(
             'Assets', (('files', 80), ('size', 90)), ('Kind', 330),
-            (('Show Assets', self.list_assets),), ASSET_TEXT)
+            (('Show Assets', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT)
         self.ctree, self.cinfo = self._tab(
             'Campaign', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
             (('Show Levels', lambda: self.list_levels('campaign')),),
@@ -184,6 +188,7 @@ class ExtraTabs(object):
             self._clear(tree)
         self.lazy.clear()
         self.weapon_list = None
+        self.asset_list = None
         self.unused_rep = None
         self.winfo.set('Click "List Weapons" to read every weapon of this game.')
         self.vinfo.set('Click "List Vehicles" to see every vehicle of this game.')
@@ -238,7 +243,15 @@ class ExtraTabs(object):
             folders.setdefault(w['folder'], []).append(w)
         for folder in sorted(folders):
             ws = folders[folder]
-            names = sorted(set(w['name'] for w in ws if w['name']))
+            # the gun itself first: its file is named like the folder; launchers and gadgets after
+            def main_first(w, folder=folder):
+                fid = (w.get('id') or '').lower().replace('sp_', '').replace('ai_', '')
+                return (w['class'] in ('Ugl', 'None', ''), fid != folder.lower(), not w['name'])
+            ws = sorted(ws, key=main_first)
+            names = []
+            for w in ws:
+                if w['name'] and w['name'] not in names:
+                    names.append(w['name'])
             node = self._add(t, '', folder, (', '.join(names)[:40], ws[0]['class'], '', ''))
             for w in ws:
                 lv = sorted(set(w['places'].get('campaign', []) + w['places'].get('multiplayer', [])))
@@ -365,8 +378,112 @@ class ExtraTabs(object):
                 files = types[typ]
                 node = self._add(t, top, typ, (len(files), human(sum(x[2] for x in files.values()))))
                 self._folders_later(t, node, files)
+        # remember this game's asset names, and compare with the lists saved from other game tabs
+        mine = {}
+        for g in SHARED_GROUPS:
+            for typ, files in groups.get(g, {}).items():
+                for k, (name, rel, size) in files.items():
+                    mine.setdefault(g, {})[k.rsplit('.', 1)[0]] = (name, rel, size)
+        self.asset_list = {'label': self._game(), 'folder': idx.root,
+                           'assets': dict((g, sorted(v)) for g, v in mine.items())}
+        try:
+            store = os.path.join(self.labels[2](), 'assetlists')
+            if not os.path.isdir(store):
+                os.makedirs(store)
+            with open(os.path.join(store, self.app._game_tag() + '.json'), 'w') as fh:
+                json.dump(self.asset_list, fh)
+        except (IOError, OSError):
+            pass
+        self._mine = mine
+        shared_total = 0
+        for label, other in self._other_asset_lists():
+            both = {}
+            for g in SHARED_GROUPS:
+                theirs = set(other.get('assets', {}).get(g, []))
+                hit = dict((k, v) for k, v in mine.get(g, {}).items() if k in theirs)
+                if hit:
+                    both[g] = hit
+            n = sum(len(v) for v in both.values())
+            if not n:
+                continue
+            shared_total += n
+            top = self._add(t, '', 'Shared with %s' % label,
+                            (n, human(sum(x[2] for v in both.values() for x in v.values()))))
+            for g in SHARED_GROUPS:
+                if g in both:
+                    node = self._add(t, top, g, (len(both[g]), human(sum(x[2] for x in both[g].values()))))
+                    self._folders_later(t, node, both[g])
         self.ainfo.set('%d different files, sorted by kind and type (each file once, however many copies). '
-                       'Open a type to browse it by folder; click a file to see it on the right.' % total)
+                       'Open a type to browse it by folder; click a file to see it on the right.%s' % (
+                           total, (' %d assets are shared with your other games (at the bottom).' % shared_total)
+                           if shared_total else ' Show Assets on your other game tabs to see what they share.'))
+
+    def _other_asset_lists(self):
+        store = os.path.join(self.labels[2](), 'assetlists')
+        out = []
+        if not os.path.isdir(store):
+            return out
+        for fn in sorted(os.listdir(store)):
+            if not fn.endswith('.json') or fn == self.app._game_tag() + '.json':
+                continue
+            try:
+                with open(os.path.join(store, fn)) as fh:
+                    o = json.load(fh)
+            except (IOError, OSError, ValueError):
+                continue
+            if o.get('assets') and os.path.normcase(o.get('folder', '')) != os.path.normcase(self.app.index.root):
+                out.append((o.get('label') or fn[:-5], o))
+        return out
+
+    def save_assets(self):
+        if not self.asset_list:
+            messagebox.showinfo('Bad Company Workbench', 'Click "Show Assets" first.')
+            return
+        app = self.app
+        label = self.asset_list['label']
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', '', label).strip() or 'game'
+        out = filedialog.asksaveasfilename(title='Save the asset report as', defaultextension='.txt',
+                                           initialfile='%s - Shared Assets.txt' % safe,
+                                           initialdir=app.settings.get('export_dir') or None,
+                                           filetypes=[('Text report', '*.txt')])
+        if not out:
+            return
+        app.settings['export_dir'] = os.path.dirname(out)
+        others = self._other_asset_lists()
+        mine = dict((g, set(v)) for g, v in self.asset_list['assets'].items())
+
+        def shown(g, k):
+            v = self._mine.get(g, {}).get(k)
+            return '    ' + (v[0] if v else k)
+        lines = ['%s - assets' % label, '=' * (len(label) + 9), '']
+        for g in SHARED_GROUPS:
+            lines.append('  %-11s %d' % (g + ':', len(mine.get(g, ()))))
+        if not others:
+            lines += ['', 'No other game lists yet: click "Show Assets" on your other game tabs, then save again.']
+        for olabel, o in others:
+            lines += ['', '', 'COMPARED WITH %s' % olabel.upper(), '']
+            for g in SHARED_GROUPS:
+                a, b = mine.get(g, set()), set(o['assets'].get(g, []))
+                lines.append('  %-11s shared %d, only in %s %d, only in %s %d' % (
+                    g + ':', len(a & b), label, len(a - b), olabel, len(b - a)))
+            for title, pick in (('IN BOTH', lambda a, b: a & b), ('ONLY IN %s' % label.upper(), lambda a, b: a - b)):
+                for g in SHARED_GROUPS:
+                    rows = sorted(pick(mine.get(g, set()), set(o['assets'].get(g, []))))
+                    if rows:
+                        lines += ['', '  %s %s (%d)' % (g.upper(), title, len(rows))]
+                        lines += [shown(g, k) for k in rows]
+        try:
+            with open(out, 'w') as fh:
+                fh.write('\n'.join(lines) + '\n')
+        except (IOError, OSError) as ex:
+            messagebox.showerror('Bad Company Workbench', 'Could not save: %s' % ex)
+            return
+        app.log('Saved the asset report to %s%s' % (out, (' (compared with %s)' % ', '.join(l for l, _o in others))
+                                                    if others else ''))
+        if messagebox.askyesno('Bad Company Workbench', 'Saved the asset report.%s\n\nOpen it now?' % (
+                ('\n\nCompared with: %s.' % ', '.join(l for l, _o in others)) if others else
+                '\n\nShow Assets on another game tab too, and the report will compare the games.')):
+            app._open_path(out)
 
     def _folders_later(self, tree, node, files):
         human = self.labels[3]

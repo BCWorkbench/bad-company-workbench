@@ -58,7 +58,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18'
+VERSION = '0.18.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -407,17 +407,21 @@ class App(object):
         fe.bind('<Return>', lambda e: self.find_in_preview())
         self._add_edit_menu(fe)
         ttk.Button(findbar, text='Next', command=self.find_in_preview).pack(side='left')
-        # pictures and models: only when you ask (or when "Always" is ticked)
-        self.auto_media = tk.BooleanVar(value=bool(self.settings.get('auto_media', False)))
+        # Text | Picture switch: stays as chosen while you click through files
+        mode = self.settings.get('preview_mode') or ('media' if self.settings.get('auto_media') else 'text')
+        self.preview_mode = tk.StringVar(value=mode)
         mediabar = ttk.Frame(pv)
         mediabar.pack(fill='x', pady=(3, 0))
         self.mediabar = mediabar
-        self.chk_auto_media = ttk.Checkbutton(mediabar, text='Show automatically', variable=self.auto_media,
-                                              command=lambda: self._set_setting('auto_media', bool(self.auto_media.get())))
-        self.btn_media = ttk.Button(mediabar, text='Show Picture', command=self.show_media)
+        ttk.Label(mediabar, text='Show:').pack(side='left', padx=(0, 4))
+        for val, label in (('text', 'Text'), ('media', 'Picture / 3D')):
+            ttk.Radiobutton(mediabar, text=label, value=val, variable=self.preview_mode, style='Toolbutton',
+                            command=self._preview_mode_changed).pack(side='left', padx=(0, 2))
         self.btn_media_save = ttk.Button(mediabar, text='Save as PNG...', command=self.save_media)
-        self.btn_text = ttk.Button(mediabar, text='Show Data', command=self._hide_media)
-        self._media_kind = None
+        self.media_note = tk.StringVar()
+        ttk.Label(mediabar, textvariable=self.media_note, style='Hint.TLabel').pack(side='left', padx=(8, 0))
+        self._media_target = None
+        self._mesh_folders = None
         self._media_result = None
         self.text_box = ttk.Frame(pv)
         self.text_box.pack(fill='both', expand=True)
@@ -1524,11 +1528,9 @@ class App(object):
         is_dbx = name.lower().endswith('.dbx')
         self._set_details(e.display_name, arc, friendly_type(name, typ), human_size(size))
         self._set_buttons(file=True, archive=arc, is_dbx=is_dbx)
-        self._setup_media(typ)
+        self._setup_media(arc, name, typ)
         if size > PREVIEW_LIMIT and not is_dbx:
             self._set_preview('%s is %s. No preview for large binary files; use Export File.' % (e.display_name, human_size(size)))
-            if self._media_kind and self.auto_media.get():
-                self.show_media()
             return
         self._set_preview('Loading...')
         token = self.current
@@ -1541,36 +1543,63 @@ class App(object):
             if self.current is not token:
                 return
             self._show_preview(name, typ, data)
-            if self._media_kind and self.auto_media.get():
-                self.show_media(data)
         self._run('Reading %s...' % e.display_name.split('/')[-1], work, done, exclusive=False)
 
     # ---------------------------------------------------------------- pictures and models
     MESH_SET_TYPES = ('SkinnedMeshSet', 'RigidMeshSet', 'CompositeMeshSet', 'MeshSet')
+    TEXTURE_TYPES = ('ITexture', 'XenonTexture')
 
-    def _setup_media(self, typ):
+    def _media_kind_of(self, typ):
+        if typ in self.TEXTURE_TYPES:
+            return 'texture'
+        if typ == 'MeshData' or typ in self.MESH_SET_TYPES:
+            return 'model'
+        return None
+
+    def _setup_media(self, arc, name, typ):
+        """Called for every click: in Picture mode show the picture or model, else keep the text."""
+        self._media_target = (arc, name, typ)
         self._hide_media()
-        kind = None
-        if typ in ('ITexture', 'XenonTexture'):
-            kind = 'texture'
-        elif typ == 'MeshData' or typ in self.MESH_SET_TYPES:
-            kind = 'model'
-        self._media_kind = kind
-        for w in (self.btn_media, self.chk_auto_media):
-            w.pack_forget()
-        if kind:
-            self.btn_media.configure(text='Show Picture' if kind == 'texture' else 'Show 3D Model', state='normal')
-            self.btn_media.pack(side='left', padx=(0, 4))
-            self.chk_auto_media.pack(side='right')
+        self.media_note.set('')
+        if self.preview_mode.get() == 'media':
+            token = self.current        # wait a moment: quick clicking through files decodes only the last one
+            self.root.after(150, lambda: self.current is token and self.show_media())
+
+    def _preview_mode_changed(self):
+        self._set_setting('preview_mode', self.preview_mode.get())
+        if self.preview_mode.get() == 'media':
+            self.show_media()
+        else:
+            self._hide_media()
+            self.media_note.set('')
 
     def _hide_media(self):
         self.media_view.pack_forget()
-        for w in (self.btn_text, self.btn_media_save):
-            w.pack_forget()
+        self.btn_media_save.pack_forget()
         if not self.text_box.winfo_ismapped():
             self.text_box.pack(fill='both', expand=True)
-        if self._media_kind:
-            self.btn_media.configure(state='normal')
+
+    def _related_model(self, arc, name):
+        """For a data file (a weapon's or vehicle's .dbx), the mesh set in the same folder, or None."""
+        if self._mesh_folders is None or self._mesh_folders[0] is not self.index:
+            folders = {}
+            for rel, entries in self.index.archives.items():
+                for n, t, _s in entries:
+                    if t in self.MESH_SET_TYPES:
+                        folders.setdefault(n.rsplit('/', 1)[0].lower(), []).append((rel, n, t))
+            self._mesh_folders = (self.index, folders)
+        folder = name.rsplit('/', 1)[0].lower() if '/' in name else ''
+        cands = self._mesh_folders[1].get(folder, [])
+        if not cands:
+            return None
+
+        def rank(c):
+            low = c[1].lower()
+            return (c[0] != arc,                                 # same archive first
+                    0 if 'mesh3p' in low else 1 if '1p' not in low else 2,   # whole weapon before first-person
+                    'wreck' in low or 'destroyed' in low or 'lod' in low,
+                    len(low))
+        return sorted(cands, key=rank)[0]
 
     def _mesh_data_for(self, arc, name, typ):
         """(archive, file name, bytes) of the mesh data to draw: the file itself, or a mesh set's lod0."""
@@ -1587,60 +1616,66 @@ class App(object):
                         return rel, n, a.read(a.find(n))
         raise mesh.MeshError('No mesh data found for this mesh set.')
 
-    def show_media(self, data=None):
-        if not self.current or not self._media_kind:
+    def show_media(self):
+        if not self.current or not self._media_target or not self.index:
             return
-        arc, name, typ, size = self.current
         token = self.current
-        kind = self._media_kind
-        self.btn_media.configure(state='disabled')
+        arc, name, typ = self._media_target
+        self.media_note.set('loading...')
 
         def work():
+            kind = self._media_kind_of(typ)
+            src = (arc, name, typ)
+            if kind is None:
+                rel = self._related_model(arc, name)
+                if not rel:
+                    return ('none', None)
+                src, kind = rel, 'model'
+            sarc, sname, styp = src
             if kind == 'texture':
-                d = data
-                if d is None:
-                    a = self._archive(self._abs_archive(arc))
-                    d = a.read(a.find(name))
+                a = self._archive(self._abs_archive(sarc))
+                d = a.read(a.find(sname))
                 w, h, rgba, info = texture.decode(d, 512)
-                return ('texture', (w, h, rgba, info, d))
-            rel, n, d = self._mesh_data_for(arc, name, typ) if data is None or typ != 'MeshData' else (arc, name, data)
+                return ('texture', (w, h, rgba, info, d, sname))
+            rel, n, d = self._mesh_data_for(sarc, sname, styp)
             m = mesh.load(d)
             if m['tris'] > 60000:                   # very heavy: try the next level of detail
                 for alt in mesh.lod_names(n)[1:]:
                     try:
                         a = self._archive(self._abs_archive(rel))
-                        m2 = mesh.load(a.read(a.find(alt)))
-                        m, n = m2, alt
+                        m, n = mesh.load(a.read(a.find(alt))), alt
                         break
                     except Exception:
                         continue
-            return ('model', (m, n))
+            return ('model', (m, n, sname if sname != name else None))
 
         def done(res):
-            self.status_var.set('Ready')
-            if self.current is not token:
-                return
-            if isinstance(res, tuple) and res and res[0] == 'error':
-                self.btn_media.configure(state='normal')
-                messagebox.showinfo(APP_NAME, res[1])
+            if self.status_var.get().startswith('Decoding'):
+                self.status_var.set('Ready')
+            if self.current is not token or self.preview_mode.get() != 'media':
                 return
             what, val = res
+            if what == 'none':
+                self.media_note.set('No picture or model for this file - showing text.')
+                return
+            if what == 'error':
+                self.media_note.set(val)
+                return
             self.text_box.pack_forget()
             self.media_view.pack(fill='both', expand=True)
-            self.btn_media.configure(state='disabled')
-            self.btn_text.pack(side='left', padx=(0, 4), after=self.btn_media)
             if what == 'texture':
-                w, h, rgba, info, raw = val
-                self._media_result = ('texture', raw, name)
+                w, h, rgba, info, raw, sname = val
+                self._media_result = ('texture', raw, sname)
                 self.btn_media_save.configure(text='Save as PNG...')
                 self.media_view.show_image(w, h, texture.to_ppm(w, h, rgba), info)
+                self.media_note.set('')
             else:
-                m, n = val
+                m, n, via = val
                 self._media_result = ('model', m, n)
                 self.btn_media_save.configure(text='Export as OBJ...')
-                part = n.split('/')[-1]
                 self.media_view.show_model(m, '%d parts, %d triangles' % (len(m['parts']), m['tris']))
-            self.btn_media_save.pack(side='left', padx=(0, 4), after=self.btn_text)
+                self.media_note.set('Model: %s' % via.split('/')[-1] if via else '')
+            self.btn_media_save.pack(side='right')
 
         def safe():
             try:

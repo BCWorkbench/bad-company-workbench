@@ -17,6 +17,8 @@ from . import dbx, fbrb
 
 CACHE_VERSION = 1
 WEAPON_DBX = re.compile(r'^objects/weapons/handheld/([^/]+)/[^/]+\.dbx$')
+# Battlefield 1943 (and maybe others) keep soldier weapons elsewhere: used when the usual place is (nearly) empty
+WIDE_DBX = re.compile(r'^(?!.*vehicle)(?:.*/)?weapons?/(?:.*/)?([^/]+)/[^/]+\.dbx$')
 PERSIST_DBX = re.compile(r'^persistence/[^/]*weapons[^/]*\.dbx$')
 INSTANCE = re.compile(r'<instance guid="([^"]+)" type="([^"]+)"(?: id="([^"]*)")?>(.*?)</instance>', re.S)
 FIELD = re.compile(r'<field name="([^"]+)">([^<]*)</field>')
@@ -56,10 +58,20 @@ def scan(index, progress=None, log=None):
     """{'weapons': [...], 'unlocks': [...]} for an opened game (fbwb.game.GameIndex)."""
     holders = {}          # file key -> [archive rel paths]
     names = {}            # file key -> name as stored
+    folders = set()
+    for files in index.archives.values():
+        for name, typ, size in files:
+            m = WEAPON_DBX.match(name.replace('\\', '/').lower())
+            if m:
+                folders.add(m.group(1))
+    wide = len(folders) < 5
+    pattern = WIDE_DBX if wide else WEAPON_DBX
+    if wide and log:
+        log('  few weapons in Objects/Weapons/Handheld: searching every weapons folder')
     for rel, files in index.archives.items():
         for name, typ, size in files:
             k = name.replace('\\', '/').lower()
-            if WEAPON_DBX.match(k) or PERSIST_DBX.match(k):
+            if pattern.match(k) or PERSIST_DBX.match(k):
                 holders.setdefault(k, []).append(rel)
                 names.setdefault(k, name)
     # read each distinct file once, from its smallest archive, one pass per archive
@@ -97,11 +109,12 @@ def scan(index, progress=None, log=None):
                 unlocks.setdefault(guid.lower(), u)
     weapons = []
     for k, x in docs.items():
-        m = WEAPON_DBX.match(k)
-        if not m:
+        m = pattern.match(k)
+        if not m or PERSIST_DBX.match(k):
             continue
         for guid, typ, iid, body in INSTANCE.findall(x):
-            if not typ.endswith('SoldierWeaponData'):
+            if not (typ.endswith('SoldierWeaponData') or
+                    (wide and typ.endswith('WeaponData') and 'Vehicle' not in typ)):
                 continue
             f = _fields(body)
             ref = (f.get('Persistence') or 'null').lower()
