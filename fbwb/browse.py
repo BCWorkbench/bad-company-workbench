@@ -97,6 +97,22 @@ class ExtraTabs(object):
         tree.delete(*tree.get_children())
         self.rows[tree] = {}
 
+    @staticmethod
+    def _ez(text, keep=True):
+        """Easy names (the Game Files checkbox): a plain-English label, with the real name beside it."""
+        from . import app as A
+        if not A.EASY[0] or not text:
+            return text
+        nice = ' / '.join(A.easy_name(x) for x in text.split('/'))
+        if nice.lower() == text.lower():
+            return text
+        return '%s   [%s]' % (nice, text) if keep else nice
+
+    @staticmethod
+    def _ez_type(typ):
+        from . import app as A
+        return A.TYPE_NAMES.get(typ, typ) if A.EASY[0] else typ
+
     def _add(self, tree, parent, text, values=(), action=None, lazy=None, open_=False):
         iid = tree.insert(parent, 'end', text=text, values=values, open=open_)
         if action:
@@ -252,7 +268,7 @@ class ExtraTabs(object):
             for w in ws:
                 if w['name'] and w['name'] not in names:
                     names.append(w['name'])
-            node = self._add(t, '', folder, (', '.join(names)[:40], ws[0]['class'], '', ''))
+            node = self._add(t, '', self._ez(folder), (', '.join(names)[:40], ws[0]['class'], '', ''))
             for w in ws:
                 lv = sorted(set(w['places'].get('campaign', []) + w['places'].get('multiplayer', [])))
                 where = ', '.join(lv[:3]) + (' +%d' % (len(lv) - 3) if len(lv) > 3 else '') or \
@@ -334,7 +350,7 @@ class ExtraTabs(object):
                 act = None
                 if main in d['files']:
                     act = ('file', self._first(d['files'][main][1]), d['files'][main][0])
-                node = self._add(t, top, n, (kinds[kind], ', '.join(sorted(d['campaign']))[:60],
+                node = self._add(t, top, self._ez(n), (kinds[kind], ', '.join(sorted(d['campaign']))[:60],
                                              ', '.join(sorted(d['multiplayer']))[:60]), action=act)
                 self._fill_files_later(t, node, d['files'])
         self.vinfo.set('%d vehicles. Click one to see its main file; open it to see all its files.' % len(found))
@@ -376,7 +392,7 @@ class ExtraTabs(object):
             top = self._add(t, '', g, (n, human(sum(x[2] for v in types.values() for x in v.values()))))
             for typ in sorted(types, key=lambda x: -len(types[x])):
                 files = types[typ]
-                node = self._add(t, top, typ, (len(files), human(sum(x[2] for x in files.values()))))
+                node = self._add(t, top, self._ez_type(typ), (len(files), human(sum(x[2] for x in files.values()))))
                 self._folders_later(t, node, files)
         # remember this game's asset names, and compare with the lists saved from other game tabs
         mine = {}
@@ -494,7 +510,7 @@ class ExtraTabs(object):
                 byfolder.setdefault(k.rsplit('/', 1)[0] if '/' in k else '(top)', []).append(v)
             for folder in sorted(byfolder):
                 items = byfolder[folder]
-                f = self._add(tree, iid, folder, (len(items), human(sum(x[2] for x in items))))
+                f = self._add(tree, iid, self._ez(folder), (len(items), human(sum(x[2] for x in items))))
 
                 def fill_files(fid, items=items):
                     for name, rel, size in sorted(items, key=lambda x: x[0].lower()):
@@ -521,7 +537,7 @@ class ExtraTabs(object):
             rels = sorted(levels[lvl])
             nfiles = sum(len(idx.archives[r]) for r in rels)
             size = sum(os.path.getsize(idx.full_path(r)) for r in rels)
-            node = self._add(t, '', lvl, (len(rels), nfiles, human(size)))
+            node = self._add(t, '', self._ez(lvl), (len(rels), nfiles, human(size)))
             self._level_later(t, node, rels)
         what = 'campaign levels' if kind == 'campaign' else 'multiplayer maps'
         info.set('%d %s. Open one to see its archives, weapons and vehicles.' % (len(levels), what) if levels else
@@ -549,7 +565,7 @@ class ExtraTabs(object):
             for label, d in (('Weapons', weps), ('Vehicles', vehs)):
                 g = self._add(tree, iid, '%s (%d)' % (label, len(d)))
                 for n in sorted(d):
-                    self._add(tree, g, n, (), action=('file', d[n][0], d[n][1]))
+                    self._add(tree, g, self._ez(n), (), action=('file', d[n][0], d[n][1]))
         tree.insert(node, 'end', text='...')
         self.lazy[node] = fill
 
@@ -591,7 +607,7 @@ class ExtraTabs(object):
                 n = r['name']
                 folders.setdefault(n.rsplit('/', 1)[0] if '/' in n else '(top)', []).append(r)
             for folder in sorted(folders, key=lambda f: f.lower()):
-                f = self._add(t, parent, '%s (%d)' % (folder, len(folders[folder])))
+                f = self._add(t, parent, '%s (%d)' % (self._ez(folder), len(folders[folder])))
 
                 def fill(fid, items=folders[folder]):
                     for r in items:

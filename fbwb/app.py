@@ -126,7 +126,7 @@ def easy_name(text, is_archive=False):
 
 
 EASY_WORDS = {
-    'jap': 'Japanese', 'us': 'US', 'gren': 'Grenade', 'rgl': 'Rifle Grenade', 'expack': 'Explosives Pack',
+    'jap': 'Japanese', 'us': 'US', 'gren': 'Grenade', 'rgl': 'Rifle + Grenade Launcher', 'expack': 'Explosives Pack',
     'ondemand': 'On-demand', 'm1garand': 'M1 Garand', 'type97': 'Type 97', 'type5': 'Type 5', 'shingunto': 'Shin Gunto',
     'springfield1903': 'Springfield 1903', 'nambu100': 'Nambu Type 100', 'longknife': 'Long Knife', 'vo': 'Voice',
     'hg': 'Handgun', 'smg': 'SMG', 'lmg': 'Machine Gun', 'hmg': 'Heavy Machine Gun', 'sni': 'Sniper', 'rif': 'Rifle',
@@ -335,7 +335,7 @@ class App(object):
         ebar.pack(fill='x', pady=(2, 2))
         self.easy_var = tk.BooleanVar(value=bool(self.settings.get('easy_names', False)))
         EASY[0] = self.easy_var.get()
-        ttk.Checkbutton(ebar, text='Easy names (plain-English labels, sorted by them)', variable=self.easy_var,
+        ttk.Checkbutton(ebar, text='Easy names (plain-English labels in every tab)', variable=self.easy_var,
                         command=self._easy_changed).pack(side='left')
         tbox = self._scrolled_box(bf)
         tbox.pack(fill='both', expand=True)
