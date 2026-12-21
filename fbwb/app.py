@@ -2954,8 +2954,18 @@ class App(object):
         ttk.Label(f, text='Files sent here go to a private GitHub repository on your account (%s), where Claude '
                           'can read them. Files already there with the same content are skipped.'
                           % research.REPO_NAME, wraplength=560, justify='left').pack(anchor='w')
+        gamev = tk.StringVar()
+        ttk.Label(f, textvariable=gamev, font=('TkDefaultFont', 11, 'bold')).pack(anchor='w', pady=(8, 0))
+
+        def show_game():                     # follows the game tab you are on
+            if not d.winfo_exists():
+                return
+            gamev.set('Game: %s   (Suggested adds files for this game; switch game tabs to change it)'
+                      % (self._game_folder_name() if self.index else 'none open'))
+            d.after(1000, show_game)
+        show_game()
         acct = tk.StringVar(value='GitHub: not checked yet')
-        ttk.Label(f, textvariable=acct).pack(anchor='w', pady=(8, 0))
+        ttk.Label(f, textvariable=acct).pack(anchor='w', pady=(4, 0))
         top = ttk.Frame(f)
         top.pack(fill='x', pady=(4, 8))
         cols = ('size', 'dest')
