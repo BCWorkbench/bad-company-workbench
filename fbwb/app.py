@@ -3103,6 +3103,7 @@ class App(object):
         total = tk.StringVar()
         ttk.Label(f, textvariable=total, style='Hint.TLabel').pack(anchor='w', pady=(4, 0))
         items = {}          # iid -> (dest, size, kind, source), for the game tab shown
+        upload_btn = {}
         lists = self.__dict__.setdefault('_dev_lists', {})     # game tag -> [(label, dest, size, kind, source)]
         cur = {'tag': None}
 
@@ -3111,6 +3112,11 @@ class App(object):
             total.set('%d files, %s%s' % (len(items), human_size(n),
                                            '  (big: this can take a long time)' if n > 1024 ** 3 else '')
                       if items else '')
+            btn = upload_btn.get('w')
+            if btn is not None:
+                game = self._game_folder_name() if self.index else ''
+                btn.configure(text=('Upload %d file%s (%s) for %s' % (len(items), '' if len(items) == 1 else 's',
+                                                                     human_size(n), game)) if items else 'Upload')
 
         def add(label, dest, size, kind, source):
             dest = research.clean_path(dest)
@@ -3262,6 +3268,7 @@ class App(object):
         ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
         send = ttk.Button(bottom, text='Upload')
         send.pack(side='right', padx=(0, 6))
+        upload_btn['w'] = send
 
         def upload():
             if not items:
