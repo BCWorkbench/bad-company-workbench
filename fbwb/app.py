@@ -58,7 +58,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.2'
+VERSION = '0.18.3'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -3028,6 +3028,22 @@ class App(object):
             for iid in tv.selection():
                 items.pop(iid, None)
                 tv.delete(iid)
+        def add_suggested():
+            if not self.index:
+                messagebox.showinfo(APP_NAME, 'Open a game first.', parent=d)
+                return
+            picks, why = self._research_suggestions()
+            before = len(items)
+            for rel, reason in picks:
+                path = self.index.full_path(rel)
+                if os.path.isfile(path):
+                    add(os.path.basename(path), 'archives/%s/%s' % (self._game_folder_name(), rel),
+                        os.path.getsize(path), 'file', path)
+            add_reports()
+            self.log('Send to Claude: suggested %d files for %s (%s)' % (len(items) - before,
+                                                                         self._game_folder_name(), why))
+
+        ttk.Button(top, text='Suggested', command=add_suggested).pack(side='left', padx=(0, 8))
         for text, cmd in (('Selected File', add_selected), ("Selected File's Archive", add_archive),
                           ('Folder...', add_folder), ('Reports and Log', add_reports), ('Files...', add_files)):
             ttk.Button(top, text=text, command=cmd).pack(side='left', padx=(0, 4))
@@ -3043,7 +3059,7 @@ class App(object):
             if not items:
                 messagebox.showinfo(APP_NAME, 'Add some files first.', parent=d)
                 return
-            todo = [(iid,) + items[iid] for iid in tv.get_children('')]
+            todo = sorted([(iid,) + items[iid] for iid in tv.get_children('')], key=lambda x: x[2])  # small first
             send.configure(state='disabled')
 
             def work():
@@ -3119,6 +3135,49 @@ class App(object):
             poll()
         d._check = check
         check()
+
+    WW2_WORDS = re.compile(r'(?i)(thompson|garand|m1911|m1903|type5|type_5|nambu|shingunto|k98|kar98|'
+                           r'ww2|wwii|japan|jap_|_jap|imperial|usmc|1943|aurora|bayonet)')
+
+    def _research_suggestions(self):
+        """Archives worth sending for the WWII project: [(archive rel path, reason)], and a note."""
+        idx = self.index
+        kind = detect_game(idx.root, list(idx.archives))
+        picks = {}
+        # every game: small config / text files next to the archives
+        for dp, _dn, fns in os.walk(idx.root):
+            for fn in fns:
+                if fn.lower().endswith(('.cfg', '.ini', '.txt', '.xml', '.lua')) and len(picks) < 200:
+                    p = os.path.join(dp, fn)
+                    if os.path.getsize(p) < 2 * 1024 * 1024:
+                        picks[os.path.relpath(p, idx.root).replace('\\', '/')] = 'config'
+        if kind == 'bc1':
+            return sorted(picks.items()), 'config files only: Claude already has Bad Company 1'
+        ww2 = set()
+        for rel, entries in idx.archives.items():
+            for n, _t, _s in entries:
+                if self.WW2_WORDS.search(n):
+                    ww2.add(rel)
+                    break
+        for rel in ww2:
+            picks[rel] = 'WWII files'
+        if kind == '1943':
+            levels = {}
+            for rel in idx.archives:
+                low = rel.lower()
+                if '/levels/' in '/' + low:
+                    parts = low.split('/')
+                    lv = parts[parts.index('levels') + 1] if 'levels' in parts else ''
+                    levels.setdefault(lv, []).append(rel)
+                else:
+                    picks[rel] = 'shared data'
+            if levels:
+                order = sorted(levels, key=lambda lv: (0 if 'wake' in lv else 1 if 'common' in lv else 2, lv))
+                for lv in order[:2] if 'common' in ''.join(order[:2]) else order[:1]:
+                    for rel in levels[lv]:
+                        picks[rel] = 'map %s' % lv
+            return sorted(picks.items()), 'shared data, one map, and archives with WWII files'
+        return sorted(picks.items()), 'archives with WWII files'
 
     def _research_sign_in(self, parent):
         try:
