@@ -2930,7 +2930,7 @@ class App(object):
                 self.btn_rome.pack_forget()
         ttk.Checkbutton(f, text='Show a "Project Rome..." button next to Play Game', variable=showbtn,
                         command=set_button).pack(anchor='w', pady=(10, 0))
-        ttk.Label(f, text='Experimental, not in the public notes yet. Ctrl+Shift+R opens this window.',
+        ttk.Label(f, text='Experimental, not in the public notes yet. Open it from Ctrl+Shift+A (or Ctrl+Shift+R).',
                   style='Hint.TLabel').pack(anchor='w', pady=(4, 0))
         b = ttk.Frame(f, padding=(0, 10, 0, 0))
         b.pack(fill='x')
@@ -3062,6 +3062,7 @@ class App(object):
         bottom.pack(fill='x')
         ttk.Button(bottom, text='Sign In to GitHub', command=lambda: self._research_sign_in(d)).pack(side='left')
         ttk.Button(bottom, text='Publish and Update...', command=self.publish_window).pack(side='left', padx=(6, 0))
+        ttk.Button(bottom, text='Project Rome...', command=self.rome_window).pack(side='left', padx=(6, 0))
         ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
         send = ttk.Button(bottom, text='Upload')
         send.pack(side='right', padx=(0, 6))
