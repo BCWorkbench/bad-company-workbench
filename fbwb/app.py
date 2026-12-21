@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.4'
+VERSION = '0.18.5'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -2947,23 +2947,16 @@ class App(object):
             self._res_win.lift()
             return
         d = self._res_win = tk.Toplevel(self.root)
-        d.title('Send to Claude (private research archive)')
+        d.title('Dev Window')
         d.transient(self.root)
         f = ttk.Frame(d, padding=12)
         f.pack(fill='both', expand=True)
-        ttk.Label(f, text='Files sent here go to a private GitHub repository on your account (%s), where Claude '
-                          'can read them. Files already there with the same content are skipped.'
-                          % research.REPO_NAME, wraplength=560, justify='left').pack(anchor='w')
         gamev = tk.StringVar()
-        ttk.Label(f, textvariable=gamev, font=('TkDefaultFont', 11, 'bold')).pack(anchor='w', pady=(8, 0))
-
-        def show_game():                     # follows the game tab you are on
-            if not d.winfo_exists():
-                return
-            gamev.set('Game: %s   (Suggested adds files for this game; switch game tabs to change it)'
-                      % (self._game_folder_name() if self.index else 'none open'))
-            d.after(1000, show_game)
-        show_game()
+        ttk.Label(f, textvariable=gamev, font=('TkDefaultFont', 11, 'bold')).pack(anchor='w')
+        ttk.Label(f, text='Send to Claude: files go to a private GitHub repository on your account (%s), where '
+                          'Claude can read them. Files already there with the same content are skipped. '
+                          'Each game tab keeps its own list.' % research.REPO_NAME,
+                  wraplength=600, justify='left').pack(anchor='w', pady=(4, 0))
         acct = tk.StringVar(value='GitHub: not checked yet')
         ttk.Label(f, textvariable=acct).pack(anchor='w', pady=(4, 0))
         top = ttk.Frame(f)
@@ -2986,7 +2979,15 @@ class App(object):
         tv.pack(side='left', fill='both', expand=True)
         total = tk.StringVar()
         ttk.Label(f, textvariable=total, style='Hint.TLabel').pack(anchor='w', pady=(4, 0))
-        items = {}          # iid -> (dest, size, kind, source)
+        items = {}          # iid -> (dest, size, kind, source), for the game tab shown
+        lists = self.__dict__.setdefault('_dev_lists', {})     # game tag -> [(label, dest, size, kind, source)]
+        cur = {'tag': None}
+
+        def show_total():
+            n = sum(v[1] for v in items.values())
+            total.set('%d files, %s%s' % (len(items), human_size(n),
+                                           '  (big: this can take a long time)' if n > 1024 ** 3 else '')
+                      if items else '')
 
         def add(label, dest, size, kind, source):
             dest = research.clean_path(dest)
@@ -2995,9 +2996,18 @@ class App(object):
                     return
             iid = tv.insert('', 'end', text=label, values=(human_size(size), dest))
             items[iid] = (dest, size, kind, source)
-            n = sum(v[1] for v in items.values())
-            total.set('%d files, %s%s' % (len(items), human_size(n),
-                                           '  (big: this can take a long time)' if n > 1024 ** 3 else ''))
+            show_total()
+
+        def switch(tag):
+            if cur['tag'] is not None:
+                lists[cur['tag']] = [(tv.item(i, 'text'),) + items[i] for i in tv.get_children('') if i in items]
+            for i in tv.get_children(''):
+                tv.delete(i)
+            items.clear()
+            cur['tag'] = tag
+            for row in lists.get(tag, []):
+                add(*row)
+            show_total()
 
         def add_selected():
             if not self.current:
@@ -3072,7 +3082,24 @@ class App(object):
         bottom.pack(fill='x')
         ttk.Button(bottom, text='Sign In to GitHub', command=lambda: self._research_sign_in(d)).pack(side='left')
         ttk.Button(bottom, text='Publish and Update...', command=self.publish_window).pack(side='left', padx=(6, 0))
-        ttk.Button(bottom, text='Project Rome...', command=self.rome_window).pack(side='left', padx=(6, 0))
+        btn_rome = ttk.Button(bottom, text='Project Rome...', command=self.rome_window)
+        btn_match = ttk.Button(bottom, text='Private Match...', command=self.private_match_window)
+
+        def show_game():                     # follows the game tab you are on
+            if not d.winfo_exists():
+                return
+            tag = self._game_tag() if self.index else None
+            kind = detect_game(self.index.root, list(self.index.archives)) if self.index else None
+            gamev.set('Dev Window - %s' % (self._game_folder_name() if self.index else 'no game open'))
+            if tag != cur['tag']:
+                switch(tag)
+                for b_ in (btn_rome, btn_match):
+                    b_.pack_forget()
+                if kind == 'bc2':
+                    btn_rome.pack(side='left', padx=(6, 0))
+                elif kind == '1943':
+                    btn_match.pack(side='left', padx=(6, 0))
+            d.after(700, show_game)
         ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
         send = ttk.Button(bottom, text='Upload')
         send.pack(side='right', padx=(0, 6))
@@ -3114,12 +3141,16 @@ class App(object):
                        % (done['sent'] + done['pieces'], ' (%d in pieces)' % done['pieces'] if done['pieces'] else '',
                           repo, done['same'], repo))
                 self.log('Send to Claude: ' + msg.split('\n')[0])
+                sent_dests = set(t_[1] for t_ in todo)
+                for k_ in list(lists):
+                    lists[k_] = [r_ for r_ in lists[k_] if r_[1] not in sent_dests]
                 if d.winfo_exists():
                     acct.set('GitHub: %s (private)' % repo)
                     for iid in list(items):
-                        items.pop(iid)
-                        tv.delete(iid)
-                    total.set('')
+                        if items[iid][0] in sent_dests:
+                            items.pop(iid)
+                            tv.delete(iid)
+                    show_total()
                 messagebox.showinfo(APP_NAME, msg, parent=d if d.winfo_exists() else None)
 
             def safe():
@@ -3132,6 +3163,7 @@ class App(object):
                     return ('error', 'Upload failed: %s' % ex)
             self._run('Sending files to GitHub...', safe, finished, exclusive=False)
         send.configure(command=upload)
+        show_game()
 
         def check():
             def work():
@@ -3166,15 +3198,33 @@ class App(object):
         idx = self.index
         kind = detect_game(idx.root, list(idx.archives))
         picks = {}
+        def lang_ok(low):
+            # voice/text packs: English only
+            parts = low.split('/')
+            for i, x in enumerate(parts[:-1]):
+                if x in ('vo', 'loc', 'localization', 'voice') and i + 1 < len(parts):
+                    nxt = parts[i + 1].split('-')[0].split('.')[0]
+                    if nxt in ('de', 'es', 'fr', 'it', 'jp', 'ja', 'pl', 'ru', 'cz', 'nl', 'pt', 'kr', 'tw', 'ar'):
+                        return False
+            return True
         # every game: small config / text files next to the archives
         for dp, _dn, fns in os.walk(idx.root):
             for fn in fns:
-                if fn.lower().endswith(('.cfg', '.ini', '.txt', '.xml', '.lua')) and len(picks) < 200:
+                if fn.lower().endswith(('.cfg', '.ini', '.txt', '.xml', '.lua')) and len(picks) < 300:
                     p = os.path.join(dp, fn)
-                    if os.path.getsize(p) < 2 * 1024 * 1024:
-                        picks[os.path.relpath(p, idx.root).replace('\\', '/')] = 'config'
+                    rel = os.path.relpath(p, idx.root).replace('\\', '/')
+                    if os.path.getsize(p) < 2 * 1024 * 1024 and lang_ok(rel.lower()):
+                        picks[rel] = 'config'
         if kind == 'bc1':
-            return sorted(picks.items()), 'config files only: Claude already has Bad Company 1'
+            for rel in idx.archives:
+                low = rel.lower()
+                if low.startswith('user/') or not lang_ok(low):
+                    continue
+                if '/levels/' not in '/' + low:
+                    picks[rel] = 'shared data'
+                elif '/sp_' in low and os.path.basename(low).startswith(('level-', 'reduced-level-')):
+                    picks[rel] = 'single-player level'
+            return sorted(picks.items()), 'shared data and each single-player level'
         ww2 = set()
         for rel, entries in idx.archives.items():
             for n, _t, _s in entries:
@@ -3184,21 +3234,11 @@ class App(object):
         for rel in ww2:
             picks[rel] = 'WWII files'
         if kind == '1943':
-            levels = {}
             for rel in idx.archives:
                 low = rel.lower()
-                if '/levels/' in '/' + low:
-                    parts = low.split('/')
-                    lv = parts[parts.index('levels') + 1] if 'levels' in parts else ''
-                    levels.setdefault(lv, []).append(rel)
-                else:
-                    picks[rel] = 'shared data'
-            if levels:
-                order = sorted(levels, key=lambda lv: (0 if 'wake' in lv else 1 if 'common' in lv else 2, lv))
-                for lv in order[:2] if 'common' in ''.join(order[:2]) else order[:1]:
-                    for rel in levels[lv]:
-                        picks[rel] = 'map %s' % lv
-            return sorted(picks.items()), 'shared data, one map, and archives with WWII files'
+                if not low.startswith('user/') and lang_ok(low):
+                    picks[rel] = 'game data'
+            return sorted(picks.items()), 'all game archives (English voice only)'
         return sorted(picks.items()), 'archives with WWII files'
 
     # ------------------------------------------------------------ publish + update in one click (owner only)
@@ -3356,6 +3396,53 @@ class App(object):
             self._run('Publishing %s...' % ver, safe, done, exclusive=False)
         go.configure(command=run)
         bg(checked, shown)
+
+    def private_match_window(self):
+        """Battlefield 1943 recomp: its own multiplayer (private match) settings, read from its user folder."""
+        if not self.index:
+            return
+        root = self.index.root
+        base = os.path.join(root, 'user')
+        d = tk.Toplevel(self.root)
+        d.title('Battlefield 1943 - Private Match')
+        d.transient(self.root)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text="The 1943 recomp's own multiplayer: private matches with bots. These are its saved "
+                          "settings (read only).", wraplength=460, justify='left').pack(anchor='w')
+        g = ttk.Frame(f, padding=(0, 10))
+        g.pack(fill='x')
+
+        def read(*parts):
+            p = os.path.join(base, *parts)
+            try:
+                with open(p) as fh:
+                    return fh.read().strip()
+            except (IOError, OSError):
+                return None
+        last = {}
+        for line in (read('reports', 'last_match.txt') or '').splitlines():
+            if '=' in line:
+                k, v = line.split('=', 1)
+                last[k.strip()] = v.strip()
+        rows = [('Map:', read('private_match', 'user', 'current_map.txt') or '-'),
+                ('Bots:', read('private_match', 'user', 'bots.txt') or '-'),
+                ('Last match:', last.get('server', '-')),
+                ('Last map:', last.get('map', '-')),
+                ('Players:', '%s of %s' % (last.get('players', '?'), last.get('max', '?')) if last else '-'),
+                ('Recomp version:', read('cache', 'shaders-version.txt') or '-'),
+                ('Bot data:', (read('..', 'data', 'bots', 'version.txt') or '-').replace('\n', ', '))]
+        for i, (k, v) in enumerate(rows):
+            ttk.Label(g, text=k).grid(row=i, column=0, sticky='w', padx=(0, 10), pady=1)
+            ttk.Label(g, text=v).grid(row=i, column=1, sticky='w', pady=1)
+        if not os.path.isdir(base):
+            ttk.Label(f, text='No "user" folder found next to the game files yet (start a private match once).',
+                      style='Hint.TLabel').pack(anchor='w')
+        b = ttk.Frame(f, padding=(0, 6, 0, 0))
+        b.pack(fill='x')
+        ttk.Button(b, text='Open Settings Folder', command=lambda: self._open_path(base if os.path.isdir(base) else root)
+                   ).pack(side='left')
+        ttk.Button(b, text='Close', command=d.destroy).pack(side='right')
 
     def _research_sign_in(self, parent):
         try:
