@@ -2940,15 +2940,19 @@ class App(object):
             if not st['exe']:
                 rows['patch'].set('-')
             elif st['patched']:
-                rows['patch'].set('R11 (795745), the version Project Rome needs')
+                rows['patch'].set('build %s%s - Project Rome supports it' % (
+                    st['patched'], ' (R11, the last patch)' if st['patched'] == '795745' else ''))
             else:
                 rows['patch'].set('Could not confirm R11 (795745). If Project Rome says "Failed to initialize", '
                                   'the game needs the last patch.')
             if not st['hook']:
-                rows['hook'].set('Not installed (no dinput8.dll)')
+                rows['hook'].set('Not installed (no dinput8.dll). Download it from the Project Rome page, then '
+                                 'use Install from File.')
                 toggle.configure(text='Turn On', state='disabled')
             else:
                 what = 'Project Rome' if st['is_rome'] else 'a dinput8.dll that may not be Project Rome'
+                if st['is_rome'] and rome.old_domain(st['hook']):
+                    what += ' - an older copy (checks emulatornexus.com); get the newest from the Download Page'
                 rows['hook'].set('%s - %s' % ('ON' if st['hook_on'] else 'OFF (renamed to dinput8.dll.off)', what))
                 toggle.configure(text='Turn Off' if st['hook_on'] else 'Turn On', state='normal')
             if st['hook']:
@@ -3014,6 +3018,26 @@ class App(object):
             t.start()
             poll()
         toggle.configure(command=do_toggle)
+
+        def do_install():
+            src = filedialog.askopenfilename(title='Choose the Project Rome dinput8.dll you downloaded',
+                                             filetypes=[('Project Rome', 'dinput8.dll'), ('DLL files', '*.dll')],
+                                             parent=d)
+            if not src:
+                return
+            try:
+                dst, backup = rome.install(root, src)
+            except rome.RomeError as ex:
+                messagebox.showerror(APP_NAME, str(ex), parent=d)
+                return
+            self.log('Project Rome installed: %s%s' % (dst, (' (the old one is kept as %s)' % os.path.basename(backup))
+                                                       if backup else ''))
+            if rome.old_domain(dst):
+                messagebox.showinfo(APP_NAME, 'Installed. This copy is an older Project Rome release (it checks '
+                                    'emulatornexus.com); if the game says it is out of date, get the newest from the '
+                                    'Download Page.', parent=d)
+            refresh()
+        ttk.Button(btns, text='Install from File...', command=do_install).pack(side='left', padx=(6, 0))
         ttk.Button(btns, text='Check Newest Build', command=check).pack(side='left', padx=(6, 0))
         ttk.Button(btns, text='Download Page', command=lambda: webbrowser.open(rome.PAGE)).pack(side='left', padx=(6, 0))
         ttk.Button(btns, text='FAQ', command=lambda: webbrowser.open(rome.FAQ)).pack(side='left', padx=(6, 0))

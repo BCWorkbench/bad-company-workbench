@@ -17,6 +17,8 @@ HOOK = 'dinput8.dll'
 HOOK_OFF = 'dinput8.dll.off'
 GAME_EXE = 'BFBC2Game.exe'
 NEEDED_BUILD = '795745'
+# game builds Project Rome accepts (from its client: ROMEPC<build>)
+KNOWN_BUILDS = ('795745', '851434', '720174', '638140')
 PAGE = 'https://veniceunleashed.net/project-rome'
 FAQ = 'https://veniceunleashed.net/rome-faq'
 
@@ -66,7 +68,7 @@ def status(game_root):
         try:
             data = _read(exe)
             out['exe_version'] = file_version(data)
-            out['patched'] = True if _has(data, NEEDED_BUILD) else None
+            out['patched'] = next((b for b in KNOWN_BUILDS if _has(data, b)), None)
         except (IOError, OSError):
             pass
     for name, on in ((HOOK, True), (HOOK_OFF, False)):
@@ -89,6 +91,45 @@ def status(game_root):
         if os.path.exists(os.path.join(game_root, n)):
             out['other_hooks'].append(n)
     return out
+
+
+def is_rome_file(path):
+    try:
+        data = _read(path)
+    except (IOError, OSError):
+        return False
+    return data[:2] == b'MZ' and any(_has(data, w) for w in ('project rome', 'veniceunleashed', 'emulatornexus'))
+
+
+def old_domain(path):
+    """True for copies that still check rome.emulatornexus.com (older releases)."""
+    try:
+        data = _read(path)
+    except (IOError, OSError):
+        return False
+    return _has(data, 'emulatornexus') and not _has(data, 'veniceunleashed')
+
+
+def install(game_root, src):
+    """Copy a Project Rome dinput8.dll into the game folder; an existing different one is kept as a backup.
+    Returns (new path, backup path or None)."""
+    import shutil
+    import time
+    if not is_rome_file(src):
+        raise RomeError('That file does not look like Project Rome (dinput8.dll from veniceunleashed.net).')
+    if not os.path.isfile(os.path.join(game_root, GAME_EXE)):
+        raise RomeError('BFBC2Game.exe is not in %s. Choose the Bad Company 2 game folder first.' % game_root)
+    dst = os.path.join(game_root, HOOK)
+    backup = None
+    for existing in (dst, os.path.join(game_root, HOOK_OFF)):
+        if os.path.isfile(existing):
+            backup = existing + '.backup-%s' % time.strftime('%Y%m%d-%H%M%S')
+            os.rename(existing, backup)
+    try:
+        shutil.copyfile(src, dst)
+    except (IOError, OSError) as ex:
+        raise RomeError('Could not copy it into the game folder: %s' % ex)
+    return dst, backup
 
 
 def set_enabled(game_root, on):
