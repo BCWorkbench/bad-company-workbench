@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import base64
 import threading
 import webbrowser
 import time
@@ -58,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.3'
+VERSION = '0.18.4'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -223,6 +224,8 @@ class App(object):
         self.btn_rome = ttk.Button(bar, text='Project Rome...', command=self.rome_window)
         if self.settings.get('rome_button'):
             self.btn_rome.pack(side='left', padx=(4, 0), after=self.btn_play_more)
+        self.root.bind_all('<Control-Shift-P>', lambda e: self.publish_window())
+        self.root.bind_all('<Control-Shift-p>', lambda e: self.publish_window())
         self.root.bind_all('<Control-Shift-A>', lambda e: self.research_window())
         self.root.bind_all('<Control-Shift-a>', lambda e: self.research_window())
         self.root.bind_all('<Control-Shift-R>', lambda e: self.rome_window())
@@ -3051,6 +3054,7 @@ class App(object):
         bottom = ttk.Frame(f, padding=(0, 10, 0, 0))
         bottom.pack(fill='x')
         ttk.Button(bottom, text='Sign In to GitHub', command=lambda: self._research_sign_in(d)).pack(side='left')
+        ttk.Button(bottom, text='Publish and Update...', command=self.publish_window).pack(side='left', padx=(6, 0))
         ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
         send = ttk.Button(bottom, text='Upload')
         send.pack(side='right', padx=(0, 6))
@@ -3178,6 +3182,162 @@ class App(object):
                         picks[rel] = 'map %s' % lv
             return sorted(picks.items()), 'shared data, one map, and archives with WWII files'
         return sorted(picks.items()), 'archives with WWII files'
+
+    # ------------------------------------------------------------ publish + update in one click (owner only)
+    PUBLISH_REPO = 'BCWorkbench/bad-company-workbench'
+
+    def _github_text(self, client, path):
+        r = client.call('GET', '/repos/%s/contents/%s' % (self.PUBLISH_REPO, path))
+        return base64.b64decode(r['content']).decode('utf-8')
+
+    def publish_window(self):
+        if getattr(self, '_pub_win', None) is not None and self._pub_win.winfo_exists():
+            self._pub_win.lift()
+            return
+        d = self._pub_win = tk.Toplevel(self.root)
+        d.title('Publish and Update')
+        d.transient(self.root)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        head = tk.StringVar(value='Checking GitHub...')
+        ttk.Label(f, textvariable=head, wraplength=520, justify='left').pack(anchor='w')
+        notes = tk.Text(f, width=72, height=14, wrap='word')
+        notes.pack(fill='both', expand=True, pady=(8, 0))
+        notes.configure(state='disabled')
+        step = tk.StringVar()
+        ttk.Label(f, textvariable=step, style='Hint.TLabel', wraplength=520, justify='left').pack(anchor='w', pady=(6, 0))
+        b = ttk.Frame(f, padding=(0, 10, 0, 0))
+        b.pack(fill='x')
+        ttk.Button(b, text='Close', command=d.destroy).pack(side='right')
+        go = ttk.Button(b, text='Publish and Update', state='disabled')
+        go.pack(side='right', padx=(0, 6))
+        ttk.Button(b, text='Sign In to GitHub', command=lambda: self._research_sign_in(d)).pack(side='left')
+        info = {}
+
+        def look():
+            c = research.Client(research.get_token())
+            m = re.search(r"VERSION = '([^']+)'", self._github_text(c, 'fbwb/app.py'))
+            if not m:
+                raise research.ResearchError('Could not read the version from GitHub.')
+            ver = m.group(1)
+            rel = c.call('GET', '/repos/%s/releases/tags/v%s' % (self.PUBLISH_REPO, ver), ok404=True)
+            text = self._github_text(c, 'RELEASE_NOTES.md') if rel is None else (rel.get('body') or '')
+            return ver, rel, text
+
+        def shown(res):
+            if not d.winfo_exists():
+                return
+            if res[0] == 'error':
+                head.set('GitHub: %s' % res[1])
+                return
+            ver, rel, text = res[1]
+            info.update(ver=ver, published=rel is not None)
+            notes.configure(state='normal')
+            notes.delete('1.0', 'end')
+            notes.insert('1.0', text)
+            notes.configure(state='disabled')
+            newer = updater.is_newer(ver, VERSION)
+            if rel is None:
+                head.set('Version %s is on GitHub and not published yet (you are running %s).\n'
+                         'Publish and Update: publishes it, waits for GitHub to build the downloads '
+                         '(about 5 minutes), then installs it here and restarts Workbench.' % (ver, VERSION))
+                go.configure(text='Publish and Update', state='normal')
+            elif newer:
+                head.set('Version %s is already published. You are running %s.' % (ver, VERSION))
+                go.configure(text='Update Now', state='normal')
+            else:
+                head.set('Version %s is published and you are running it. Nothing to do.' % ver)
+                go.configure(state='disabled')
+
+        def checked():
+            try:
+                return ('ok', look())
+            except research.ResearchError as ex:
+                return ('error', str(ex))
+            except Exception as ex:
+                return ('error', str(ex))
+
+        def bg(fn, then):
+            res = []
+            t = threading.Thread(target=lambda: res.append(fn()))
+            t.daemon = True
+            t.start()
+
+            def poll():
+                if res:
+                    then(res[0])
+                else:
+                    self.root.after(300, poll)
+            poll()
+
+        def run():
+            ver = info.get('ver')
+            if not ver:
+                return
+            if not info.get('published') and not messagebox.askyesno(
+                    APP_NAME, 'Publish Bad Company Workbench %s on GitHub now?\n\nEveryone using Workbench will be '
+                    'offered this update.' % ver, parent=d):
+                return
+            go.configure(state='disabled')
+            frozen = getattr(sys, 'frozen', False)
+            body = notes.get('1.0', 'end').strip()          # read here: Tk only from the main thread
+
+            def work():
+                c = research.Client(research.get_token())
+                if not info.get('published'):
+                    self.q.put(('log', 'Publishing %s on GitHub...' % ver))
+                    c.call('POST', '/repos/%s/releases' % self.PUBLISH_REPO, {
+                        'tag_name': 'v' + ver, 'target_commitish': 'main', 'name': 'Bad Company Workbench ' + ver,
+                        'body': body})
+                    self.q.put(('log', 'Published %s. Waiting for GitHub to build the downloads...' % ver))
+                start = time.time()
+                while time.time() - start < 30 * 60:
+                    rel = c.call('GET', '/repos/%s/releases/tags/v%s' % (self.PUBLISH_REPO, ver))
+                    names = [a['name'].lower() for a in rel.get('assets', [])]
+                    want = [n for n in names if n.endswith('.zip') and (('windows' in n) == frozen)]
+                    if want:
+                        return ver
+                    runs = c.call('GET', '/repos/%s/actions/runs?event=release&per_page=1' % self.PUBLISH_REPO)
+                    run_ = (runs.get('workflow_runs') or [{}])[0]
+                    if run_.get('head_branch') in ('v' + ver, 'main') and run_.get('conclusion') == 'failure':
+                        raise research.ResearchError('GitHub could not build %s. Look at the Actions page '
+                                                     'on GitHub.' % ver)
+                    self._progress(int(time.time() - start), 300, 'Waiting for GitHub to build %s (%d:%02d)'
+                                   % (ver, (time.time() - start) // 60, (time.time() - start) % 60))
+                    time.sleep(20)
+                raise research.ResearchError('GitHub took more than 30 minutes to build %s. Try "Update Now" '
+                                             'later.' % ver)
+
+            def done(res):
+                self.status_var.set('Ready')
+                if res[0] == 'error':
+                    if d.winfo_exists():
+                        step.set(res[1])
+                        go.configure(state='normal')
+                    messagebox.showerror(APP_NAME, res[1])
+                    return
+                self.log('%s is built. Downloading and installing...' % res[1])
+                if d.winfo_exists():
+                    d.destroy()
+                try:
+                    rel = updater.latest_release(self._update_repo() or self.PUBLISH_REPO)
+                except updater.UpdateError as ex:
+                    messagebox.showerror(APP_NAME, str(ex))
+                    return
+                self._download_and_install(rel)
+
+            def safe():
+                try:
+                    return ('ok', work())
+                except research.ResearchError as ex:
+                    return ('error', str(ex))
+                except Exception as ex:
+                    self._write_error_log(traceback.format_exc())
+                    return ('error', 'Publishing failed: %s' % ex)
+            step.set('Working... you can keep using Workbench; this window can be closed.')
+            self._run('Publishing %s...' % ver, safe, done, exclusive=False)
+        go.configure(command=run)
+        bg(checked, shown)
 
     def _research_sign_in(self, parent):
         try:
