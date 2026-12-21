@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.8'
+VERSION = '0.18.9'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -3250,16 +3250,27 @@ class App(object):
                 kind = detect_game(self.index.root, list(self.index.archives))
                 ask = ((req or {}).get('games') or {}).get(kind or '')
                 if ask:
-                    return ask.get('note') or '', self._request_picks(ask), 'Claude\'s request'
+                    return ask.get('note') or '', self._request_picks(ask), 'Claude\'s request', ask.get('mods')
                 picks, why = self._research_suggestions()
-                return '', [rel for rel, _r in picks], why
+                return '', [rel for rel, _r in picks], why, None
 
             def done(res):
                 if not d.winfo_exists() or cur['tag'] != tag:
                     return
-                note, rels, why = res
+                note, rels, why, mods_rx = res
                 notev.set(note)
                 before = len(items)
+                if mods_rx and self.mods:        # installed mod packages Claude asks to see
+                    try:
+                        mrx = re.compile(mods_rx)
+                    except re.error:
+                        mrx = None
+                    for m in (self.mods.installed if mrx else ()):
+                        pkg = m.get('package') or ''
+                        if mrx.search(m.get('name', '') or '') and os.path.isfile(pkg):
+                            add('Mod: %s' % m.get('name'), 'mods/%s/%s' % (self._game_folder_name(),
+                                                                         os.path.basename(pkg)),
+                                os.path.getsize(pkg), 'file', pkg)
                 for rel in rels:
                     path = self.index.full_path(rel)
                     if os.path.isfile(path):
