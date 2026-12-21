@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18
+- **Picture and 3D model preview**: select a texture and click **Show Picture**, or a mesh (weapons, vehicles, soldiers, props) and click **Show 3D Model**. Drag to turn the model, use the wheel to zoom, double-click to reset; Wireframe shows the triangles. **Show Data** goes back to the usual preview.
+- **Save as PNG...** saves a texture as a full-size PNG; **Export as OBJ...** saves the model for Blender and other 3D programs.
+- Nothing is decoded until you click, so browsing stays as fast as before. Tick **Show automatically** if you'd rather see them straight away. Decoding runs in the background and big models are thinned while you drag.
+- Works for Bad Company 2 textures and models, and Bad Company 1 PC recomp models. BC1's Xbox-format textures don't show yet.
+
 ## 0.17.4
 - **Update notice**: when a new version is out, Workbench offers it as before. The Updates button then reads "Update x available!" and the window title says so too, until you install it. Workbench checks at start and every 2 hours while open, and never interrupts a running job. Updates... has an Install button for the waiting version.
 - After an .exe update, Windows refreshes its icon cache, so the .exe in your folder shows the new icon straight away.

@@ -25,7 +25,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse
+from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -57,7 +57,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.17.4'
+VERSION = '0.18'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -399,9 +399,24 @@ class App(object):
         fe.bind('<Return>', lambda e: self.find_in_preview())
         self._add_edit_menu(fe)
         ttk.Button(findbar, text='Next', command=self.find_in_preview).pack(side='left')
-        self.preview = tk.Text(pv, wrap='none', font=('Consolas', 10), undo=False)
-        pys = ttk.Scrollbar(pv, orient='vertical', command=self.preview.yview)
-        pxs = ttk.Scrollbar(pv, orient='horizontal', command=self.preview.xview)
+        # pictures and models: only when you ask (or when "Always" is ticked)
+        self.auto_media = tk.BooleanVar(value=bool(self.settings.get('auto_media', False)))
+        mediabar = ttk.Frame(pv)
+        mediabar.pack(fill='x', pady=(3, 0))
+        self.mediabar = mediabar
+        self.chk_auto_media = ttk.Checkbutton(mediabar, text='Show automatically', variable=self.auto_media,
+                                              command=lambda: self._set_setting('auto_media', bool(self.auto_media.get())))
+        self.btn_media = ttk.Button(mediabar, text='Show Picture', command=self.show_media)
+        self.btn_media_save = ttk.Button(mediabar, text='Save as PNG...', command=self.save_media)
+        self.btn_text = ttk.Button(mediabar, text='Show Data', command=self._hide_media)
+        self._media_kind = None
+        self._media_result = None
+        self.text_box = ttk.Frame(pv)
+        self.text_box.pack(fill='both', expand=True)
+        self.media_view = viewer.MediaView(pv, dark=getattr(self, 'dark', False))
+        self.preview = tk.Text(self.text_box, wrap='none', font=('Consolas', 10), undo=False)
+        pys = ttk.Scrollbar(self.text_box, orient='vertical', command=self.preview.yview)
+        pxs = ttk.Scrollbar(self.text_box, orient='horizontal', command=self.preview.xview)
         self.preview.configure(yscrollcommand=pys.set, xscrollcommand=pxs.set)
         pxs.pack(side='bottom', fill='x')
         pys.pack(side='right', fill='y')
@@ -440,6 +455,8 @@ class App(object):
              'found': '#ffe27a', 'hint': '#555'}
 
     def set_dark(self, dark):
+        if hasattr(self, 'media_view'):
+            self.media_view.set_dark(dark)
         self.dark = bool(dark)
         style = ttk.Style()
         if self.dark:
@@ -1499,8 +1516,11 @@ class App(object):
         is_dbx = name.lower().endswith('.dbx')
         self._set_details(e.display_name, arc, friendly_type(name, typ), human_size(size))
         self._set_buttons(file=True, archive=arc, is_dbx=is_dbx)
+        self._setup_media(typ)
         if size > PREVIEW_LIMIT and not is_dbx:
             self._set_preview('%s is %s. No preview for large binary files; use Export File.' % (e.display_name, human_size(size)))
+            if self._media_kind and self.auto_media.get():
+                self.show_media()
             return
         self._set_preview('Loading...')
         token = self.current
@@ -1513,7 +1533,153 @@ class App(object):
             if self.current is not token:
                 return
             self._show_preview(name, typ, data)
+            if self._media_kind and self.auto_media.get():
+                self.show_media(data)
         self._run('Reading %s...' % e.display_name.split('/')[-1], work, done, exclusive=False)
+
+    # ---------------------------------------------------------------- pictures and models
+    MESH_SET_TYPES = ('SkinnedMeshSet', 'RigidMeshSet', 'CompositeMeshSet', 'MeshSet')
+
+    def _setup_media(self, typ):
+        self._hide_media()
+        kind = None
+        if typ == 'ITexture':
+            kind = 'texture'
+        elif typ == 'MeshData' or typ in self.MESH_SET_TYPES:
+            kind = 'model'
+        self._media_kind = kind
+        for w in (self.btn_media, self.chk_auto_media):
+            w.pack_forget()
+        if kind:
+            self.btn_media.configure(text='Show Picture' if kind == 'texture' else 'Show 3D Model', state='normal')
+            self.btn_media.pack(side='left', padx=(0, 4))
+            self.chk_auto_media.pack(side='right')
+
+    def _hide_media(self):
+        self.media_view.pack_forget()
+        for w in (self.btn_text, self.btn_media_save):
+            w.pack_forget()
+        if not self.text_box.winfo_ismapped():
+            self.text_box.pack(fill='both', expand=True)
+        if self._media_kind:
+            self.btn_media.configure(state='normal')
+
+    def _mesh_data_for(self, arc, name, typ):
+        """(archive, file name, bytes) of the mesh data to draw: the file itself, or a mesh set's lod0."""
+        if typ == 'MeshData':
+            a = self._archive(self._abs_archive(arc))
+            return arc, name, a.read(a.find(name))
+        wanted = [n.lower() for n in mesh.lod_names(name)]
+        places = [arc] + [r for r in sorted(self.index.archives) if r != arc] if self.index else [arc]
+        for want in wanted:
+            for rel in places:
+                for n, t, _s in (self.index.archives.get(rel, ()) if self.index else ()):
+                    if n.lower() == want:
+                        a = self._archive(self._abs_archive(rel))
+                        return rel, n, a.read(a.find(n))
+        raise mesh.MeshError('No mesh data found for this mesh set.')
+
+    def show_media(self, data=None):
+        if not self.current or not self._media_kind:
+            return
+        arc, name, typ, size = self.current
+        token = self.current
+        kind = self._media_kind
+        self.btn_media.configure(state='disabled')
+
+        def work():
+            if kind == 'texture':
+                d = data
+                if d is None:
+                    a = self._archive(self._abs_archive(arc))
+                    d = a.read(a.find(name))
+                w, h, rgba, info = texture.decode(d, 512)
+                return ('texture', (w, h, rgba, info, d))
+            rel, n, d = self._mesh_data_for(arc, name, typ) if data is None or typ != 'MeshData' else (arc, name, data)
+            m = mesh.load(d)
+            if m['tris'] > 60000:                   # very heavy: try the next level of detail
+                for alt in mesh.lod_names(n)[1:]:
+                    try:
+                        a = self._archive(self._abs_archive(rel))
+                        m2 = mesh.load(a.read(a.find(alt)))
+                        m, n = m2, alt
+                        break
+                    except Exception:
+                        continue
+            return ('model', (m, n))
+
+        def done(res):
+            self.status_var.set('Ready')
+            if self.current is not token:
+                return
+            if isinstance(res, tuple) and res and res[0] == 'error':
+                self.btn_media.configure(state='normal')
+                messagebox.showinfo(APP_NAME, res[1])
+                return
+            what, val = res
+            self.text_box.pack_forget()
+            self.media_view.pack(fill='both', expand=True)
+            self.btn_media.configure(state='disabled')
+            self.btn_text.pack(side='left', padx=(0, 4), after=self.btn_media)
+            if what == 'texture':
+                w, h, rgba, info, raw = val
+                self._media_result = ('texture', raw, name)
+                self.btn_media_save.configure(text='Save as PNG...')
+                self.media_view.show_image(w, h, texture.to_ppm(w, h, rgba), info)
+            else:
+                m, n = val
+                self._media_result = ('model', m, n)
+                self.btn_media_save.configure(text='Export as OBJ...')
+                part = n.split('/')[-1]
+                self.media_view.show_model(m, '%d parts, %d triangles' % (len(m['parts']), m['tris']))
+            self.btn_media_save.pack(side='left', padx=(0, 4), after=self.btn_text)
+
+        def safe():
+            try:
+                return work()
+            except (texture.TextureError, mesh.MeshError) as ex:
+                return ('error', str(ex))
+            except Exception as ex:
+                self._write_error_log(traceback.format_exc())
+                return ('error', 'Could not show this file: %s' % ex)
+        self._run('Decoding %s...' % name.split('/')[-1], safe, done, exclusive=False)
+
+    def save_media(self):
+        if not self._media_result:
+            return
+        kind, val, name = self._media_result
+        base = name.split('/')[-1].rsplit('.', 1)[0]
+        if kind == 'texture':
+            path = filedialog.asksaveasfilename(title='Save the picture as', defaultextension='.png',
+                                                initialfile=base + '.png', filetypes=[('PNG picture', '*.png')],
+                                                initialdir=self.settings.get('export_dir') or None)
+            if not path:
+                return
+            self.settings['export_dir'] = os.path.dirname(path)
+
+            def work():
+                w, h, rgba, _info = texture.decode(val, 4096)       # full size
+                with open(path, 'wb') as fh:
+                    fh.write(viewer.png_bytes(w, h, rgba))
+                return path
+        else:
+            path = filedialog.asksaveasfilename(title='Export the model as', defaultextension='.obj',
+                                                initialfile=base + '.obj', filetypes=[('Wavefront OBJ', '*.obj')],
+                                                initialdir=self.settings.get('export_dir') or None)
+            if not path:
+                return
+            self.settings['export_dir'] = os.path.dirname(path)
+
+            def work():
+                with open(path, 'w') as fh:
+                    fh.write(viewer.obj_text(val, base))
+                return path
+        self._run('Saving %s...' % os.path.basename(path), work,
+                  lambda p: (self.log('Saved %s' % p), self.status_var.set('Ready')), exclusive=False)
+
+    def _set_setting(self, key, value):
+        self.settings[key] = value
+        self._save_settings()
 
     def _show_preview(self, name, typ, data):
         low = name.lower()

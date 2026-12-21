@@ -8,7 +8,7 @@ One app to browse, mod and play **Battlefield: Bad Company 2** (PC). It replaces
 **Download:** [latest release](https://github.com/BCWorkbench/bad-company-workbench/releases/latest)
 
 ## Features
-- **Browse** every archive in the game, search all 700,000 files at once, preview binary `.dbx` files as XML, export and extract.
+- **Browse** every archive in the game, search all 700,000 files at once, preview binary `.dbx` files as XML, view textures and 3D models (weapons, vehicles, soldiers), save them as PNG or OBJ, export and extract.
 - **Mods** reach every copy of a file, including the async weapon bundles the Mod Loader can't, so weapon swaps survive deaths and checkpoints.
 - **Turn mods on and off** with a checkbox, delete with the trash can; originals are always backed up and come back byte for byte.
 - **Import** mods from the BFBC2 Mod Loader, and install Nexus mods (map mods coming).

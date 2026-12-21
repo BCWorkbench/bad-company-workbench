@@ -1,4 +1,4 @@
-Bad Company Workbench 0.17.4 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.18 - mod tool for Battlefield: Bad Company 2 (PC)
 and the Bad Company 1 / 1943 PC recomps
 ======================================================================
 
@@ -30,6 +30,9 @@ What it does in this version
 - Preview: dbx files shown as XML (same output as the toolkit's converter),
   text files as text, other files as a short hex view. "Find in preview"
   searches inside it.
+- Show Picture / Show 3D Model: textures and meshes (weapons, vehicles,
+  soldiers) open on click; drag to turn a model, wheel to zoom. Save as
+  PNG or export as OBJ. "Show automatically" opens them without a click.
 - Export File / Export as XML / Extract Whole Archive / Show Archive in Folder.
   Extracted archives use the same "<name> FbRB" folder and file names as
   BFBC2 Toolkit, so they drop straight into mod folders.
@@ -182,8 +185,8 @@ Settings, the search index and error.log are kept in
 %APPDATA%\BCWorkbench
 
 Planned next: mod install that also covers async bundles, editing and
-saving dbx files, texture/heightmap/video previews and converters, and
-Battlefield: Bad Company 1 support. See FEATURES.md.
+saving dbx files, heightmap/video previews, texture import, and
+Bad Company 1 texture previews. See FEATURES.md.
 
 License: GNU GPL v3. Archive and dbx formats as documented by Frankelstner;
 feature set modeled on BFBC2 Toolkit and BFBC2 Mod Loader by Heico (GPL v3).
