@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.6
+- Small internal update (no visible changes).
+
 ## 0.18.5
 - Small internal update (no visible changes).
 

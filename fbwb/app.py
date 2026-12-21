@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.18.5'
+VERSION = '0.18.6'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -2953,6 +2953,8 @@ class App(object):
         f.pack(fill='both', expand=True)
         gamev = tk.StringVar()
         ttk.Label(f, textvariable=gamev, font=('TkDefaultFont', 11, 'bold')).pack(anchor='w')
+        notev = tk.StringVar()
+        ttk.Label(f, textvariable=notev, wraplength=600, justify='left', foreground='#2a7a2a').pack(anchor='w')
         ttk.Label(f, text='Send to Claude: files go to a private GitHub repository on your account (%s), where '
                           'Claude can read them. Files already there with the same content are skipped. '
                           'Each game tab keeps its own list.' % research.REPO_NAME,
@@ -3062,16 +3064,51 @@ class App(object):
             if not self.index:
                 messagebox.showinfo(APP_NAME, 'Open a game first.', parent=d)
                 return
-            picks, why = self._research_suggestions()
-            before = len(items)
-            for rel, reason in picks:
-                path = self.index.full_path(rel)
-                if os.path.isfile(path):
-                    add(os.path.basename(path), 'archives/%s/%s' % (self._game_folder_name(), rel),
-                        os.path.getsize(path), 'file', path)
-            add_reports()
-            self.log('Send to Claude: suggested %d files for %s (%s)' % (len(items) - before,
-                                                                         self._game_folder_name(), why))
+            tag = cur['tag']
+            notev.set('Reading what Claude asks for...')
+
+            def work():
+                req = None
+                try:
+                    c = research.Client(research.get_token())
+                    r = c.call('GET', '/repos/%s/%s/contents/requests.json' % (c.login(), research.REPO_NAME),
+                               ok404=True)
+                    if r:
+                        req = json.loads(base64.b64decode(r['content']).decode('utf-8'))
+                except Exception:
+                    req = None
+                kind = detect_game(self.index.root, list(self.index.archives))
+                ask = ((req or {}).get('games') or {}).get(kind or '')
+                if ask:
+                    return ask.get('note') or '', self._request_picks(ask), 'Claude\'s request'
+                picks, why = self._research_suggestions()
+                return '', [rel for rel, _r in picks], why
+
+            def done(res):
+                if not d.winfo_exists() or cur['tag'] != tag:
+                    return
+                note, rels, why = res
+                notev.set(note)
+                before = len(items)
+                for rel in rels:
+                    path = self.index.full_path(rel)
+                    if os.path.isfile(path):
+                        add(os.path.basename(path), 'archives/%s/%s' % (self._game_folder_name(), rel),
+                            os.path.getsize(path), 'file', path)
+                add_reports()
+                self.log('Send to Claude: suggested %d files for %s (%s)' % (len(items) - before,
+                                                                             self._game_folder_name(), why))
+            res = []
+            t = threading.Thread(target=lambda: res.append(work()))
+            t.daemon = True
+            t.start()
+
+            def poll():
+                if res:
+                    done(res[0])
+                elif d.winfo_exists():
+                    d.after(200, poll)
+            poll()
 
         ttk.Button(top, text='Suggested', command=add_suggested).pack(side='left', padx=(0, 8))
         for text, cmd in (('Selected File', add_selected), ("Selected File's Archive", add_archive),
@@ -3090,7 +3127,8 @@ class App(object):
                 return
             tag = self._game_tag() if self.index else None
             kind = detect_game(self.index.root, list(self.index.archives)) if self.index else None
-            gamev.set('Dev Window - %s' % (self._game_folder_name() if self.index else 'no game open'))
+            gamev.set('Dev Window - %s      (Workbench %s)' % (self._game_folder_name() if self.index else 'no game open',
+                                                             VERSION))
             if tag != cur['tag']:
                 switch(tag)
                 for b_ in (btn_rome, btn_match):
@@ -3189,6 +3227,34 @@ class App(object):
             poll()
         d._check = check
         check()
+
+    def _request_picks(self, ask):
+        """Files of the open game that match one of Claude's requests (from requests.json): rel paths."""
+        idx = self.index
+        rx = lambda k: re.compile(ask[k]) if ask.get(k) else None
+        skip, with_, arcs, files = rx('skip'), rx('archives_with'), rx('archives'), rx('files')
+        picks = []
+        seen = set()
+
+        def keep(rel):
+            if rel not in seen and not (skip and skip.search(rel)):
+                seen.add(rel)
+                picks.append(rel)
+        for rel, entries in idx.archives.items():
+            if arcs and arcs.search(rel):
+                keep(rel)
+            elif with_ and any(with_.search(n) for n, _t, _s in entries):
+                keep(rel)
+        if files:
+            for dp, dn, fns in os.walk(idx.root):
+                rdir = os.path.relpath(dp, idx.root).replace('\\', '/')
+                rdir = '' if rdir == '.' else rdir + '/'
+                dn[:] = [x for x in dn if not (skip and skip.search(rdir + x + '/'))]
+                for fn in fns:
+                    rel = rdir + fn
+                    if files.search(rel):
+                        keep(rel)
+        return picks
 
     WW2_WORDS = re.compile(r'(?i)(thompson|garand|m1911|m1903|type5|type_5|nambu|shingunto|k98|kar98|'
                            r'ww2|wwii|japan|jap_|_jap|imperial|usmc|1943|aurora|bayonet)')
