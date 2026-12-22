@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import library, media, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
+from . import library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.24.2'
+VERSION = '0.25.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -327,15 +327,14 @@ class App(object):
         self.btn_updates = ttk.Button(bar, text='Updates...', command=self.updates_dialog)
         self.btn_updates.pack(side='right')
         ttk.Button(bar, text='App Settings...', command=self.app_settings).pack(side='right', padx=(0, 4))
-        bar2 = ttk.Frame(self.root, padding=(6, 2, 6, 2))
-        bar2.pack(fill='x')
-        ttk.Label(bar2, text='Find files in all archives:').pack(side='left')
+        ttk.Separator(bar, orient='vertical').pack(side='left', fill='y', padx=10)
+        ttk.Label(bar, text='Find files:').pack(side='left')
         self.search_var = tk.StringVar()
-        ent = ttk.Entry(bar2, textvariable=self.search_var)
+        ttk.Button(bar, text='Search', command=self.do_search).pack(side='right', padx=(0, 10))
+        ent = ttk.Entry(bar, textvariable=self.search_var, width=12)
         ent.pack(side='left', padx=4, fill='x', expand=True)
         ent.bind('<Return>', lambda e: self.do_search())
         self._add_edit_menu(ent)
-        ttk.Button(bar2, text='Search', command=self.do_search).pack(side='left')
         self.status_var = tk.StringVar(value='No game folder loaded')
         # status bar is packed before the panes (at the bottom) so it never gets squeezed out
         sbar = ttk.Frame(self.root, padding=(6, 0, 6, 6))
@@ -350,8 +349,11 @@ class App(object):
         main.add(top, weight=5)
 
         # left: browse + search results
-        left = ttk.Notebook(top)
-        top.add(left, weight=1)
+        lcol = ttk.PanedWindow(top, orient='vertical')     # tabs over the event log
+        top.add(lcol, weight=3)
+        self._lcol, self._top = lcol, top
+        left = ttk.Notebook(lcol)
+        lcol.add(left, weight=5)
         self.left_tabs = left
         bf = ttk.Frame(left)
         left.add(bf, text='Game Files')
@@ -418,13 +420,14 @@ class App(object):
         self.btn_update = ttk.Button(mbar, text='Update Mod...', command=self.update_mod_pick, state='disabled')
         self.btn_update.pack(side='left', padx=(4, 0))
         self.btn_up = ttk.Button(mbar, text=u'\u2191 Move Up', command=lambda: self.move_mod(-1), state='disabled')
-        self.btn_up.pack(side='left', padx=(4, 0))
+        # moving is done with the arrows in each row's Move column (and Ctrl+Up / Ctrl+Down)
         self.btn_down = ttk.Button(mbar, text=u'\u2193 Move Down', command=lambda: self.move_mod(1), state='disabled')
-        self.btn_down.pack(side='left', padx=(4, 0))
+        self.btn_fix_order = ttk.Button(mbar, text='Auto Sort', command=self.fix_order)
+        self.btn_fix_order.pack(side='left', padx=(4, 0))
         ttk.Button(mbar, text='Check for Updates', command=self.check_builds).pack(side='left', padx=(8, 0))
         self.btn_update_all = ttk.Button(mbar, text='Update All', style='Update.TButton',
                                          command=self.update_all_builds)
-        self.btn_fix_order = ttk.Button(mbar, text=u'\u26a0 Fix Order', style='Update.TButton', command=self.fix_order)
+
         try:
             ttk.Style().configure('Update.TButton', foreground='#000000', background='#f2c200')
             ttk.Style().map('Update.TButton', background=[('active', '#ffd84d')])
@@ -442,17 +445,17 @@ class App(object):
         ttk.Button(mbar2, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar2, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
         mbox = self._scrolled_box(mf)
-        self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'name', 'version', 'author', 'archives', 'when'),
+        self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'mv', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
         self.mod_list.tag_configure('off', foreground='#999')
         # the tree column (#0) holds each row's trash can
         self.mod_list.heading('#0', text='')
         self.mod_list.column('#0', width=34, minwidth=34, stretch=False, anchor='center')
-        for c, t, w, st in (('on', 'On', 40, False), ('upd', '', 74, False), ('num', '#', 34, False), ('name', 'Mod', 220, True), ('version', 'Version', 60, False),
+        for c, t, w, st in (('on', 'On', 40, False), ('upd', '', 74, False), ('num', '#', 34, False), ('mv', u'Move', 52, False), ('name', 'Mod', 220, True), ('version', 'Version', 60, False),
                             ('author', 'Author', 100, False), ('archives', 'Archives', 70, False),
                             ('when', 'Installed', 120, False)):
             self.mod_list.heading(c, text=t)
-            self.mod_list.column(c, width=w, stretch=st, anchor='center' if c in ('on', 'upd', 'num') else 'w')
+            self.mod_list.column(c, width=w, stretch=st, anchor='center' if c in ('on', 'upd', 'num', 'mv') else 'w')
         self._add_scrollbars(mbox, self.mod_list)
         mbox.pack(fill='both', expand=True)
         self.mod_list.bind('<<TreeviewSelect>>', self._on_mod_select)
@@ -509,7 +512,7 @@ class App(object):
 
         # right: details + actions + preview
         right = ttk.Frame(top)
-        top.add(right, weight=1)
+        top.add(right, weight=5)
         det = ttk.LabelFrame(right, text='Selected', padding=6)
         det.pack(fill='x')
         self.detail_vars = {}
@@ -590,14 +593,16 @@ class App(object):
         self._set_preview('')
 
         # bottom: event log
-        lf = ttk.LabelFrame(main, text='Event Log', padding=2)
-        main.add(lf, weight=1)
+        lf = ttk.LabelFrame(lcol, text='Event Log', padding=2)
+        lcol.add(lf, weight=1)
+        self.root.after(400, self._place_sash)
         self.logbox = tk.Text(lf, height=6, wrap='word', font=('Consolas', 9), state='disabled')
         ls = ttk.Scrollbar(lf, orient='vertical', command=self.logbox.yview)
         self.logbox.configure(yscrollcommand=ls.set)
         lbtn = ttk.Frame(lf)
         lbtn.pack(side='bottom', fill='x')
-        ttk.Button(lbtn, text='Save Log...', command=self.save_log).pack(side='left', pady=(2, 0))
+        ttk.Button(lbtn, text='Send Log to Claude', command=self.send_log).pack(side='left', pady=(2, 0))
+        ttk.Button(lbtn, text='Save Log...', command=self.save_log).pack(side='left', padx=(4, 0), pady=(2, 0))
         ttk.Button(lbtn, text='Copy Log', command=lambda: (self._to_clipboard(self.logbox.get('1.0', 'end')),
                                                            self.log('Event log copied to the clipboard.'))).pack(side='left', padx=(4, 0), pady=(2, 0))
         ttk.Label(lbtn, text='Also saved automatically to %s' % os.path.join(settings_dir(), 'eventlog.txt'),
@@ -986,7 +991,23 @@ class App(object):
         except Exception:
             pass
 
+    def _place_sash(self):
+        """The divider between the tabs (with the event log) and the preview: where it was left, else 3/8."""
+        try:
+            w = self._top.winfo_width()
+            if w > 200:
+                self._top.sashpos(0, int(w * float(self.settings.get('left_frac', 0.5))))
+        except (tk.TclError, ValueError):
+            pass
+
     def _on_close(self):
+        try:
+            w = self._top.winfo_width()
+            if w > 200:
+                self.settings['left_frac'] = round(self._top.sashpos(0) / float(w), 3)
+                self._save_settings()
+        except (tk.TclError, AttributeError):
+            pass
         if self.busy or self.job_queue:
             waiting = len(self.job_queue)
             if not messagebox.askyesno(APP_NAME, 'Workbench is still changing game files (%s%s).\n\n'
@@ -1301,6 +1322,22 @@ class App(object):
             arc, name, typ, size = self._result_rows[iid]
             lines.append('%s\t%s\t%s\t%d' % (name, arc, typ, size))
         return '\n'.join(lines) + '\n'
+
+    def send_log(self):
+        """Puts the event log in the research archive (reports/logs/), where Claude can read it."""
+        text = self.logbox.get('1.0', 'end')
+        name = 'reports/logs/eventlog_%s.txt' % time.strftime('%Y-%m-%d_%H-%M-%S')
+
+        def work():
+            c = research.Client(research.get_token())
+            repo = c.ensure_repo(c.login())
+            c.put(repo, name, text.encode('utf-8'), 'Event log from Workbench %s' % VERSION)
+            return name
+
+        def done(n):
+            self.status_var.set('Ready')
+            self.log('Event log sent to Claude (%s in the research archive).' % n)
+        self._run('Sending the event log...', work, done)
 
     def save_log(self):
         path = filedialog.asksaveasfilename(title='Save event log', initialfile='bcworkbench_log.txt',
@@ -2430,7 +2467,8 @@ class App(object):
             warn = conflicts.get(m['package'])
             tags = (() if on else ('off',)) + (('upd',) if nb else ()) + (('warn',) if warn else ())
             self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=tags,
-                                 values=(mark, (u'\u2b06 %s available' % nb['version']) if nb else 'Update', i + 1,
+                                 values=(mark, (u'\u2b06 %s available' % nb['version']) if nb else '', i + 1,
+                                         u'\u25b2  \u25bc',
                                          (u'\u26a0 ' + m['name']) if warn else m['name'], m.get('version', ''),
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
         try:
@@ -2456,9 +2494,9 @@ class App(object):
                           % (n, '' if n == 1 else 's', on))
         if hasattr(self, 'btn_fix_order'):
             if self.__dict__.get('_order_pairs'):
-                self.btn_fix_order.pack(side='left', padx=(8, 0))
+                self.btn_fix_order.configure(text=u'\u26a0 Auto Sort', style='Update.TButton')
             else:
-                self.btn_fix_order.pack_forget()
+                self.btn_fix_order.configure(text='Auto Sort', style='TButton')
         if conflicts:
             k = sum(len(v) for v in conflicts.values())
             self.mod_note.set(u'\u26a0 %d order problem%s found (rows marked \u26a0, click one to see what is wrong '
@@ -2738,7 +2776,7 @@ class App(object):
                     pairs.append((b['package'], a['package']))
                     out.setdefault(a['package'], []).append(
                         '"%s" edits %d file%s that "%s" (lower in the list) replaces, so those edits are lost '
-                        '(%s). Press Fix Order, or move "%s" below "%s".' % (a['name'], len(lost), '' if len(lost) == 1 else 's',
+                        '(%s). Press Auto Sort, or move "%s" below "%s".' % (a['name'], len(lost), '' if len(lost) == 1 else 's',
                                                          b['name'], lost[0].split('/')[-1], a['name'], b['name']))
             summ = a.get('summary') or ''
             for mm in re.finditer(r'(?i)install (?:it )?below ([^.;,()]+)', summ):
@@ -2747,8 +2785,8 @@ class App(object):
                     continue                     # already said above
                 if other and pos[other['package']] > pos[a['package']]:
                     pairs.append((other['package'], a['package']))
-                    out.setdefault(a['package'], []).append('"%s" should be below "%s". Press Fix Order, or select '
-                                                            'it and use Move Down.' % (a['name'], other['name']))
+                    out.setdefault(a['package'], []).append('"%s" should be below "%s". Press Auto Sort, or use the '
+                                                            'arrows to move it down.' % (a['name'], other['name']))
             for mm in re.finditer(r'(?i)\(?remove ([^.;,()]+)', summ):
                 other = by_base.get(mods.ModManager.base_name(mm.group(1)))
                 if other and other is not a:
@@ -2764,7 +2802,10 @@ class App(object):
     def fix_order(self):
         """Moves mods so every 'must be below' found by the order check holds, changing as little as possible."""
         pairs = self.__dict__.get('_order_pairs') or []
-        if not pairs or not self.mods or self.pending:
+        if not self.mods or self.pending:
+            return
+        if not pairs:
+            messagebox.showinfo(APP_NAME, 'The mod order has no problems: nothing to move.')
             return
         cur = [m['package'] for m in self.mods.installed]
         above = {}
@@ -3381,18 +3422,28 @@ class App(object):
 
     def _on_mod_click(self, evt):
         row = self.mod_list.identify_row(evt.y)
-        if row and self.mod_list.identify_column(evt.x) == '#0':     # trash can: delete this mod
+        col = self.mod_list.identify_column(evt.x)
+        if not row or not col:
+            return
+        name = '#0' if col == '#0' else self.mod_list.column(col, 'id')
+        if name == '#0':                                   # trash can: delete this mod
             self.mod_list.selection_set(row)
             self.root.after(10, self.uninstall_mod)
             return 'break'
-        if row and self.mod_list.identify_column(evt.x) == '#2':     # Update: drop-down of other versions
+        if name == 'upd':                                  # Update: drop-down of other versions
             self.mod_list.selection_set(row)
             x, y = evt.x_root, evt.y_root
             self.root.after(10, lambda: self.update_mod_menu(row, x, y))
             return 'break'
-        if row and self.mod_list.identify_column(evt.x) == '#1':
+        if name == 'on':
             self.mod_list.selection_set(row)
             self.root.after(10, self.toggle_mod)
+            return 'break'
+        if name == 'mv':                                   # Move: left arrow up, right arrow down
+            self.mod_list.selection_set(row)
+            box = self.mod_list.bbox(row, 'mv')
+            step = -1 if not box or evt.x < box[0] + box[2] / 2 else 1
+            self.root.after(10, lambda: self.move_mod(step))
             return 'break'
 
     def _wheel(self, widget):
@@ -3717,7 +3768,7 @@ class App(object):
         nb = ttk.Notebook(d)
         nb.pack(fill='both', expand=True, padx=8, pady=8)
         tabs = {}
-        for name in ('Display', 'Quality', 'Sound', 'Settings File'):
+        for name in ('Display', 'Quality', 'Sound', 'Performance', 'Settings File'):
             f = ttk.Frame(nb, padding=10)
             nb.add(f, text=name)
             tabs[name] = f
@@ -3734,14 +3785,30 @@ class App(object):
 
         # resolution
         modes = gamecfg.display_modes()
-        mode_txt = ['%d x %d @ %d Hz' % m for m in modes]
-        cur = '%s x %s @ %s Hz' % (cfg.get('WindowSettings', 'Width', '1280'), cfg.get('WindowSettings', 'Height', '720'),
-                                   cfg.get('WindowSettings', 'RefreshRate', '60'))
-        res_var = tk.StringVar(value=cur)
-        res_box = ttk.Combobox(tabs['Display'], textvariable=res_var, values=mode_txt, width=24)
-        row(tabs['Display'], 0, 'Resolution', res_box, 'Pick a mode your monitor supports, or type one, e.g. 2560 x 1440 @ 144 Hz.')
+        sizes = []
+        for w_, h_, _r in modes:
+            if '%d x %d' % (w_, h_) not in sizes:
+                sizes.append('%d x %d' % (w_, h_))
+        res_var = tk.StringVar(value='%s x %s' % (cfg.get('WindowSettings', 'Width', '1280'),
+                                                  cfg.get('WindowSettings', 'Height', '720')))
+        res_box = ttk.Combobox(tabs['Display'], textvariable=res_var, values=sizes, width=14)
+        row(tabs['Display'], 0, 'Resolution', res_box, 'Pick a size your monitor supports, or type one, e.g. 2560 x 1440.')
+        hz_var = tk.StringVar(value=cfg.get('WindowSettings', 'RefreshRate', '60'))
+        hz_box = ttk.Combobox(tabs['Display'], textvariable=hz_var, width=8)
+        row(tabs['Display'], 1, 'Refresh rate (Hz)', hz_box, 'How many times a second the monitor redraws. Pick the '
+                                                            'highest your monitor offers at this resolution.')
 
-        rows = {'Display': 1, 'Quality': 0, 'Sound': 0}
+        def rates(*_):
+            m = re.match(r'\s*(\d+)\s*[xX*]\s*(\d+)', res_var.get())
+            got = sorted(set(r for w_, h_, r in modes if m and (w_, h_) == (int(m.group(1)), int(m.group(2)))),
+                         reverse=True)
+            hz_box.configure(values=[str(r) for r in got] or ['60', '75', '120', '144', '165', '240'])
+            if got and hz_var.get() not in [str(r) for r in got]:
+                hz_var.set(str(got[0]))
+        res_box.bind('<<ComboboxSelected>>', rates)
+        rates()
+
+        rows = {'Display': 2, 'Quality': 0, 'Sound': 0}
         preset_var = [None]
 
         def on_quality_change(key):
@@ -3779,6 +3846,63 @@ class App(object):
             row(frame, rows[tab], label, w, help_text)
             rows[tab] += 1
 
+        pf = tabs['Performance']
+        root_dir = self.index.root if self.index else None
+        st = overlay.status(root_dir) if root_dir else None
+        ov_on = tk.BooleanVar(value=st is not None and bool(st['hud']))
+        ttk.Checkbutton(pf, text='Show the performance overlay in the game', variable=ov_on).grid(
+            row=0, column=0, columnspan=2, sticky='w')
+        ov_items = {}
+        for i, (key, label) in enumerate(overlay.HUD_ITEMS):
+            v = tk.BooleanVar(value=(key in st['hud']) if st else key in ('fps', 'frametimes'))
+            ov_items[key] = v
+            ttk.Checkbutton(pf, text=label, variable=v).grid(row=1 + i, column=0, sticky='w', padx=(22, 0))
+        cap_var = tk.StringVar(value=str(st['fps_cap']) if st and st['fps_cap'] else '0')
+        r0 = 2 + len(overlay.HUD_ITEMS)
+        ttk.Label(pf, text='Frame-rate cap (0 = none)').grid(row=r0, column=0, sticky='w', pady=(10, 0))
+        (ttk.Spinbox if hasattr(ttk, 'Spinbox') else tk.Spinbox)(pf, from_=0, to=500, increment=5, textvariable=cap_var, width=6).grid(row=r0, column=1,
+                                                                                         sticky='w', pady=(10, 0))
+        ttk.Label(pf, text='Bad Company 2 has no frame counter or frame-rate cap of its own. These use DXVK (free, '
+                           'open source), which runs the game on Vulkan and draws a small overlay in the top-left '
+                           'corner. It often runs smoother on new cards too, and needs a card with Vulkan 1.3 (most '
+                           'from 2016 on). Workbench downloads it once and puts four DLLs and dxvk.conf next to '
+                           'BFBC2Game.exe; untick everything and set the cap to 0 to take it all out again (DLLs '
+                           'that were there before come back).', style='Hint.TLabel', wraplength=480,
+                  justify='left').grid(row=r0 + 1, column=0, columnspan=2, sticky='w', pady=(10, 0))
+        ttk.Label(pf, text='Now: %s' % ('installed (overlay %s, cap %s)' % (', '.join(st['hud']) or 'off',
+                                                                           st['fps_cap'] or 'none')
+                                         if st else 'not installed'),
+                  style='Hint.TLabel').grid(row=r0 + 2, column=0, columnspan=2, sticky='w', pady=(6, 0))
+
+        def apply_overlay():
+            """After Save: put DXVK in, change its settings, or take it out."""
+            if not root_dir:
+                return
+            hud = [k for k, v in ov_items.items() if v.get()] if ov_on.get() else []
+            hud = [k for k, _l in overlay.HUD_ITEMS if k in hud]
+            try:
+                cap = max(0, int(str(cap_var.get()).strip() or '0'))
+            except ValueError:
+                cap = 0
+            now = overlay.status(root_dir)
+            if not hud and not cap:
+                if now is not None:
+                    overlay.remove(root_dir)
+                    self.log('Performance overlay and frame-rate cap taken out (DXVK removed).')
+                return
+            if now is not None and now['hud'] == hud and now['fps_cap'] == cap:
+                return
+
+            def work():
+                overlay.install(root_dir, os.path.join(settings_dir(), 'tools'), hud, cap)
+                return hud, cap
+
+            def done(res):
+                self.status_var.set('Ready')
+                self.log('Performance overlay: %s; frame-rate cap: %s (DXVK %s next to BFBC2Game.exe).'
+                         % (', '.join(res[0]) or 'off', res[1] or 'none', overlay.VERSION))
+            self._run('Setting up the performance overlay...', work, done)
+
         raw = tk.Text(tabs['Settings File'], width=70, height=22, font=('Consolas', 9))
         raw.pack(fill='both', expand=True)
         raw.insert('1.0', cfg.text())
@@ -3787,13 +3911,15 @@ class App(object):
                   'know about is kept as it is when you save.', foreground='#555').pack(anchor='w', pady=(4, 0))
 
         def collect():
-            m = re.match(r'\s*(\d+)\s*[xX*]\s*(\d+)(?:\s*@\s*(\d+))?', res_var.get())
+            m = re.match(r'\s*(\d+)\s*[xX*]\s*(\d+)', res_var.get())
             if not m:
-                raise ValueError('The resolution should look like 1920 x 1080 @ 60 Hz.')
+                raise ValueError('The resolution should look like 1920 x 1080.')
             cfg.set('WindowSettings', 'Width', m.group(1))
             cfg.set('WindowSettings', 'Height', m.group(2))
-            if m.group(3):
-                cfg.set('WindowSettings', 'RefreshRate', m.group(3))
+            hz = str(hz_var.get()).strip()
+            if not hz.isdigit():
+                raise ValueError('The refresh rate should be a number, like 144.')
+            cfg.set('WindowSettings', 'RefreshRate', hz)
             for (section, key), v in vars_.items():
                 kind = [f[3] for f in gamecfg.FIELDS if f[0] == section and f[1] == key][0]
                 if kind == 'bool':
@@ -3821,6 +3947,7 @@ class App(object):
                 return
             self.log('Saved game settings to %s (first-time backup: %s)' % (path, backup))
             d.destroy()
+            apply_overlay()
 
         def restore():
             if not os.path.exists(backup):

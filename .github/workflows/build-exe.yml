@@ -61,3 +61,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" "dist/${{ env.ZIP }}" "dist/${{ env.PYZIP }}" --clobber
+      # Nexus Mods: the same Windows zip goes up as a new version of the Workbench file on its Nexus page.
+      # Runs only after the two settings are made on GitHub (repository Settings > Secrets and variables > Actions):
+      #   secret   NEXUSMODS_API_KEY  your key from nexusmods.com/settings/api-keys
+      #   variable NEXUS_FILE_ID      the file's ID ("API Info" on the Files tab of the Nexus page)
+      - name: Upload to Nexus Mods
+        if: github.event_name == 'release' && vars.NEXUS_FILE_ID != ''
+        uses: Nexus-Mods/upload-action@19da5c91527877cd0bfedc6e6239c911035846a0  # v1.0.0-beta.9
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID }}
+          filename: dist/${{ env.ZIP }}
+          version: ${{ github.event.release.tag_name }}
+          display_name: Bad Company Workbench ${{ github.event.release.tag_name }} (Windows)
+          description: The Windows version of Bad Company Workbench ${{ github.event.release.tag_name }}. What's new is in CHANGELOG.md.
+          archive_existing_version: 'true'
+          update_mod_version: 'true'

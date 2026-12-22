@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0
+- **Performance overlay and frame-rate cap** (Game Settings > Performance): frames per second, a frame-time graph, GPU load and video memory drawn in the game's corner, plus a frame-rate cap, which Bad Company 2 can't do on its own. It uses DXVK (free, open source; needs a Vulkan 1.3 card). Workbench downloads it once and puts it next to BFBC2Game.exe. Turn everything off to take it out again; any DLLs that were there before are put back.
+- **Refresh rate** is its own choice under Resolution, listing the rates your monitor offers at that size.
+- **Mods tab**: ▲ ▼ arrows in every row to move a mod yourself, and **Auto Sort** always on the bar (orange ⚠ when it finds a problem). The Update cell is empty unless an update is waiting.
+- **Send Log to Claude**: puts the event log straight into the research archive, no saving and uploading by hand.
+- **Layout**: Find files moved up beside Rescan; the event log now sits under the tabs, so the preview runs the full height. Drag the divider and Workbench remembers where you left it.
+- **Nexus Mods**: publishing a release can now also upload the new Windows zip to the Workbench Nexus page, once the Nexus API key and file ID are set on GitHub (see the release notes).
+
 ## 0.24.2
 - **Download Mod ▾** next to Install Mod: a drop-down of the mods in your research archive. New ones come first, then updates; pick one to download and install it.
 
