@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.1'
+VERSION = '0.26.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -4593,6 +4593,15 @@ class App(object):
                     r = research.upload_item(client, repo, dest, reader, size)
                     done[r] += 1
                     self.q.put(('log', '  %s %s' % ('unchanged' if r == 'same' else 'sent', dest)))
+                # a note for Claude: what just arrived (uploads/latest.json in the research archive)
+                note = {'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'workbench': VERSION,
+                        'game': self._game_folder_name(), 'files': [t_[1] for t_ in todo],
+                        'sent': done['sent'] + done['pieces'], 'unchanged': done['same']}
+                try:
+                    client.put(repo, 'uploads/latest.json', json.dumps(note, indent=1).encode('utf-8'),
+                               'Upload finished: %d files' % len(todo))
+                except Exception:
+                    pass
                 return repo, done
 
             def finished(res):
@@ -4604,9 +4613,15 @@ class App(object):
                     messagebox.showerror(APP_NAME, res[1], parent=d if d.winfo_exists() else None)
                     return
                 repo, done = res
-                msg = ('Sent %d files%s to %s (%d already there).\n\nTell Claude: "the files are in %s".'
-                       % (done['sent'] + done['pieces'], ' (%d in pieces)' % done['pieces'] if done['pieces'] else '',
-                          repo, done['same'], repo))
+                n_sent = done['sent'] + done['pieces']
+                chat = 'Upload finished: %d file%s for %s (%s).' % (
+                    len(todo), '' if len(todo) == 1 else 's', self._game_folder_name(),
+                    ', '.join(t_[1].split('/')[-1] for t_ in todo[:6]) + (' and %d more' % (len(todo) - 6)
+                                                                         if len(todo) > 6 else ''))
+                self._to_clipboard(chat)
+                msg = ('Sent %d files%s to %s (%d already there).\n\nA note for Claude is copied: paste it in '
+                       'the chat (Ctrl+V) and Claude knows the files are there.'
+                       % (n_sent, ' (%d in pieces)' % done['pieces'] if done['pieces'] else '', repo, done['same']))
                 self.log('Send to Claude: ' + msg.split('\n')[0])
                 sent_dests = set(t_[1] for t_ in todo)
                 for k_ in list(lists):
