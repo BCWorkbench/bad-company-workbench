@@ -59,8 +59,8 @@ def sniff(data):
     head = bytes(data[:64])
     if head[:4] == b'RIFF' and head[8:12] in (b'WAVE', b'XWMA'):
         return SOUND
-    if head[:1] == b'\x48' or (len(head) > 0x20 and head[0x20:0x21] == b'\x48' and head[:2] == b'\x00\x00'):
-        return SOUND                     # EA SPS stream (BC2), raw or behind the 32-byte Wave header
+    if head[:1] == b'\x48' or (head[:2] == b'\x00\x00' and b'\x48\x00\x00\x0c' in head):
+        return SOUND                     # EA SPS stream (BC2), raw or behind the Wave resource's header
     if head[:4] in (b'SCHl', b'SNDH') or head[:3] in (b'ID3', b'Ogg'[:3]):
         return SOUND
     if head[:3] in (b'BIK', b'KB2') or head[:4] == b'\x30\x26\xb2\x75' or head[4:8] == b'ftyp' or head[:4] == b'XMV\x00':
@@ -70,15 +70,37 @@ def sniff(data):
     return None
 
 
+def sps_streams(data):
+    """The EA SPS streams in a BC2 sound: a "Wave" resource holds one or more (variations of a sound),
+    each made of blocks: 0x48 header, 0x44 data..., 0x45 end. Returns [bytes] (empty if none)."""
+    data = bytes(data)
+    out = []
+    p = data.find(b'\x48\x00\x00\x0c', 0, 0x60)
+    while 0 <= p < len(data) - 4:
+        start = q = p
+        while q < len(data) - 4 and data[q] in (0x48, 0x44, 0x45):
+            size = struct.unpack('>I', b'\x00' + data[q + 1:q + 4])[0]
+            if size < 4:
+                break
+            kind = data[q]
+            q += size
+            if kind == 0x45:
+                break
+        if q <= start:
+            break
+        out.append(data[start:q])
+        p = data.find(b'\x48\x00\x00\x0c', q)
+    return out
+
+
 def sound_payload(data):
-    """(bytes, extension) as vgmstream wants them."""
+    """(bytes, extension) as vgmstream wants them (the first stream of a multi-stream sound)."""
     head = bytes(data[:64])
     if head[:4] == b'RIFF':
         return data, '.wav'
-    if head[:1] == b'\x48':
-        return data, '.sps'
-    if len(head) > 0x20 and head[0x20:0x21] == b'\x48':
-        return data[0x20:], '.sps'       # BC2 "Wave" resource: 32-byte header, then the SPS stream
+    streams = sps_streams(data)
+    if streams:
+        return streams[0], '.sps'
     if head[:4] == b'SCHl':
         return data, '.asf'
     return data, '.bin'
@@ -170,6 +192,9 @@ def decode_sound(data, name, settings_dir, workdir):
     tool = find_tool('vgmstream', settings_dir)
     if not tool:
         raise MediaError('need:vgmstream')
+    streams = sps_streams(data) if ext == '.sps' else []
+    if len(streams) > 1:
+        return _decode_variations(streams, base, tool, workdir)
     src = os.path.join(workdir, base + ext)
     with open(src, 'wb') as fh:
         fh.write(payload)
@@ -196,6 +221,47 @@ def decode_sound(data, name, settings_dir, workdir):
     except OSError:
         pass
     return out, ', '.join(info)
+
+
+def _decode_variations(streams, base, tool, workdir):
+    """A sound with several variations: each decoded, then played one after another with a short gap."""
+    parts, params, enc = [], None, ''
+    for i, st in enumerate(streams):
+        src = os.path.join(workdir, '%s_%d.sps' % (base, i))
+        wav = os.path.join(workdir, '%s_%d.wav' % (base, i))
+        with open(src, 'wb') as fh:
+            fh.write(st)
+        _c, so, _se = _run([tool, '-o', wav, src])
+        try:
+            os.remove(src)
+        except OSError:
+            pass
+        if not os.path.isfile(wav):
+            continue
+        m = re.search(r'encoding: (.+)', so)
+        enc = enc or (m.group(1).strip() if m else '')
+        w = wave.open(wav, 'rb')
+        p = (w.getnchannels(), w.getsampwidth(), w.getframerate())
+        frames = w.readframes(w.getnframes())
+        w.close()
+        os.remove(wav)
+        if params is None:
+            params = p
+        if p == params:
+            parts.append(frames)
+    if not parts:
+        raise MediaError('This sound could not be decoded.')
+    out = os.path.join(workdir, base + '.wav')
+    ch, width, rate = params
+    gap = b'\x00' * (width * ch * int(rate * 0.25))
+    w = wave.open(out, 'wb')
+    w.setnchannels(ch)
+    w.setsampwidth(width)
+    w.setframerate(rate)
+    w.writeframes(gap.join(parts))
+    w.close()
+    total = sum(len(x) for x in parts) / float(width * ch * rate)
+    return out, '%s, %d variations, %d Hz, %d ch, %.1f s' % (enc, len(parts), rate, ch, total)
 
 
 def peaks(wav_path, n=800):

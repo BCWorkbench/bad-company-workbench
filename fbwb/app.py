@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.20.0'
+VERSION = '0.20.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -3402,14 +3402,17 @@ class App(object):
                 btn.configure(text=('Upload %d file%s (%s) for %s' % (len(items), '' if len(items) == 1 else 's',
                                                                      human_size(n), game)) if items else 'Upload')
 
-        def add(label, dest, size, kind, source):
+        dests = set()
+
+        def add(label, dest, size, kind, source, refresh=True):
             dest = research.clean_path(dest)
-            for v in items.values():
-                if v[0] == dest:
-                    return
+            if dest in dests:
+                return
+            dests.add(dest)
             iid = tv.insert('', 'end', text=label, values=(human_size(size), dest))
             items[iid] = (dest, size, kind, source)
-            show_total()
+            if refresh:
+                show_total()
 
         def switch(tag):
             if cur['tag'] is not None:
@@ -3417,6 +3420,7 @@ class App(object):
             for i in tv.get_children(''):
                 tv.delete(i)
             items.clear()
+            dests.clear()
             cur['tag'] = tag
             for row in lists.get(tag, []):
                 add(*row)
@@ -3469,25 +3473,62 @@ class App(object):
 
         def remove():
             for iid in tv.selection():
-                items.pop(iid, None)
+                v = items.pop(iid, None)
+                if v:
+                    dests.discard(v[0])
                 tv.delete(iid)
 
         def dropped(paths):                 # files or folders dragged here from Explorer
-            n = 0
-            for path in paths:
-                if os.path.isdir(path):
-                    base = os.path.dirname(os.path.abspath(path))
-                    found = [(os.path.join(dp, fn), os.path.relpath(os.path.join(dp, fn), base).replace('\\', '/'))
-                             for dp, _dn, fns in os.walk(path) for fn in fns]
-                else:
-                    found = [(path, os.path.basename(path))] if os.path.isfile(path) else []
-                for p, rel in found:
-                    try:
-                        add(os.path.basename(p), 'uploads/%s' % rel, os.path.getsize(p), 'file', p)
-                        n += 1
-                    except OSError:
-                        pass
-            self.log('Dev Window: %d dropped file%s added.' % (n, '' if n == 1 else 's'))
+            res = []
+
+            def work():
+                rows = []
+                for path in paths:
+                    if os.path.isdir(path):
+                        files_ = []
+                        for dp, _dn, fns in os.walk(path):
+                            for fn in fns:
+                                files_.append(os.path.join(dp, fn))
+                        size = 0
+                        for f_ in files_:
+                            try:
+                                size += os.path.getsize(f_)
+                            except OSError:
+                                pass
+                        name = os.path.basename(os.path.normpath(path))
+                        if len(files_) > 200:       # a big folder is one row; its files are listed when uploading
+                            rows.append(('%s  (folder, %d files)' % (name, len(files_)), 'uploads/' + name,
+                                         size, 'folder', path))
+                        else:
+                            base = os.path.dirname(os.path.abspath(path))
+                            for f_ in files_:
+                                rel = os.path.relpath(f_, base).replace('\\', '/')
+                                try:
+                                    rows.append((os.path.basename(f_), 'uploads/' + rel, os.path.getsize(f_), 'file', f_))
+                                except OSError:
+                                    pass
+                    elif os.path.isfile(path):
+                        rows.append((os.path.basename(path), 'uploads/' + os.path.basename(path),
+                                     os.path.getsize(path), 'file', path))
+                res.append(rows)
+            t_ = threading.Thread(target=work)
+            t_.daemon = True
+            t_.start()
+
+            def poll():
+                if not d.winfo_exists():
+                    return
+                if not res:
+                    d.after(200, poll)
+                    return
+                rows = res[0]
+                for r_ in rows:
+                    add(*r_, refresh=False)
+                show_total()
+                self.log('Dev Window: %d dropped item%s added.' % (len(rows), '' if len(rows) == 1 else 's'))
+                notev.set('')
+            notev.set('Reading what you dropped...')
+            poll()
 
         def add_suggested():
             if not self.index:
@@ -3556,7 +3597,7 @@ class App(object):
             ttk.Button(top, text=text, command=cmd).pack(side='left', padx=(0, 4))
         ttk.Button(top, text='Remove', command=remove).pack(side='right')
         hooks = []
-        for w_ in (d, tv):
+        for w_ in (f, tv):                 # the window's content and its list (as on the Mods tab)
             try:
                 h_ = filedrop.enable(w_, dropped)
                 if h_:
@@ -3612,6 +3653,16 @@ class App(object):
                 done = {'sent': 0, 'same': 0, 'pieces': 0}
                 for i, (iid, dest, size, kind, source) in enumerate(todo):
                     self._progress(i, len(todo), dest)
+                    if kind == 'folder':            # a dropped folder: every file in it, under its name
+                        for dp, _dn, fns in os.walk(source):
+                            for fn in fns:
+                                p_ = os.path.join(dp, fn)
+                                rel = os.path.relpath(p_, source).replace('\\', '/')
+                                r = research.upload_item(client, repo, research.clean_path(dest + '/' + rel),
+                                                         research.file_reader(p_), os.path.getsize(p_))
+                                done[r] += 1
+                                self.q.put(('log', '  %s %s/%s' % ('unchanged' if r == 'same' else 'sent', dest, rel)))
+                        continue
                     if kind == 'entry':
                         arc, name = source
                         a = self._archive(self._abs_archive(arc))
