@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import media, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
+from . import library, media, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.20.1'
+VERSION = '0.21.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -422,6 +422,7 @@ class App(object):
         # second row: making and converting mod packages
         mbar2 = ttk.Frame(mf)
         mbar2.pack(fill='x', pady=(0, 4))
+        ttk.Button(mbar2, text='Mod Library...', command=self.library_window).pack(side='left', padx=(0, 8))
         ttk.Button(mbar2, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left')
         ttk.Button(mbar2, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar2, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
@@ -707,9 +708,19 @@ class App(object):
         ttk.Label(box, text='Workbench restarts to change its look. "Match Windows" is checked each time it starts.',
                   style='Hint.TLabel', wraplength=380, justify='left').pack(anchor='w', pady=(6, 0))
         before = self.settings.get('theme', 'system')
+        nbox = ttk.LabelFrame(f, text='Nexus Mods', padding=10)
+        nbox.pack(fill='x', pady=(10, 0))
+        ttk.Label(nbox, text='Personal API key (optional; lets the Mod Library ask Nexus for new versions). On '
+                             'nexusmods.com: account settings, "API Keys", Personal API Key.', style='Hint.TLabel',
+                  wraplength=380, justify='left').pack(anchor='w')
+        nkey = tk.StringVar(value=self.settings.get('nexus_api_key', ''))
+        ttk.Entry(nbox, textvariable=nkey, width=48, show=u'\u2022').pack(fill='x', pady=(4, 0))
 
         def ok():
             new = mode.get()
+            if nkey.get().strip() != self.settings.get('nexus_api_key', ''):
+                self.settings['nexus_api_key'] = nkey.get().strip()
+                self._save_settings()
             d.destroy()
             if new == before:
                 return
@@ -2522,6 +2533,15 @@ class App(object):
         menu.add_command(label='Installed: %s %s' % (m['name'], m.get('version', '')), state='disabled')
         menu.add_separator()
         found = self._mod_versions(m)
+        lib = self._library()
+        key, entry = lib.versions_of(m['name']) if lib else (None, None)
+        seen = set(v[0] for v in found)
+        for v in reversed((entry or {}).get('versions', [])):
+            if v['version'] == m.get('version', '') or v['version'] in seen:
+                continue
+            seen.add(v['version'])
+            menu.add_command(label=u'Switch to version %s   (Mod Library, %s)' % (v['version'] or '?', v['added']),
+                             command=lambda k=key, sg=v['sig']: self._install_from_library(k, sg, m['package']))
         for ver, name, path, date in sorted(found, key=lambda v: v[3], reverse=True):
             label = u'Switch to version %s   (%s, %s)' % (ver or '?', os.path.basename(path), date)
             menu.add_command(label=label, command=lambda p=path: self._update_mod(m['package'], p))
@@ -2534,6 +2554,257 @@ class App(object):
             menu.tk_popup(x, y)
         finally:
             menu.grab_release()
+
+    # ---------------------------------------------------------------- Mod Library
+    def _library(self):
+        if getattr(self, '_lib', None) is None:
+            try:
+                self._lib = library.Library(os.path.join(settings_dir(), 'library'))
+            except Exception as ex:
+                self.log('Mod Library could not be opened: %s' % ex)
+                self._lib = None
+        return self._lib
+
+    def _game_kind(self):
+        try:
+            return detect_game(self.index.root, list(self.index.archives)) or '' if self.index else ''
+        except Exception:
+            return ''
+
+    def _library_keep(self, path):
+        lib = self._library()
+        if not lib or not path or not os.path.exists(path):
+            return
+        try:
+            key, v, new = lib.add(path, self._game_kind())
+            if new:
+                self.log('Mod Library: kept "%s" %s.' % (v['name'], v['version']))
+        except Exception as ex:
+            self.log('Mod Library: could not keep %s (%s)' % (os.path.basename(path), ex))
+
+    def _install_from_library(self, key, sig, replace_pkg=None):
+        lib = self._library()
+        v = lib.find(key, sig)
+        out = os.path.join(self._av_dir() if hasattr(self, '_av_dir') else settings_dir(),
+                           re.sub(r'[^A-Za-z0-9._-]+', '_', '%s %s' % (v['name'], v['version'])).strip('_') + '.zip')
+        lib.build_zip(key, sig, out)
+        if replace_pkg:
+            self._update_mod(replace_pkg, out)
+        else:
+            self.install_mod(out)
+
+    def library_window(self):
+        lib = self._library()
+        if lib is None:
+            return
+        d = tk.Toplevel(self.root)
+        d.title('Mod Library')
+        d.geometry('980x560')
+        f = ttk.Frame(d, padding=10)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text='Every version of every mod you install is kept here, each file stored once. Install or '
+                          'switch versions from here, and clear old downloads.', wraplength=940,
+                  justify='left').pack(anchor='w')
+        statv = tk.StringVar()
+        ttk.Label(f, textvariable=statv, style='Hint.TLabel').pack(anchor='w', pady=(2, 6))
+        box = self._scrolled_box(f)
+        tv = ttk.Treeview(box, columns=('game', 'version', 'added', 'size', 'nexus'), selectmode='browse')
+        for c, w, t in (('#0', 380, 'Mod'), ('game', 60, 'Game'), ('version', 80, 'Version'), ('added', 130, 'Added'),
+                        ('size', 80, 'Size'), ('nexus', 200, 'Nexus')):
+            tv.heading(c, text=t)
+            tv.column(c, width=w, stretch=(c == '#0'))
+        self._add_scrollbars(box, tv)
+        box.pack(fill='both', expand=True)
+        rows = {}
+
+        def fill():
+            sel = tv.selection()
+            keep = rows.get(sel[0]) if sel else None
+            tv.delete(*tv.get_children())
+            rows.clear()
+            for key in sorted(lib.data['mods'], key=lambda k: lib.data['mods'][k]['name'].lower()):
+                mod = lib.data['mods'][key]
+                vs = mod['versions']
+                top = tv.insert('', 'end', text=mod['name'], open=False,
+                                values=(mod.get('game', ''), '%d version%s' % (len(vs), '' if len(vs) == 1 else 's'),
+                                        vs[-1]['added'] if vs else '', '', mod.get('nexus', '')))
+                rows[top] = (key, None)
+                for v in reversed(vs):
+                    iid = tv.insert(top, 'end', text='%s %s' % (v['name'], v['version']),
+                                    values=('', v['version'], v['added'], human_size(v.get('size', 0)), ''))
+                    rows[iid] = (key, v['sig'])
+                    if keep == (key, v['sig']):
+                        tv.item(top, open=True)
+                        tv.selection_set(iid)
+            n, nv, logical, stored = lib.stats()
+            statv.set('%d mods, %d versions: %s of mod files stored in %s.' % (n, nv, human_size(logical),
+                                                                                human_size(stored)))
+        fill()
+
+        def picked():
+            sel = tv.selection()
+            return rows.get(sel[0]) if sel else None
+
+        def install():
+            p = picked()
+            if not p:
+                return
+            key, sig = p
+            mod = lib.data['mods'][key]
+            sig = sig or mod['versions'][-1]['sig']
+            inst = [m for m in (self.mods.installed if self.mods else [])
+                    if library.base_name(m['name']) == key]
+            if not self.mods:
+                messagebox.showinfo(APP_NAME, 'Open the game folder first.', parent=d)
+                return
+            self._install_from_library(key, sig, inst[0]['package'] if inst else None)
+
+        def save_zip():
+            p = picked()
+            if not p:
+                return
+            key, sig = p
+            mod = lib.data['mods'][key]
+            v = lib.find(key, sig or mod['versions'][-1]['sig'])
+            out = filedialog.asksaveasfilename(parent=d, title='Save as', defaultextension='.zip',
+                                               initialfile=re.sub(r'[^A-Za-z0-9 ._-]+', '', '%s %s' % (
+                                                   v['name'], v['version'])).strip() + '.zip')
+            if out:
+                lib.build_zip(key, v['sig'], out)
+                self.log('Mod Library: saved %s' % out)
+
+        def delete():
+            p = picked()
+            if not p:
+                return
+            key, sig = p
+            mod = lib.data['mods'][key]
+            what = 'all %d versions of "%s"' % (len(mod['versions']), mod['name']) if sig is None else \
+                '"%s" %s' % (mod['name'], lib.find(key, sig)['version'])
+            if not messagebox.askyesno(APP_NAME, 'Remove %s from the Mod Library?\n\nInstalled mods are not '
+                                       'affected.' % what, parent=d):
+                return
+            for v in (list(mod['versions']) if sig is None else [lib.find(key, sig)]):
+                lib.remove_version(key, v['sig'])
+            fill()
+
+        def import_downloads():
+            folders = [os.path.join(os.path.expanduser('~'), 'Downloads'), self.settings.get('mod_dir')]
+            found = library.scan_for_packages(folders)
+            if not found:
+                messagebox.showinfo(APP_NAME, 'No mod packages (.zip with a ModInfo.ini) found in Downloads or '
+                                    'your mod folder.', parent=d)
+                return
+            added, known = [], []
+            for path in found:
+                try:
+                    _k, v, new = lib.add(path, self._game_kind())
+                    (added if new else known).append(path)
+                except Exception as ex:
+                    self.log('Mod Library: skipped %s (%s)' % (path, ex))
+            fill()
+            gone = added + known
+            msg = '%d new version%s added, %d already in the library.' % (len(added), '' if len(added) == 1 else 's',
+                                                                          len(known))
+            if gone and messagebox.askyesno(APP_NAME, msg + '\n\nAll %d of these .zip files are now safely in the '
+                                            'library. Delete them from Downloads / your mod folder to free %s?'
+                                            % (len(gone), human_size(sum(os.path.getsize(p) for p in gone))),
+                                            parent=d):
+                for p in gone:
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+                self.log('Mod Library: deleted %d imported downloads.' % len(gone))
+            else:
+                self.log('Mod Library: ' + msg)
+
+        def add_file():
+            for path in filedialog.askopenfilenames(parent=d, title='Add mod packages',
+                                                    filetypes=[('Mod package', '*.zip')]) or ():
+                try:
+                    lib.add(path, self._game_kind())
+                except Exception as ex:
+                    messagebox.showerror(APP_NAME, '%s:\n%s' % (os.path.basename(path), ex), parent=d)
+            fill()
+
+        def set_nexus():
+            p = picked()
+            if not p:
+                return
+            key = p[0]
+            mod = lib.data['mods'][key]
+            dd = tk.Toplevel(d)
+            dd.title('Nexus page')
+            ff = ttk.Frame(dd, padding=10)
+            ff.pack(fill='both', expand=True)
+            ttk.Label(ff, text='Nexus Mods page of "%s" (for example https://www.nexusmods.com/'
+                               'battlefieldbadcompany2/mods/71):' % mod['name'], wraplength=520).pack(anchor='w')
+            ev = tk.StringVar(value=mod.get('nexus', ''))
+            ttk.Entry(ff, textvariable=ev, width=70).pack(fill='x', pady=6)
+
+            def ok():
+                url = ev.get().strip()
+                if url and not library.NEXUS_RE.search(url):
+                    messagebox.showerror(APP_NAME, 'That is not a Nexus Mods mod page link.', parent=dd)
+                    return
+                lib.set_nexus(key, url)
+                dd.destroy()
+                fill()
+            ttk.Button(ff, text='Save', command=ok).pack(side='right')
+            dd.transient(d)
+            dd.grab_set()
+
+        def open_nexus():
+            p = picked()
+            url = lib.data['mods'][p[0]].get('nexus') if p else ''
+            if url:
+                webbrowser.open(url)
+            elif p:
+                g = library.NEXUS_GAMES.get(lib.data['mods'][p[0]].get('game', ''), 'battlefieldbadcompany2')
+                webbrowser.open('https://www.nexusmods.com/%s/search/?gsearch=%s' % (
+                    g, lib.data['mods'][p[0]]['name'].replace(' ', '+')))
+
+        def check_nexus():
+            key_ = self.settings.get('nexus_api_key', '')
+            if not key_:
+                messagebox.showinfo(APP_NAME, 'Checking Nexus for new versions needs your personal API key: on '
+                                    'nexusmods.com open your account settings, "API Keys", and copy the Personal '
+                                    'API Key into App Settings... > Nexus API key. Without it, "Open Nexus Page" '
+                                    'still works.', parent=d)
+                return
+            linked = [(k, m) for k, m in lib.data['mods'].items() if m.get('nexus')]
+
+            def work():
+                out = []
+                for k, m in linked:
+                    try:
+                        ver, _n, _u = lib.nexus_latest(m['nexus'], key_)
+                        out.append((m['name'], m['versions'][-1]['version'], ver))
+                    except Exception as ex:
+                        out.append((m['name'], m['versions'][-1]['version'], 'error: %s' % ex))
+                return out
+
+            def done(out):
+                self.status_var.set('Ready')
+                lines = ['%s: you have %s, Nexus has %s%s' % (n, have, new, '  <- newer' if
+                         library.Library.is_newer(new, have) else '') for n, have, new in out]
+                messagebox.showinfo(APP_NAME, '\n'.join(lines) or 'No mods are linked to a Nexus page yet.', parent=d)
+            self._run('Checking Nexus...', work, done)
+
+        b1 = ttk.Frame(f, padding=(0, 8, 0, 0))
+        b1.pack(fill='x')
+        for text, cmd in (('Install / Switch to This Version', install), ('Save as .zip...', save_zip),
+                          ('Remove', delete)):
+            ttk.Button(b1, text=text, command=cmd).pack(side='left', padx=(0, 4))
+        for text, cmd in (('Import from Downloads...', import_downloads), ('Add Files...', add_file)):
+            ttk.Button(b1, text=text, command=cmd).pack(side='right', padx=(4, 0))
+        b2 = ttk.Frame(f, padding=(0, 6, 0, 0))
+        b2.pack(fill='x')
+        for text, cmd in (('Set Nexus Page...', set_nexus), ('Open Nexus Page', open_nexus),
+                          ('Check Nexus for New Versions', check_nexus)):
+            ttk.Button(b2, text=text, command=cmd).pack(side='left', padx=(0, 4))
+        ttk.Button(b2, text='Close', command=d.destroy).pack(side='right')
 
     def update_mod_pick(self):
         """Update Mod... button: pick the new version for the selected mod."""
@@ -2590,6 +2861,7 @@ class App(object):
             else:
                 name, n, missing, secs = res
                 skipped = box.get('skipped', 0)
+                self._library_keep(path)
                 self.log('Updated "%s" to "%s": %d archive%s rewritten%s in %.0f s.'
                          % (name_before, name, n - skipped, '' if n - skipped == 1 else 's',
                             ', %d already right' % skipped if skipped else '', secs))
@@ -2617,6 +2889,7 @@ class App(object):
                     pass
             self.status_var.set('Ready')
             self.log('Installed "%s": %d archives changed.' % (self.mods.installed[-1]['name'], len(rels)))
+            self._library_keep(path)
             for m in missing:
                 self.log('  not found in this game, skipped: %s' % m)
             self._fill_mods()

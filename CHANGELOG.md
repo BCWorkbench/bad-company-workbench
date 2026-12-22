@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0
+- **Mod Library** (Mods tab, "Mod Library..."): every version of every mod you install is kept in one place, and each file is stored only once, so many versions of a mod cost little more than one (seven test versions: 357 MB of zips stored in 124 MB). Install or switch to any version from there, save one back out as a .zip, or remove versions.
+  - **Import from Downloads...** takes in every mod .zip in Downloads and your mod folder, then offers to delete those downloads to free the space.
+  - Mods you install or update are kept in the library automatically. The Mods tab's Update drop-down lists the library's versions too.
+  - **Nexus Mods**: link each mod to its Nexus page (read from the mod's ModInfo Link when it has one), open the page, and with your personal Nexus API key (App Settings) check all linked mods for newer versions. Works for BC2, BC1 and 1943 mods.
+
 ## 0.20.1
 - **Dev Window drag and drop fixed**: dropping onto the Dev Window no longer closes Workbench. Big folders (over 200 files) are added as one row and their files are listed while uploading, so dropping a whole folder is quick.
 - **Sounds with several variations** (for example a gun's shot) now play every variation one after another; the info line says how many.
