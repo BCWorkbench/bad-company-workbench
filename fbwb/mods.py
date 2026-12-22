@@ -501,6 +501,13 @@ class ModManager(object):
                 continue
             hit = lookup.get(disp.lower())
             stored, typ = hit if hit else display_to_stored(disp, types)
+            # the same file may be spelled differently in this archive (e.g. Package ".../Shaders/" vs Dist
+            # ".../shaders/"): use this archive's own spelling, so the file is replaced and not added twice
+            low = stored.lower()
+            for n, t, sz in self.index.archives.get(rel, ()):
+                if n.lower() == low and t == typ:
+                    stored = n
+                    break
             plan.setdefault(rel, {})[stored] = (typ, data)
         want = []
         for disp in pkg.patches:
