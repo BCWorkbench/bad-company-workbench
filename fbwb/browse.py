@@ -84,15 +84,16 @@ class ExtraTabs(object):
         """Opening the Weapons, Vehicles, Assets, Campaign or Multiplayer tab lists it (once per game)."""
         try:
             cur = self.nb.select()
-            if getattr(self, 'gnb', None) is not None and cur and str(self.gnb).startswith(cur + '.'):
-                cur = self.gnb.select()          # inside Weapons & Vehicles: the small tab showing
+            for inner in (getattr(self, 'gnb', None), getattr(self, 'onb', None)):
+                if inner is not None and cur and str(inner).startswith(cur + '.'):
+                    cur = inner.select()         # inside a tab with small tabs: the one showing
         except Exception:
             return
         if not cur or not self.app.index:
             return
         jobs = ((self.wtree, self.list_weapons), (self.vtree, self.list_vehicles), (self.atree, self.list_assets),
                 (self.ctree, lambda: self.list_levels('campaign')), (self.mtree, lambda: self.list_levels('multiplayer')),
-                (self.avtree, self.list_media))
+                (self.avtree, self.list_media), (self.otree, self.list_other))
         for tree, job in jobs:
             if str(tree.winfo_toplevel()) and str(tree).startswith(cur + '.') and not tree.get_children():
                 if getattr(self, '_auto_' + str(id(tree)), None) == id(self.app.index):
@@ -275,9 +276,20 @@ class ExtraTabs(object):
             'Vehicles', (('kind', 70), ('campaign', 230), ('multiplayer', 230)), ('Vehicle', 230),
             (('Reload List', self.list_vehicles),),
             'Open this tab to see every vehicle and which campaign and multiplayer levels have it.', nb=self.gnb)
+        # Other Assets: characters, plants, buildings, props, effects... (everything but weapons and vehicles),
+        # the files by type, and the unused-content finder
+        o = ttk.Frame(self.nb)
+        self.nb.add(o, text='Other Assets')
+        self.onb = ttk.Notebook(o)
+        self.onb.pack(fill='both', expand=True)
+        self.onb.bind('<<NotebookTabChanged>>', lambda e: self._auto_list(), add='+')
+        self.otree, self.oinfo = self._tab(
+            'By Kind', (('files', 80), ('size', 90)), ('Kind', 330), (('Reload List', self.list_other),),
+            'Open this tab to see the game\'s other assets by what they are: characters, plants and trees, '
+            'buildings, props, effects, terrain and sky, menus. Weapons and vehicles have their own tab.', nb=self.onb)
         self.atree, self.ainfo = self._tab(
-            'Assets', (('files', 80), ('size', 90)), ('Kind', 330),
-            (('Reload List', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT, nb=self.gnb)
+            'By File Type', (('files', 80), ('size', 90)), ('Kind', 330),
+            (('Reload List', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT, nb=self.onb)
         self.ctree, self.cinfo = self._tab(
             'Campaign', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
             (('Reload List', lambda: self.list_levels('campaign')),),
@@ -290,11 +302,7 @@ class ExtraTabs(object):
             'Unused', (('kind', 130), ('info', 330)), ('File', 330),
             (('Find Unused Content', self.find_unused), ('Save Report...', self.save_unused)),
             'Click "Find Unused Content" to look for files nothing refers to (possible cut content) and '
-            'references to files that are not in the game. These are leads, not proof.')
-        try:                                     # kept for reports, but no longer a tab of its own (simpler)
-            self.nb.hide(self.utree.master.master)
-        except Exception:
-            pass
+            'references to files that are not in the game. These are leads, not proof.', nb=self.onb)
         self.avtree, self.avinfo = self._tab(
             'Sounds & Videos', (('kind', 90), ('size', 90)), ('File', 380),
             (('Reload List', self.list_media),),
@@ -303,7 +311,7 @@ class ExtraTabs(object):
 
     def reset(self):
         """A different game was opened: empty every tab."""
-        for tree in (self.wtree, self.vtree, self.atree, self.ctree, self.mtree, self.utree, self.avtree):
+        for tree in (self.wtree, self.vtree, self.atree, self.ctree, self.mtree, self.utree, self.avtree, self.otree):
             self._clear(tree)
         self.lazy.clear()
         self.weapon_list = None
@@ -644,6 +652,54 @@ class ExtraTabs(object):
                 ('\n\nCompared with: %s.' % ', '.join(l for l, _o in others)) if others else
                 '\n\nShow Assets on another game tab too, and the report will compare the games.')):
             app._open_path(out)
+
+    OTHER_KINDS = (
+        ('Characters', r'^characters/|/characters?/|soldier|/head|/face'),
+        ('Plants and trees', r'vegetation|foliage|/trees?/|tree_|/plants?/|bush|grass|palm|undergrowth|overgrowth'),
+        ('Buildings', r'building|house|architecture|/structures?/|bridge|bunker|hangar|church|tower|wall'),
+        ('Terrain and sky', r'terrain|/sky|skydome|skybox|water|/rocks?/|cliff'),
+        ('Effects', r'^fx/|^effects/|/fx/|particle|explosion|smoke|debris|decal'),
+        ('Menus and HUD', r'^menu|^ui/|/ui/|/hud|awards/|loading'),
+        ('Animations', r'^animations/|animtree|/anims?/'),
+        ('Props and objects', r'^objects/|/props?/|/objects/'),
+    )
+    NOT_OTHER = r'(?i)(^|/)objects/(weapons|vehicles)/|/handheld/|^animations/weapons/|^sound/|^levels/[^/]+/sound'
+
+    def list_other(self):
+        """Other Assets > By Kind: every asset that is not a weapon or vehicle, by what it is."""
+        if not self._need_game():
+            return
+        import re as _re
+        idx = self.app.index
+        human = self.labels[3]
+        kinds = [(label, _re.compile(rx, _re.I)) for label, rx in self.OTHER_KINDS]
+        skip = _re.compile(self.NOT_OTHER)
+        groups = {}
+        for rel, files in idx.archives.items():
+            for name, typ, size in files:
+                if typ in ('*deleted*',) or typ == '<non-resource>' and not name.lower().endswith('.dbx'):
+                    continue
+                k = name.replace('\\', '/').lower()
+                if skip.search(k):
+                    continue
+                for label, rx in kinds:
+                    if rx.search(k):
+                        bucket = groups.setdefault(label, {})
+                        if k not in bucket:
+                            bucket[k] = (name, rel, size)
+                        break
+        t = self.otree
+        self._clear(t)
+        total = 0
+        for label, _rx in self.OTHER_KINDS:
+            files = groups.get(label)
+            if not files:
+                continue
+            total += len(files)
+            node = self._add(t, '', label, (len(files), human(sum(x[2] for x in files.values()))))
+            self._folders_later(t, node, files)
+        self.oinfo.set('%d files in %d kinds. Open a kind, then a folder, to see its files; click one to preview it.'
+                       % (total, len(groups)))
 
     def _folders_later(self, tree, node, files):
         human = self.labels[3]

@@ -1,5 +1,10 @@
-## Bad Company Workbench 0.25.1
+## Bad Company Workbench 0.26.0
 
+- **New tab order**: Game Files, Mods, Weapons & Vehicles, Other Assets, Campaign, Multiplayer, Sounds & Videos.
+- **Other Assets** (new): everything that isn't a weapon or vehicle, by what it is: characters, plants and trees, buildings, terrain and sky, effects, menus and HUD, animations, props. Its small tabs also hold **By File Type** (the old Assets list) and **Unused** (the cut-content finder).
+- **Search tab only when you search**: Find files (top right) opens it with the results, and **Close Results ✕** puts it away again.
+
+### Also in 0.25.1
 - **Simpler tabs**: the Unused tab is gone.
 
 ### Also in 0.25.0

@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.25.1'
+VERSION = '0.26.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -393,6 +393,11 @@ class App(object):
         rbox.pack(fill='both', expand=True)
         ttk.Button(rbar, text='Save List...', command=self.save_results).pack(side='left', pady=(4, 0))
         ttk.Button(rbar, text='Copy List', command=self.copy_results).pack(side='left', padx=(4, 0), pady=(4, 0))
+        # the Search tab only shows while there are results (Find files, top right); Close hides it again
+        ttk.Button(rbar, text=u'Close Results \u2715', command=lambda: (self.left_tabs.select(0),
+                                                                        self.left_tabs.hide(sf))).pack(
+            side='right', pady=(4, 0))
+        self._search_frame = sf
         rmenu = tk.Menu(self.root, tearoff=0)
         rmenu.add_command(label='Copy file name', command=lambda: self._copy_result_field(1))
         rmenu.add_command(label='Copy archive path', command=lambda: self._copy_result_field(0))
@@ -509,6 +514,7 @@ class App(object):
 
         # Weapons, Vehicles, Assets, Campaign, Multiplayer, Unused
         self.extra = browse.ExtraTabs(self, left, (detect_game, game_label, settings_dir, human_size))
+        left.hide(self._search_frame)
 
         # right: details + actions + preview
         right = ttk.Frame(top)
@@ -1302,7 +1308,8 @@ class App(object):
             iid = self.results.insert('', 'end', values=(e.display_name.split('/')[-1], arc,
                                                          friendly_type(name, typ), human_size(size)))
             self._result_rows[iid] = (arc, name, typ, size)
-        self.left_tabs.select(1)
+        self.left_tabs.add(self._search_frame)
+        self.left_tabs.select(self._search_frame)
         archives = len(set(h[0] for h in hits))
         self.log('%s: %d files in %d archives%s' % (label, len(hits), archives,
                                                    ' (showing the first 5000)' if len(hits) >= 5000 else ''))
