@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import library, media, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
+from . import library, media, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.21.0'
+VERSION = '0.22.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -519,6 +519,7 @@ class App(object):
             ttk.Radiobutton(mediabar, text=label, value=val, variable=self.preview_mode, style='Toolbutton',
                             command=self._preview_mode_changed).pack(side='left', padx=(0, 2))
         self.btn_media_save = ttk.Button(mediabar, text='Save as PNG...', command=self.save_media)
+        self.btn_media_wav = ttk.Button(mediabar, text='Replace with WAV...', command=self.replace_sound)
         self.media_note = tk.StringVar()
         ttk.Label(mediabar, textvariable=self.media_note, style='Hint.TLabel').pack(side='left', padx=(8, 0))
         self._media_target = None
@@ -1769,6 +1770,8 @@ class App(object):
         self._media_target = (arc, name, typ)
         self._hide_media()
         self.media_note.set('')
+        if arc != LOOSE and typ == 'Wave':
+            self.btn_media_wav.pack(side='right', padx=(4, 0))
         if self.preview_mode.get() == 'media':
             token = self.current        # wait a moment: quick clicking through files decodes only the last one
             self.root.after(150, lambda: self.current is token and self.show_media())
@@ -1785,6 +1788,7 @@ class App(object):
         self._av_stop()
         self.media_view.pack_forget()
         self.btn_media_save.pack_forget()
+        self.btn_media_wav.pack_forget()
         if not self.text_box.winfo_ismapped():
             self.text_box.pack(fill='both', expand=True)
 
@@ -1939,6 +1943,8 @@ class App(object):
             wav, pk, secs, info, name = val
             self._media_result = ('sound', wav, name)
             self.btn_media_save.configure(text='Save as WAV...')
+            if self.current and self.current[0] != LOOSE:
+                self.btn_media_wav.pack(side='right', padx=(4, 0))
 
             def play():
                 self._av_stop()
@@ -1995,6 +2001,51 @@ class App(object):
             if self.settings.get('autoplay', True):
                 play()
         self.btn_media_save.pack(side='right')
+
+    def replace_sound(self):
+        """Replaces a sound effect's audio with a WAV, in every copy of it (recorded on the Mods tab)."""
+        if not self.current or self.current[0] == LOOSE or not self.mods:
+            return
+        arc, name, typ, size = self.current
+        try:
+            data = self._media_bytes(arc, name)
+            info = xas.check(data)
+        except Exception as ex:
+            messagebox.showinfo(APP_NAME, str(ex))
+            return
+        disp = fbrb.Entry(name, typ, 0, 0, size).display_name
+        shown = disp.split('/')[-1]
+        wav = filedialog.askopenfilename(title='WAV to use for %s' % shown, filetypes=[('WAV sound', '*.wav')],
+                                         initialdir=self.settings.get('replace_dir') or None)
+        if not wav:
+            return
+        self.settings['replace_dir'] = os.path.dirname(wav)
+        lens = ', '.join('%.2f s' % (n / float(rate)) for _c, rate, n in info)
+        copies = [h for h in self.index.copies_of(name) if h[2] == typ]
+        if not messagebox.askyesno(APP_NAME, 'Replace the sound of %s with\n  %s?\n\nIt has %d variation%s (%s): '
+                                   'each gets your sound, cut or padded with silence to that length. %d cop%s in '
+                                   'the game change. This is recorded on the Mods tab as "Manual: %s", so you can '
+                                   'uninstall it there.' % (shown, os.path.basename(wav), len(info),
+                                                           '' if len(info) == 1 else 's', lens, len(copies),
+                                                           'y' if len(copies) == 1 else 'ies', shown)):
+            return
+        tmpdir = os.path.join(settings_dir(), 'manual_sound_%d' % int(time.time()))
+
+        def work():
+            new = xas.replace_with_wav(data, wav)
+            os.makedirs(tmpdir)
+            out = os.path.join(tmpdir, shown)
+            with open(out, 'wb') as fh:
+                fh.write(new)
+            pkg = os.path.join(settings_dir(), 'manual_%d.zip' % int(time.time()))
+            mods.create_package(pkg, 'Manual: %s' % shown, [(disp, out)], version='')
+            return pkg
+
+        def done(pkg):
+            self.status_var.set('Ready')
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            self._install_package(pkg, remove_after=True)
+        self._run('Encoding %s...' % os.path.basename(wav), work, done)
 
     def save_media(self):
         if not self._media_result:

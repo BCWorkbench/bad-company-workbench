@@ -1,5 +1,9 @@
-## Bad Company Workbench 0.21.0
+## Bad Company Workbench 0.22.0
 
+- **Replace a sound with your own WAV**: select a sound (Sounds & Videos tab, or any Wave file) and press **Replace with WAV...**. Workbench encodes your WAV in the game's own EA-XAS format, fits it to each variation's length, and installs it in every copy as an uninstallable "Manual" change. Works for effects and weapon sounds; music and long speech (EALayer3) not yet.
+- **Patches can be limited to some archives**: an `only: levels/sp_` line in a `.dbx.patch` applies it to the campaign's copies only, leaving multiplayer files alone. Used by the new Rapid Trigger (SP) mod.
+
+### Also in 0.21.0 (Mod Library)
 - **Mod Library** (Mods tab, "Mod Library..."): every version of every mod you install is kept in one place, and each file is stored only once, so many versions of a mod cost little more than one (seven test versions: 357 MB of zips stored in 124 MB). Install or switch to any version from there, save one back out as a .zip, or remove versions.
   - **Import from Downloads...** takes in every mod .zip in Downloads and your mod folder, then offers to delete those downloads to free the space.
   - Mods you install or update are kept in the library automatically. The Mods tab's Update drop-down lists the library's versions too.

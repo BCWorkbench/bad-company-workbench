@@ -338,6 +338,8 @@ def parse_patch(text):
     set: <field name>        then the next line   to: <value>          sets <field name="...">value</field>
     add after block: <text>  then several lines   line: <xml line>     adds a whole list entry (e.g. a <complex>
                              block) after the last entry containing <text>; it must look like that entry
+    only: <text>             applies the patch only to copies in archives whose path contains <text> (e.g.
+                             "levels/sp_" for the campaign); several only: lines mean any of them
     Blank lines and lines starting with # are ignored.
     """
     ops, pending = [], None
@@ -348,6 +350,9 @@ def parse_patch(text):
         key, _, val = line.partition(':')
         key = key.strip().lower()
         val = val[1:] if val.startswith(' ') else val
+        if key == 'only' and not pending:
+            ops.append(('only', val.strip().lower().replace('\\', '/'), None))
+            continue
         if key in ('replace', 'add after', 'set', 'add after block'):
             if pending:
                 raise PatchError('"%s:" has no matching next line' % pending[0])
@@ -366,7 +371,7 @@ def parse_patch(text):
             raise PatchError('cannot read this patch line: %s' % line)
     if pending:
         raise PatchError('"%s:" has no matching next line' % pending[0])
-    if not ops:
+    if not [o for o in ops if o[0] != 'only']:
         raise PatchError('the patch has no edits')
     return ops
 
@@ -386,6 +391,8 @@ def apply_patch(data, ops):
     doc = dbxedit.Doc(data)
     text = doc.xml()
     for kind, find, new in ops:
+        if kind == 'only':
+            continue
         if kind == 'set':
             pat = re.compile(r'(<field name="%s">)[^<]*(</field>)' % re.escape(find.strip()))
             if not pat.search(text):
@@ -522,10 +529,11 @@ class ModManager(object):
                 continue
             stored, typ = hit
             ops = parse_patch(text)
+            only = [o[1] for o in ops if o[0] == 'only']
             done = 0
             same = {}                     # copies are usually identical: patch each distinct original once
             for rel, n, t, s in self.index.copies_of(stored):
-                if t != typ:
+                if t != typ or (only and not any(o in rel.lower() for o in only)):
                     continue
                 try:
                     orig = self._original_bytes(rel, stored)
