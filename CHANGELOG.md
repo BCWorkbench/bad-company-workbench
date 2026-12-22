@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1
+- **Patches now reach files another mod added**: for example Rapid Trigger (SP) on the silenced AN-94's own firing copy. Install the patching mod below the one that adds the file.
+- **Dev Window asks are simpler**: the button shows **"Claude asks: ..."** in yellow when I have a request for this game, and **"No new asks"** (greyed out) when I don't.
+
 ## 0.23.0
 - **Mod updates from the research archive**: mods I build for you are put in your research archive, and Workbench checks it when the Mods tab fills (or press **Check for Updates**). A mod with a newer version there shows **"⬆ x available"** in yellow in its Update cell, and **Update All (n)** appears on the Mods bar: one click downloads and installs every update, no more downloading zips by hand. The Update drop-down lists the archive's versions too.
 

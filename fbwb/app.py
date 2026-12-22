@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.23.0'
+VERSION = '0.23.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -3873,6 +3873,10 @@ class App(object):
             for row in lists.get(tag, []):
                 add(*row)
             show_total()
+            try:
+                show_ask()
+            except NameError:
+                pass
 
         def add_selected():
             if not self.current:
@@ -3978,6 +3982,41 @@ class App(object):
             notev.set('Reading what you dropped...')
             poll()
 
+        def read_ask():
+            """Claude's current request for this game (requests.json in the research archive), or None."""
+            try:
+                c = research.Client(research.get_token())
+                r = c.call('GET', '/repos/%s/%s/contents/requests.json' % (c.login(), research.REPO_NAME),
+                           ok404=True)
+                req = json.loads(base64.b64decode(r['content']).decode('utf-8')) if r else None
+            except Exception:
+                req = None
+            kind = detect_game(self.index.root, list(self.index.archives)) if self.index else None
+            ask = ((req or {}).get('games') or {}).get(kind or '')
+            return ask if ask and any(ask.get(k) for k in ('archives', 'archives_with', 'files', 'mods')) else None
+
+        def show_ask():
+            """The ask button: yellow 'Claude asks: ...' when there is a request, else 'No new asks'."""
+            box = []
+
+            def got():
+                if box:
+                    if not d.winfo_exists():
+                        return
+                    ask = box[0]
+                    if ask:
+                        ask_btn.configure(text=u'Claude asks: %s' % (ask.get('title') or 'files'),
+                                          style='Update.TButton', state='normal')
+                        notev.set(ask.get('note') or '')
+                    else:
+                        ask_btn.configure(text='No new asks', style='TButton', state='disabled')
+                elif d.winfo_exists():
+                    d.after(300, got)
+            t = threading.Thread(target=lambda: box.append(read_ask()))
+            t.daemon = True
+            t.start()
+            got()
+
         def add_suggested():
             if not self.index:
                 messagebox.showinfo(APP_NAME, 'Open a game first.', parent=d)
@@ -3986,21 +4025,10 @@ class App(object):
             notev.set('Reading what Claude asks for...')
 
             def work():
-                req = None
-                try:
-                    c = research.Client(research.get_token())
-                    r = c.call('GET', '/repos/%s/%s/contents/requests.json' % (c.login(), research.REPO_NAME),
-                               ok404=True)
-                    if r:
-                        req = json.loads(base64.b64decode(r['content']).decode('utf-8'))
-                except Exception:
-                    req = None
-                kind = detect_game(self.index.root, list(self.index.archives))
-                ask = ((req or {}).get('games') or {}).get(kind or '')
+                ask = read_ask()
                 if ask:
                     return ask.get('note') or '', self._request_picks(ask), 'Claude\'s request', ask.get('mods')
-                picks, why = self._research_suggestions()
-                return '', [rel for rel, _r in picks], why, None
+                return 'No new asks right now.', [], 'no request', None
 
             def done(res):
                 if not d.winfo_exists() or cur['tag'] != tag:
@@ -4039,7 +4067,9 @@ class App(object):
                     d.after(200, poll)
             poll()
 
-        ttk.Button(top, text='Suggested', command=add_suggested).pack(side='left', padx=(0, 8))
+        ask_btn = ttk.Button(top, text='Checking for asks...', command=add_suggested, state='disabled')
+        ask_btn.pack(side='left', padx=(0, 8))
+        d.after(200, show_ask)
         for text, cmd in (('Selected File', add_selected), ("Selected File's Archive", add_archive),
                           ('Folder...', add_folder), ('Reports and Log', add_reports), ('Files...', add_files)):
             ttk.Button(top, text=text, command=cmd).pack(side='left', padx=(0, 4))

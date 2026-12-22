@@ -580,7 +580,16 @@ class ModManager(object):
         except (IOError, OSError):
             pass
         a = fbrb.Archive(path)
-        data = a.read(a.find(stored))
+        try:
+            data = a.read(a.find(stored))
+        except Exception:
+            # not in the unmodded game: a file another installed mod added (for example a weapon copy a mod
+            # makes), so the patch goes on top of that mod's version as it is in the game now
+            live = self.index.full_path(rel)
+            if os.path.abspath(live) == os.path.abspath(path):
+                raise
+            a = fbrb.Archive(live)
+            return a.read(a.find(stored))
         self._store_orig(cpath, data)
         return data
 
