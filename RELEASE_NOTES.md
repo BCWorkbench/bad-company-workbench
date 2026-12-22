@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.26.2
+## Bad Company Workbench 0.26.3
 
+- **Tab order**: Game Files, Mods, Weapons & Vehicles, Other Assets, Campaign, Multiplayer, Sounds & Videos.
+
+### Also in 0.26.2
 - **Telling Claude an upload is done**: when the Dev Window finishes sending, Workbench leaves a note in the research archive (uploads/latest.json) listing what arrived, and copies a short message ("Upload finished: ...") to the clipboard. Paste it in the chat and Claude knows exactly what came in.
 
 ### Also in 0.26.1

@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.2'
+VERSION = '0.26.3'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -516,7 +516,6 @@ class App(object):
         # Weapons, Vehicles, Assets, Campaign, Multiplayer, Unused
         self.extra = browse.ExtraTabs(self, left, (detect_game, game_label, settings_dir, human_size))
         left.hide(self._search_frame)
-        left.insert(1, self.extra.onb.master)      # Other Assets right after Game Files
 
         # right: details + actions + preview
         right = ttk.Frame(top)
