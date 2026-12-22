@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.25.1
+- **Simpler tabs**: the Unused tab is gone.
+
 ## 0.25.0
 - **Performance overlay and frame-rate cap** (Game Settings > Performance): frames per second, a frame-time graph, GPU load and video memory drawn in the game's corner, plus a frame-rate cap, which Bad Company 2 can't do on its own. It uses DXVK (free, open source; needs a Vulkan 1.3 card). Workbench downloads it once and puts it next to BFBC2Game.exe. Turn everything off to take it out again; any DLLs that were there before are put back.
 - **Refresh rate** is its own choice under Resolution, listing the rates your monitor offers at that size.

@@ -291,6 +291,10 @@ class ExtraTabs(object):
             (('Find Unused Content', self.find_unused), ('Save Report...', self.save_unused)),
             'Click "Find Unused Content" to look for files nothing refers to (possible cut content) and '
             'references to files that are not in the game. These are leads, not proof.')
+        try:                                     # kept for reports, but no longer a tab of its own (simpler)
+            self.nb.hide(self.utree.master.master)
+        except Exception:
+            pass
         self.avtree, self.avinfo = self._tab(
             'Sounds & Videos', (('kind', 90), ('size', 90)), ('File', 380),
             (('Reload List', self.list_media),),
