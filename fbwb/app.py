@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.23.2'
+VERSION = '0.24.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -467,6 +467,34 @@ class App(object):
         ttk.Label(mf, textvariable=self.mod_note, style='Hint.TLabel', wraplength=520,
                   justify='left').pack(side='bottom', fill='x', pady=(4, 0), before=mbox)
         self.mods = None
+        # Claude's Mods: the mods Claude built, kept in the research archive, ready to install
+        cf = ttk.Frame(left)
+        left.add(cf, text="Claude's Mods")
+        cbar = ttk.Frame(cf)
+        cbar.pack(fill='x', pady=(4, 4))
+        self.btn_cm_install = ttk.Button(cbar, text='Install', command=self.install_claude_mod, state='disabled')
+        self.btn_cm_install.pack(side='left')
+        ttk.Button(cbar, text='Refresh List', command=lambda: self.check_builds(quiet=True)).pack(side='left',
+                                                                                                padx=(4, 0))
+        self.cm_show_all = tk.BooleanVar(value=False)
+        ttk.Checkbutton(cbar, text='Show installed ones too', variable=self.cm_show_all,
+                        command=self._fill_claude_mods).pack(side='left', padx=(12, 0))
+        cbox = self._scrolled_box(cf)
+        self.cm_list = ttk.Treeview(cbox, columns=('status', 'version', 'date', 'size'), selectmode='browse')
+        for c, t, w, st in (('#0', 'Mod', 240, True), ('status', 'Status', 130, False), ('version', 'Version', 70, False),
+                            ('date', 'Made', 90, False), ('size', 'Size', 70, False)):
+            self.cm_list.heading(c, text=t)
+            self.cm_list.column(c, width=w, stretch=st)
+        self.cm_list.tag_configure('new', background='#d9f2d9', foreground='#000000')
+        self.cm_list.tag_configure('upd', background='#fff2a8', foreground='#000000')
+        self._add_scrollbars(cbox, self.cm_list)
+        cbox.pack(fill='both', expand=True)
+        self.cm_note = tk.StringVar(value='Mods I build for you show here. Open a game to see the ones for it.')
+        ttk.Label(cf, textvariable=self.cm_note, style='Hint.TLabel', wraplength=520,
+                  justify='left').pack(side='bottom', fill='x', pady=(4, 0), before=cbox)
+        self.cm_list.bind('<<TreeviewSelect>>', self._on_cm_select)
+        self.cm_list.bind('<Double-1>', lambda e: self.install_claude_mod())
+        self._cm_rows = {}
 
         # Weapons, Vehicles, Assets, Campaign, Multiplayer, Unused
         self.extra = browse.ExtraTabs(self, left, (detect_game, game_label, settings_dir, human_size))
@@ -2402,6 +2430,7 @@ class App(object):
             self.mod_list.tag_configure('warn', background='#ffd2b3', foreground='#000000')
         except tk.TclError:
             pass
+        self._fill_claude_mods()
         ups = [m for m in self.mods.installed if self._newer_build(m)]
         if hasattr(self, 'btn_update_all'):
             if ups:
@@ -2750,6 +2779,7 @@ class App(object):
             self.status_var.set('Ready')
             if self.mods:
                 self._fill_mods()
+            self._fill_claude_mods()
             ups = [m for m in (self.mods.installed if self.mods else []) if self._newer_build(m)]
             if not quiet:
                 messagebox.showinfo(APP_NAME, 'Updates available for: %s' % ', '.join(
@@ -2775,6 +2805,72 @@ class App(object):
                       lambda r: failed(r) if isinstance(r, Exception) else done(r))
         else:
             self._run('Checking for mod updates...', work, done)
+
+    def _cm_status(self, b):
+        inst = [m for m in (self.mods.installed if self.mods else [])
+                if mods.ModManager.base_name(m['name']) == mods.ModManager.base_name(b['name'])]
+        if not inst:
+            return 'new', 'Not installed'
+        have = inst[0].get('version', '')
+        if have == b['version']:
+            return 'have', 'Installed'
+        if library.Library.is_newer(b['version'], have):
+            return 'upd', u'\u2b06 Update (you have %s)' % (have or '?')
+        return 'older', 'Older (you have %s)' % have
+
+    def _fill_claude_mods(self):
+        if not hasattr(self, 'cm_list'):
+            return
+        self.cm_list.delete(*self.cm_list.get_children())
+        self._cm_rows = {}
+        builds = self.__dict__.get('_builds')
+        if builds is None:
+            self.cm_note.set('Checking the research archive...' if self.__dict__.get('_builds_checking') else
+                             'Press Refresh List to see the mods I made for you.')
+            return
+        game = self._game_kind()
+        shown = 0
+        for b in sorted(builds, key=lambda b: b['name'].lower()):
+            if game and b.get('game') and b['game'] != game:
+                continue
+            tag, status = self._cm_status(b)
+            if tag in ('have', 'older') and not self.cm_show_all.get():
+                continue
+            iid = self.cm_list.insert('', 'end', text=b['name'], tags=(tag,),
+                                      values=(status, b['version'], b.get('date', ''), human_size(b.get('size', 0))))
+            self._cm_rows[iid] = b
+            shown += 1
+        total = len([b for b in builds if not game or not b.get('game') or b['game'] == game])
+        self.cm_note.set('%d of my %d mods for this game shown%s. Select one to read what it does; Install (or '
+                         'double-click) puts it in the game and on the Mods tab.' %
+                         (shown, total, '' if self.cm_show_all.get() else ' (the ones you have are hidden)'))
+        self.btn_cm_install.configure(state='disabled')
+
+    def _on_cm_select(self, _e):
+        sel = self.cm_list.selection()
+        b = self._cm_rows.get(sel[0]) if sel else None
+        if not b:
+            return
+        tag, status = self._cm_status(b)
+        self.btn_cm_install.configure(state='normal' if self.mods else 'disabled',
+                                      text='Update' if tag == 'upd' else ('Reinstall' if tag == 'have' else 'Install'))
+        self._set_preview('%s %s\n%s\n\n%s' % (b['name'], b['version'], status, b.get('summary', '')))
+
+    def install_claude_mod(self):
+        sel = self.cm_list.selection()
+        b = self._cm_rows.get(sel[0]) if sel else None
+        if not b or not self.mods:
+            return
+        inst = [m for m in self.mods.installed
+                if mods.ModManager.base_name(m['name']) == mods.ModManager.base_name(b['name'])]
+
+        def done(path):
+            self.status_var.set('Ready')
+            if inst:
+                self._update_mod(inst[0]['package'], path, then=self._fill_claude_mods)
+            else:
+                self._install_package(path)
+        self._run('Downloading %s %s...' % (b['name'], b['version']), lambda: self._download_build(b), done)
 
     def _download_build(self, e):
         d = os.path.join(settings_dir(), 'builds')

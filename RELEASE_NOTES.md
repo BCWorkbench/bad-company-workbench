@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.23.2
+## Bad Company Workbench 0.24.0
 
+- **Claude's Mods tab** (next to Mods): every mod I've built for you that you don't have yet, read straight from your research archive. Select one to read what it does, then press **Install** or double-click it. Mods with a newer version show as **Update** in yellow, and **Show installed ones too** lists the rest. No downloading or dragging zips.
+
+### Also in 0.23.2
 - **Order problems are flagged on the Mods tab**: a mod whose edits get lost because a mod below it replaces the same file, a mod that asks to be below another, one that says to remove another mod, and one that needs a newer Workbench. The row turns orange with a ⚠, and clicking it says what is wrong and how to fix it.
 - **Picking an older version on purpose stays quiet**: switch a mod to an older version and its row looks normal, with no "update available" reminder until an even newer version comes out.
 
