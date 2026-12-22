@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
+from . import media, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,9 +59,10 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.19.2'
+VERSION = '0.20.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
+LOOSE = '(file on disk)'
 
 
 def settings_dir():
@@ -522,6 +523,9 @@ class App(object):
         self._media_target = None
         self._mesh_folders = None
         self._media_result = None
+        self._av = media.Player()
+        self._av_job = None          # after() id of the play cursor / video frame timer
+        self._av_reader = None
         self.text_box = ttk.Frame(pv)
         self.text_box.pack(fill='both', expand=True)
         self.media_view = viewer.MediaView(pv, dark=getattr(self, 'dark', False))
@@ -1679,6 +1683,65 @@ class App(object):
             self._show_preview(name, typ, data)
         self._run('Reading %s...' % e.display_name.split('/')[-1], work, done, exclusive=False)
 
+    def select_loose(self, path):
+        """A file that is not inside an archive (for example a movie): sounds and videos play in the preview."""
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            return
+        self.current = (LOOSE, path, 'loose', size)
+        self._set_details(path, LOOSE, 'file on disk', human_size(size))
+        self._set_buttons(file=False)
+        self._set_preview('%s\n\nA file on disk (not in an archive). Choose "Picture / 3D" above to play it.' % path)
+        if self.preview_mode.get() != 'media':
+            self.preview_mode.set('media')
+            self._set_setting('preview_mode', 'media')
+        self._setup_media(LOOSE, path, 'loose')
+
+    def _media_bytes(self, arc, name):
+        if arc == LOOSE:
+            with open(name, 'rb') as fh:
+                return fh.read()
+        a = self._archive(self._abs_archive(arc))
+        return a.read(a.find(name))
+
+    def _av_dir(self):
+        d = os.path.join(settings_dir(), 'media_cache')
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        return d
+
+    def _av_stop(self):
+        self._av.stop()
+        if self._av_job:
+            try:
+                self.root.after_cancel(self._av_job)
+            except tk.TclError:
+                pass
+            self._av_job = None
+        if self._av_reader:
+            self._av_reader.stop()
+            self._av_reader = None
+
+    def _get_tool(self, name, then):
+        t = media.TOOLS[name]
+        if not messagebox.askyesno(APP_NAME, 'Playing this needs %s.\n\nDownload it now (%s) from its official '
+                                   'release page?\n%s\n\nIt is saved in Workbench\'s settings folder and only '
+                                   'downloaded once.' % (t['what'], t['size'], t['url'])):
+            self.media_note.set('Not downloaded. Choose Text above to see the file as text.')
+            return
+
+        def work():
+            return media.download_tool(name, settings_dir(),
+                                       lambda got, total: self.q.put(('status', 'Downloading %s... %d%%'
+                                                                      % (name, got * 100 // total))))
+
+        def done(path):
+            self.status_var.set('Ready')
+            self.log('Downloaded %s: %s' % (name, path))
+            then()
+        self._run('Downloading %s...' % name, work, done)
+
     # ---------------------------------------------------------------- pictures and models
     MESH_SET_TYPES = ('SkinnedMeshSet', 'RigidMeshSet', 'CompositeMeshSet', 'MeshSet')
     TEXTURE_TYPES = ('ITexture', 'XenonTexture')
@@ -1708,6 +1771,7 @@ class App(object):
             self.media_note.set('')
 
     def _hide_media(self):
+        self._av_stop()
         self.media_view.pack_forget()
         self.btn_media_save.pack_forget()
         if not self.text_box.winfo_ismapped():
@@ -1758,6 +1822,35 @@ class App(object):
         self.media_note.set('loading...')
 
         def work():
+            avk = media.kind_of(name, typ) if typ not in self.TEXTURE_TYPES else None
+            if avk or typ == 'loose':
+                try:
+                    data = self._media_bytes(arc, name)
+                    avk = media.sniff(data) or avk
+                    if avk == media.SOUND:
+                        wav, info = media.decode_sound(data, name, settings_dir(), self._av_dir())
+                        pk, secs = media.peaks(wav)
+                        return ('sound', (wav, pk, secs, info, name))
+                    if avk == media.VIDEO:
+                        ext = os.path.splitext(name)[1].lower()
+                        if ext not in media.VIDEO_EXT:
+                            ext = {b'BIK': '.bik', b'KB2': '.bk2'}.get(bytes(data[:3]), '.bin')
+                        if arc == LOOSE and ext in media.VIDEO_EXT:
+                            path = name
+                        else:
+                            path = os.path.join(self._av_dir(), 'video' + ext)
+                            with open(path, 'wb') as fh:
+                                fh.write(data)
+                        w, h, fps, secs = media.probe_video(path, settings_dir())
+                        wav = media.video_sound(path, settings_dir(), self._av_dir())
+                        return ('video', (path, w, h, fps, secs, wav, name))
+                    if typ == 'loose':
+                        return ('none', None)
+                except media.MediaError as ex:
+                    msg = str(ex)
+                    if msg.startswith('need:'):
+                        return ('need', msg[5:])
+                    return ('error', msg)
             kind = self._media_kind_of(typ)
             src = (arc, name, typ)
             if kind is None:
@@ -1789,6 +1882,13 @@ class App(object):
             if self.current is not token or self.preview_mode.get() != 'media':
                 return
             what, val = res
+            if what == 'need':
+                self.media_note.set('Needs %s to play.' % val)
+                self._get_tool(val, self.show_media)
+                return
+            if what in ('sound', 'video'):
+                self._show_av(what, val)
+                return
             if what == 'none':
                 self.media_note.set('No picture or model for this file - showing text.')
                 return
@@ -1821,10 +1921,84 @@ class App(object):
                 return ('error', 'Could not show this file: %s' % ex)
         self._run('Decoding %s...' % name.split('/')[-1], safe, done, exclusive=False)
 
+    def _show_av(self, what, val):
+        self.text_box.pack_forget()
+        self.media_view.pack(fill='both', expand=True)
+        if what == 'sound':
+            wav, pk, secs, info, name = val
+            self._media_result = ('sound', wav, name)
+            self.btn_media_save.configure(text='Save as WAV...')
+
+            def play():
+                self._av_stop()
+                self._av.play(wav, secs)
+                tick()
+
+            def tick():
+                pos = self._av.position()
+                self.media_view.set_cursor(pos)
+                self._av_job = self.root.after(50, tick) if pos is not None else None
+            self.media_view.show_sound(pk, secs, info, play, self._av_stop)
+            self.media_note.set('')
+            if self.settings.get('autoplay', True):
+                play()
+        else:
+            path, w, h, fps, secs, wav, name = val
+            self._media_result = ('video', path, name)
+            self.btn_media_save.configure(text='Save Video...')
+            info = '%dx%d, %.0f fps, %d:%02d%s' % (w, h, fps, secs // 60, secs % 60, '' if wav else ', no sound')
+
+            def play():
+                self._av_stop()
+                try:
+                    self._av_reader = media.FrameReader(path, settings_dir(), width=min(w, 640), fps=15)
+                except media.MediaError as ex:
+                    self.media_note.set(str(ex))
+                    return
+                if wav:
+                    self._av.play(wav, secs)
+                start = time.time()
+                shown = [0]
+
+                def frame():
+                    r = self._av_reader
+                    if r is None:
+                        return
+                    due = int((time.time() - start) * r.fps)
+                    ppm = None
+                    while shown[0] <= due:           # keep up with the sound: skip late frames
+                        nxt = r.take()
+                        if nxt is None:
+                            break
+                        ppm = nxt
+                        shown[0] += 1
+                    if ppm:
+                        self.media_view.show_frame(ppm)
+                    if r.done and not r.frames:
+                        self._av_reader = None
+                        return
+                    self._av_job = self.root.after(15, frame)
+                frame()
+            self.media_view.show_video(info, play, self._av_stop)
+            self.media_note.set('')
+            if self.settings.get('autoplay', True):
+                play()
+        self.btn_media_save.pack(side='right')
+
     def save_media(self):
         if not self._media_result:
             return
         kind, val, name = self._media_result
+        if kind in ('sound', 'video'):
+            base = name.replace('\\', '/').split('/')[-1].rsplit('.', 1)[0]
+            ext = '.wav' if kind == 'sound' else os.path.splitext(val)[1]
+            path = filedialog.asksaveasfilename(title='Save as', defaultextension=ext, initialfile=base + ext,
+                                                initialdir=self.settings.get('export_dir') or None)
+            if path:
+                self.settings['export_dir'] = os.path.dirname(path)
+                shutil.copyfile(val, path)
+                self.log('Saved %s' % path)
+            return
         base = name.split('/')[-1].rsplit('.', 1)[0]
         if kind == 'texture':
             path = filedialog.asksaveasfilename(title='Save the picture as', defaultextension='.png',
@@ -2284,6 +2458,83 @@ class App(object):
                 self.mod_list.see(str(j))
         self._run('Moving "%s" %s...' % (m['name'], 'up' if step < 0 else 'down'), work, finished)
 
+    @staticmethod
+    def _zip_modinfo(path):
+        """(name, version) from a mod zip's ModInfo.ini, without reading the rest; None if it has none."""
+        try:
+            z = zipfile.ZipFile(path)
+            try:
+                names = [n for n in z.namelist() if n.split('/')[-1].lower() == 'modinfo.ini']
+                if not names:
+                    return None
+                text = z.read(sorted(names, key=len)[0]).decode('utf-8', 'replace')
+            finally:
+                z.close()
+        except Exception:
+            return None
+        info = {}
+        for line in text.splitlines():
+            if '=' in line:
+                k, v = line.split('=', 1)
+                info[k.strip().lower()] = v.strip()
+        return (info.get('name') or os.path.splitext(os.path.basename(path))[0], info.get('version', ''))
+
+    def _mod_versions(self, m):
+        """Other versions of an installed mod found in the usual places: [(version, name, path, date)]."""
+        want = mods.ModManager.base_name(m['name'])
+        folders = [self.settings.get('mod_dir'), os.path.join(os.path.expanduser('~'), 'Downloads'),
+                   getattr(self.mods, 'store', None)]
+        seen, out = set(), []
+        cache = self.__dict__.setdefault('_modinfo_cache', {})
+        for d in folders:
+            if not d or not os.path.isdir(d):
+                continue
+            try:
+                files = [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith('.zip')]
+            except OSError:
+                continue
+            for path in sorted(files, key=lambda p: -os.path.getmtime(p))[:400]:
+                try:
+                    st = os.stat(path)
+                except OSError:
+                    continue
+                key = (path, st.st_size, int(st.st_mtime))
+                if key not in cache:
+                    cache[key] = self._zip_modinfo(path)
+                info = cache[key]
+                if not info or mods.ModManager.base_name(info[0]) != want:
+                    continue
+                if os.path.abspath(path) == os.path.abspath(m.get('package', '')):
+                    continue                                  # the copy that is installed now
+                sig = (info[1], st.st_size)
+                if sig in seen:
+                    continue
+                seen.add(sig)
+                out.append((info[1], info[0], path, time.strftime('%Y-%m-%d %H:%M', time.localtime(st.st_mtime))))
+        return out
+
+    def update_mod_menu(self, row, x, y):
+        """The Update cell: a drop-down of the other versions found; choosing one switches to it at once."""
+        m = self._row_mod(row)
+        if m is None or self.pending.get(m['package']) == 'delete':
+            return
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label='Installed: %s %s' % (m['name'], m.get('version', '')), state='disabled')
+        menu.add_separator()
+        found = self._mod_versions(m)
+        for ver, name, path, date in sorted(found, key=lambda v: v[3], reverse=True):
+            label = u'Switch to version %s   (%s, %s)' % (ver or '?', os.path.basename(path), date)
+            menu.add_command(label=label, command=lambda p=path: self._update_mod(m['package'], p))
+        if not found:
+            menu.add_command(label='No other versions found in your mod folder, Downloads or earlier installs',
+                             state='disabled')
+        menu.add_separator()
+        menu.add_command(label='Choose a file...', command=self.update_mod_pick)
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
     def update_mod_pick(self):
         """Update Mod... button: pick the new version for the selected mod."""
         sel = list(self.mod_list.selection()) if self.mods else []
@@ -2379,9 +2630,10 @@ class App(object):
             self.mod_list.selection_set(row)
             self.root.after(10, self.uninstall_mod)
             return 'break'
-        if row and self.mod_list.identify_column(evt.x) == '#2':     # Update...: pick this mod's new version
+        if row and self.mod_list.identify_column(evt.x) == '#2':     # Update: drop-down of other versions
             self.mod_list.selection_set(row)
-            self.root.after(10, self.update_mod_pick)
+            x, y = evt.x_root, evt.y_root
+            self.root.after(10, lambda: self.update_mod_menu(row, x, y))
             return 'break'
         if row and self.mod_list.identify_column(evt.x) == '#1':
             self.mod_list.selection_set(row)
@@ -3373,7 +3625,8 @@ class App(object):
 
             def finished(res):
                 self.status_var.set('Ready')
-                send.configure(state='normal')
+                if d.winfo_exists():                 # the Dev Window may have been closed during the upload
+                    send.configure(state='normal')
                 if isinstance(res, tuple) and res and res[0] == 'error':
                     acct.set('GitHub: %s' % res[1])
                     messagebox.showerror(APP_NAME, res[1], parent=d if d.winfo_exists() else None)

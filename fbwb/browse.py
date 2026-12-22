@@ -77,7 +77,8 @@ class ExtraTabs(object):
         if not cur or not self.app.index:
             return
         jobs = ((self.wtree, self.list_weapons), (self.vtree, self.list_vehicles), (self.atree, self.list_assets),
-                (self.ctree, lambda: self.list_levels('campaign')), (self.mtree, lambda: self.list_levels('multiplayer')))
+                (self.ctree, lambda: self.list_levels('campaign')), (self.mtree, lambda: self.list_levels('multiplayer')),
+                (self.avtree, self.list_media))
         for tree, job in jobs:
             if str(tree.winfo_toplevel()) and str(tree).startswith(cur + '.') and not tree.get_children():
                 if getattr(self, '_auto_' + str(id(tree)), None) == id(self.app.index):
@@ -198,7 +199,12 @@ class ExtraTabs(object):
         if not act:
             return
         kind, arc, name = act
-        if kind == 'file':
+        if tree is getattr(self, 'avtree', None) and self.app.preview_mode.get() != 'media':
+            self.app.preview_mode.set('media')           # sounds and videos play in the preview
+            self.app._set_setting('preview_mode', 'media')
+        if kind == 'loose':
+            self.app.select_loose(arc)
+        elif kind == 'file':
             self.show_file(arc, name)
         elif kind == 'archive':
             self.show_archive(arc)
@@ -260,10 +266,15 @@ class ExtraTabs(object):
             (('Find Unused Content', self.find_unused), ('Save Report...', self.save_unused)),
             'Click "Find Unused Content" to look for files nothing refers to (possible cut content) and '
             'references to files that are not in the game. These are leads, not proof.')
+        self.avtree, self.avinfo = self._tab(
+            'Sounds & Videos', (('kind', 90), ('size', 90)), ('File', 380),
+            (('Reload List', self.list_media),),
+            'Open this tab to list every sound and video of the game. Click one to play it in the preview '
+            '(the first time, Workbench offers to download the free player it needs).')
 
     def reset(self):
         """A different game was opened: empty every tab."""
-        for tree in (self.wtree, self.vtree, self.atree, self.ctree, self.mtree, self.utree):
+        for tree in (self.wtree, self.vtree, self.atree, self.ctree, self.mtree, self.utree, self.avtree):
             self._clear(tree)
         self.lazy.clear()
         self.weapon_list = None
@@ -623,6 +634,55 @@ class ExtraTabs(object):
                 self.lazy[f] = fill_files
         tree.insert(node, 'end', text='...')
         self.lazy[node] = fill
+
+    # ------------------------------------------------------------ sounds and videos
+    def list_media(self):
+        if not self._need_game():
+            return
+        from . import media
+        app = self.app
+        idx = app.index
+        human = self.labels[3]
+
+        def work():
+            found = {}               # folder -> [(name, kind, size, action)]
+            for rel, entries in idx.archives.items():
+                for n, t, size in entries:
+                    k = media.kind_of(n, t)
+                    if k and t != '*deleted*':
+                        folder = n.rsplit('/', 1)[0] if '/' in n else '(top)'
+                        found.setdefault(folder, {})[n] = (n, k, size, ('file', rel, n))
+            for dp, dn, fns in os.walk(idx.root):     # loose files, such as the BC1 recomp's movies
+                dn[:] = [d for d in dn if d.lower() not in ('out', 'generated', '.git', 'tools', 'logs')]
+                for fn in fns:
+                    path = os.path.join(dp, fn)
+                    rel = os.path.relpath(path, idx.root).replace('\\', '/')
+                    k = media.kind_of(rel, '')
+                    if k and not fn.lower().endswith('.fbrb'):
+                        found.setdefault('On disk: ' + os.path.dirname(rel), {})[rel] = (
+                            rel, k, os.path.getsize(path), ('loose', path, rel))
+            return found
+
+        def done(found):
+            app.status_var.set('Ready')
+            t = self.avtree
+            self._clear(t)
+            total = 0
+            for folder in sorted(found, key=lambda f: self._ez(f, False).lower()):
+                items = sorted(found[folder].values(), key=lambda x: x[0].lower())
+                total += len(items)
+                node = self._add(t, '', self._ez(folder), ('%d files' % len(items),
+                                                           human(sum(x[2] for x in items))))
+
+                def fill(iid, items=items):
+                    for n, k, size, act in items:
+                        self._add(t, iid, self._ez_file(n.split('/')[-1]), (k, human(size)), action=act)
+                t.insert(node, 'end', text='...')
+                self.lazy[node] = fill
+            self.avinfo.set('%d sounds and videos in %d folders. Click one to play it in the preview; '
+                            'Save as WAV / Save Video keeps a copy.' % (total, len(found)) if total else
+                            'No sounds or videos found in this game folder.')
+        app._run('Listing sounds and videos...', work, done)
 
     # ------------------------------------------------------------ levels
     def list_levels(self, kind):

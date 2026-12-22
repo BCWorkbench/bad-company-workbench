@@ -80,6 +80,11 @@ class MediaView(ttk.Frame):
         self.btn_reset = ttk.Button(bar, text='Reset View', command=self.reset)
         self.wire = tk.BooleanVar(value=False)
         self.chk_wire = ttk.Checkbutton(bar, text='Wireframe', variable=self.wire, command=self.redraw)
+        self.btn_play = ttk.Button(bar, text='Play', command=lambda: self.on_play and self.on_play())
+        self.btn_stop = ttk.Button(bar, text='Stop', command=lambda: self.on_stop and self.on_stop())
+        self.on_play = self.on_stop = None
+        self.wave = None          # (peaks, seconds) of a sound
+        self.cursor = None        # seconds played
         self.bg = '#2b2f36' if dark else '#5a6068'
         self.canvas = tk.Canvas(self, background=self.bg, highlightthickness=0, cursor='fleur')
         self.canvas.pack(fill='both', expand=True)
@@ -100,9 +105,70 @@ class MediaView(ttk.Frame):
         self.bg = '#2b2f36' if dark else '#5a6068'
         self.canvas.configure(background=self.bg)
 
+    # ------------------------------------------------------------ sounds and videos
+    def _controls(self, on_play, on_stop):
+        self.btn_reset.pack_forget()
+        self.chk_wire.pack_forget()
+        self.on_play, self.on_stop = on_play, on_stop
+        self.btn_stop.pack(side='right')
+        self.btn_play.pack(side='right', padx=(0, 4))
+
+    def show_sound(self, wave_peaks, seconds, info, on_play, on_stop):
+        self.model = None
+        self.photo = None
+        self.wave = (wave_peaks, seconds)
+        self.cursor = None
+        self._controls(on_play, on_stop)
+        self.info.set(info)
+        self.redraw()
+
+    def show_video(self, info, on_play, on_stop):
+        self.model = None
+        self.wave = None
+        self.photo = None
+        self._controls(on_play, on_stop)
+        self.info.set(info)
+        self.redraw()
+
+    def show_frame(self, ppm):
+        self.photo = make_photo(ppm)
+        self.img_size = (self.photo.width(), self.photo.height())
+        self.redraw()
+
+    def set_cursor(self, seconds):
+        self.cursor = seconds
+        c = self.canvas
+        c.delete('cursor')
+        if self.wave and seconds is not None and self.wave[1]:
+            W, H = max(50, c.winfo_width()), max(50, c.winfo_height())
+            x = 10 + (W - 20) * min(1.0, seconds / self.wave[1])
+            c.create_line(x, 6, x, H - 6, fill='#ffd84d', width=2, tags='cursor')
+
+    def _draw_wave(self):
+        c = self.canvas
+        W, H = max(50, c.winfo_width()), max(50, c.winfo_height())
+        pk, secs = self.wave
+        mid = H / 2.0
+        c.create_line(10, mid, W - 10, mid, fill='#7d8590')
+        if pk:
+            n = len(pk)
+            for i, (lo, hi) in enumerate(pk):
+                x = 10 + (W - 20) * i / float(max(1, n - 1))
+                c.create_line(x, mid - hi * (mid - 12), x, mid - lo * (mid - 12) + 1, fill='#8fd18f')
+        c.create_text(12, H - 8, anchor='sw', fill='#d0d4da', text='%d:%04.1f' % (secs // 60, secs % 60))
+        self.set_cursor(self.cursor)
+
+    def clear_av(self):
+        self.wave = None
+        self.cursor = None
+        self.on_play = self.on_stop = None
+        self.btn_play.pack_forget()
+        self.btn_stop.pack_forget()
+
     # ------------------------------------------------------------ pictures
     def show_image(self, w, h, rgba_ppm, info):
         self.model = None
+        self.clear_av()
         self.btn_reset.pack_forget()
         self.chk_wire.pack_forget()
         self.photo = make_photo(rgba_ppm)
@@ -113,6 +179,7 @@ class MediaView(ttk.Frame):
     # ------------------------------------------------------------ models
     def show_model(self, model, info):
         self.photo = None
+        self.clear_av()
         self.model = model
         self.btn_reset.pack(side='right')
         self.chk_wire.pack(side='right', padx=(0, 8))
@@ -176,6 +243,9 @@ class MediaView(ttk.Frame):
         c = self.canvas
         c.delete('all')
         W, H = max(50, c.winfo_width()), max(50, c.winfo_height())
+        if self.wave is not None:
+            self._draw_wave()
+            return
         if self.photo is not None:
             iw, ih = self.img_size
             img = self.photo
