@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.24.1
+## Bad Company Workbench 0.24.2
 
+- **Download Mod ▾** next to Install Mod: a drop-down of the mods in your research archive. New ones come first, then updates; pick one to download and install it.
+
+### Also in 0.24.1
 - **Fix Order**: when the Mods tab finds an order problem, an orange **⚠ Fix Order** button appears. It shows the new order and moves the mods for you, changing as little as possible.
 - **Simpler tabs**: Weapons, Vehicles and Assets now share one **Weapons & Vehicles** tab, and Claude's Mods is inside the **Mods** tab, next to **Installed**. It shows how many are new, for example "Claude's Mods (2 new)".
 

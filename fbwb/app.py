@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.24.1'
+VERSION = '0.24.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -413,6 +413,8 @@ class App(object):
         mbar = ttk.Frame(mf)
         mbar.pack(fill='x', pady=(4, 4))
         ttk.Button(mbar, text='Install Mod...', command=self.install_mod).pack(side='left')
+        self.btn_get_mod = ttk.Button(mbar, text=u'Download Mod \u25be', command=self.download_mod_menu)
+        self.btn_get_mod.pack(side='left', padx=(4, 0))
         self.btn_update = ttk.Button(mbar, text='Update Mod...', command=self.update_mod_pick, state='disabled')
         self.btn_update.pack(side='left', padx=(4, 0))
         self.btn_up = ttk.Button(mbar, text=u'\u2191 Move Up', command=lambda: self.move_mod(-1), state='disabled')
@@ -2927,6 +2929,50 @@ class App(object):
         self.btn_cm_install.configure(state='normal' if self.mods else 'disabled',
                                       text='Update' if tag == 'upd' else ('Reinstall' if tag == 'have' else 'Install'))
         self._set_preview('%s %s\n%s\n\n%s' % (b['name'], b['version'], status, b.get('summary', '')))
+
+    def download_mod_menu(self):
+        """Download Mod: a drop-down of the mods in the research archive (new ones and updates first)."""
+        builds = self.__dict__.get('_builds')
+        if builds is None:
+            self.check_builds(quiet=False)
+            return
+        game = self._game_kind()
+        rows = []
+        for b in builds:
+            if game and b.get('game') and b['game'] != game:
+                continue
+            tag, status = self._cm_status(b)
+            rows.append(({'new': 0, 'upd': 1, 'older': 2, 'have': 3}[tag], b['name'].lower(), b, status))
+        menu = tk.Menu(self.root, tearoff=0)
+        if not rows:
+            menu.add_command(label='No mods for this game in the research archive yet', state='disabled')
+        for k, _n, b, status in sorted(rows, key=lambda r: r[:2]):
+            menu.add_command(label=u'%s %s   (%s)' % (b['name'], b['version'], status),
+                             command=lambda e=b: self._get_build(e))
+        menu.add_separator()
+        menu.add_command(label="Show Claude's Mods (what each one does)",
+                         command=lambda: (self.left_tabs.select(2), self.mods_nb.select(self._cm_frame)))
+        menu.add_command(label='Refresh', command=lambda: self.check_builds(quiet=False))
+        w = self.btn_get_mod
+        try:
+            menu.tk_popup(w.winfo_rootx(), w.winfo_rooty() + w.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def _get_build(self, b):
+        if not self.mods:
+            messagebox.showinfo(APP_NAME, 'Open the game folder first.')
+            return
+        inst = [m for m in self.mods.installed
+                if mods.ModManager.base_name(m['name']) == mods.ModManager.base_name(b['name'])]
+
+        def done(path):
+            self.status_var.set('Ready')
+            if inst:
+                self._update_mod(inst[0]['package'], path)
+            else:
+                self._install_package(path)
+        self._run('Downloading %s %s...' % (b['name'], b['version']), lambda: self._download_build(b), done)
 
     def install_claude_mod(self):
         sel = self.cm_list.selection()
