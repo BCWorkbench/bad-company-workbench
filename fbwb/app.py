@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.23.1'
+VERSION = '0.23.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -2384,18 +2384,22 @@ class App(object):
         if not self.mods:
             return
         self._row_pkg = {}
+        conflicts = self._mod_conflicts()
+        self._conflicts = conflicts
         for i, m in enumerate(self.mods.installed):
             self._row_pkg[str(i)] = m['package']
             on = mods.ModManager.is_enabled(m)
             mark = u'\u231b' if m['package'] in self.pending else (CHECK_ON if on else CHECK_OFF)
             nb = self._newer_build(m)
-            tags = (() if on else ('off',)) + (('upd',) if nb else ())
+            warn = conflicts.get(m['package'])
+            tags = (() if on else ('off',)) + (('upd',) if nb else ()) + (('warn',) if warn else ())
             self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=tags,
                                  values=(mark, (u'\u2b06 %s available' % nb['version']) if nb else 'Update', i + 1,
-                                         m['name'], m.get('version', ''),
+                                         (u'\u26a0 ' + m['name']) if warn else m['name'], m.get('version', ''),
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
         try:
             self.mod_list.tag_configure('upd', background='#fff2a8', foreground='#000000')
+            self.mod_list.tag_configure('warn', background='#ffd2b3', foreground='#000000')
         except tk.TclError:
             pass
         ups = [m for m in self.mods.installed if self._newer_build(m)]
@@ -2413,6 +2417,10 @@ class App(object):
                           'off takes it out of the game files but keeps it on this list. When two mods replace the '
                           'same file, the higher # wins; edits (patches) to the same dbx are applied in # order.'
                           % (n, '' if n == 1 else 's', on))
+        if conflicts:
+            k = sum(len(v) for v in conflicts.values())
+            self.mod_note.set(u'\u26a0 %d order problem%s found (rows marked \u26a0, click one to see what is wrong '
+                              u'and how to fix it). ' % (k, '' if k == 1 else 's') + self.mod_note.get())
         self.btn_uninstall.configure(state='disabled')
         self.btn_toggle.configure(state='disabled', text='Disable')
         self.btn_update.configure(state='disabled')
@@ -2433,7 +2441,9 @@ class App(object):
             self._set_details(m['name'], '%d archives' % len(m['archives']), 'mod',
                               ('version %s' % m['version']) if m.get('version') else '')
             self._set_buttons(file=False)
-            self._set_preview((m.get('summary') or '') + '\n\nArchives changed:\n' +
+            warn = (self.__dict__.get('_conflicts') or {}).get(m['package'])
+            self._set_preview((u''.join(u'\u26a0 %s\n' % w for w in warn) + '\n' if warn else '') +
+                              (m.get('summary') or '') + '\n\nArchives changed:\n' +
                               '\n'.join('  ' + a for a in m['archives']))
 
     def install_mod(self, path=None):
@@ -2635,6 +2645,77 @@ class App(object):
         finally:
             menu.grab_release()
 
+    # ---------------------------------------------------------------- order and conflict check
+    def _mod_files(self, path):
+        """(files a package adds or replaces, dbx files it patches), lower-case display paths; cached."""
+        cache = self.__dict__.setdefault('_modfiles_cache', {})
+        try:
+            st = os.stat(path)
+        except OSError:
+            return set(), set()
+        key = (path, st.st_size, int(st.st_mtime))
+        if key not in cache:
+            adds, patches = set(), set()
+            try:
+                with zipfile.ZipFile(path) as z:
+                    names = z.namelist()
+            except Exception:
+                names = []
+            info = [n for n in names if n.split('/')[-1].lower() == 'modinfo.ini']
+            pre = min(info, key=len)[:-len('ModInfo.ini')] if info else ''
+            for n in names:
+                if n.endswith('/') or not n.startswith(pre):
+                    continue
+                r = n[len(pre):]
+                if r.startswith('Replace/'):
+                    adds.add(r[8:].lower())
+                elif r.startswith('Patch/') and r.endswith('.patch'):
+                    patches.add(r[6:-6].lower())
+                elif ' FbRB/' in r:
+                    adds.add(r.split(' FbRB/', 1)[1].lower())
+            cache[key] = (adds, patches)
+        return cache[key]
+
+    def _mod_conflicts(self):
+        """{package: [problem, ...]} for the installed mods: a mod whose edits are lost because a mod below it
+        replaces the same file, a mod that asks to be below another, one that asks for another to be removed,
+        and one that needs a newer Workbench."""
+        out = {}
+        inst = self.mods.installed if self.mods else []
+        on = [m for m in inst if mods.ModManager.is_enabled(m)]
+        files = dict((m['package'], self._mod_files(m['package'])) for m in on)
+        by_base = dict((mods.ModManager.base_name(m['name']), m) for m in on)
+        pos = dict((m['package'], i) for i, m in enumerate(inst))
+        for i, a in enumerate(on):
+            adds_a, patches_a = files[a['package']]
+            for b in on[i + 1:]:
+                adds_b, _p = files[b['package']]
+                lost = sorted(patches_a & adds_b)
+                if lost:
+                    out.setdefault(a['package'], []).append(
+                        '"%s" edits %d file%s that "%s" (lower in the list) replaces, so those edits are lost '
+                        '(%s). Move "%s" below "%s".' % (a['name'], len(lost), '' if len(lost) == 1 else 's',
+                                                         b['name'], lost[0].split('/')[-1], a['name'], b['name']))
+            summ = a.get('summary') or ''
+            for mm in re.finditer(r'(?i)install (?:it )?below ([^.;,()]+)', summ):
+                other = by_base.get(mods.ModManager.base_name(mm.group(1)))
+                if other and any('"%s" (lower' % other['name'] in w for w in out.get(a['package'], [])):
+                    continue                     # already said above
+                if other and pos[other['package']] > pos[a['package']]:
+                    out.setdefault(a['package'], []).append('"%s" should be below "%s". Select it and use Move '
+                                                            'Down.' % (a['name'], other['name']))
+            for mm in re.finditer(r'(?i)\(?remove ([^.;,()]+)', summ):
+                other = by_base.get(mods.ModManager.base_name(mm.group(1)))
+                if other and other is not a:
+                    out.setdefault(a['package'], []).append('"%s" says to remove "%s" (it already includes what '
+                                                            'that mod does). Turn it off or delete it.'
+                                                            % (a['name'], other['name']))
+            mm = re.search(r'(?i)needs bad company workbench (\d+(?:\.\d+)*)', summ)
+            if mm and library.Library.is_newer(mm.group(1), VERSION):
+                out.setdefault(a['package'], []).append('"%s" needs Workbench %s or newer; this is %s. Use '
+                                                        'Updates to get it.' % (a['name'], mm.group(1), VERSION))
+        return out
+
     # ---------------------------------------------------------------- builds in the research archive
     def _builds_for(self, m):
         want = mods.ModManager.base_name(m['name'])
@@ -2645,7 +2726,10 @@ class App(object):
                and b['version'] != m.get('version', '')]
         return sorted(out, key=lambda b: library._ver_key(b['version']), reverse=True)
 
-    def _newer_build(self, m):
+    def _newer_build(self, m, ignore_pin=False):
+        pins = self.settings.get('mod_pins') or {}
+        if not ignore_pin and pins.get(mods.ModManager.base_name(m['name'])) == m.get('version', ''):
+            return None                      # this older version was picked on purpose: no update reminder
         for b in self._builds_for(m):
             if library.Library.is_newer(b['version'], m.get('version', '')):
                 return b
@@ -3034,6 +3118,15 @@ class App(object):
             else:
                 name, n, missing, secs = res
                 skipped = box.get('skipped', 0)
+                now = [x for x in self.mods.installed if x['name'] == name]
+                if now:                          # an older version picked on purpose stays quiet
+                    pins = self.settings.setdefault('mod_pins', {})
+                    base = mods.ModManager.base_name(name)
+                    if self._newer_build(now[0], ignore_pin=True):
+                        pins[base] = now[0].get('version', '')
+                    else:
+                        pins.pop(base, None)
+                    self._save_settings()
                 self._library_keep(path)
                 self.log('Updated "%s" to "%s": %d archive%s rewritten%s in %.0f s.'
                          % (name_before, name, n - skipped, '' if n - skipped == 1 else 's',

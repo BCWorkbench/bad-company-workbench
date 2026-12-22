@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.2
+- **Order problems are flagged on the Mods tab**: a mod whose edits get lost because a mod below it replaces the same file, a mod that asks to be below another, one that says to remove another mod, and one that needs a newer Workbench. The row turns orange with a ⚠, and clicking it says what is wrong and how to fix it.
+- **Picking an older version on purpose stays quiet**: switch a mod to an older version and its row looks normal, with no "update available" reminder until an even newer version comes out.
+
 ## 0.23.1
 - **Patches now reach files another mod added**: for example Rapid Trigger (SP) on the silenced AN-94's own firing copy. Install the patching mod below the one that adds the file.
 - **Dev Window asks are simpler**: the button shows **"Claude asks: ..."** in yellow when I have a request for this game, and **"No new asks"** (greyed out) when I don't.
