@@ -7,6 +7,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      nexus:
+        description: Also upload this build to Nexus Mods
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,6 +34,7 @@ jobs:
           $zip = "Bad_Company_Workbench_${ver}_Windows.zip"
           Compress-Archive -Force -Path "dist/Bad Company Workbench" -DestinationPath "dist/$zip"
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VER=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
           # the Python version too
           $py = "Bad Company Workbench $ver"
           New-Item -ItemType Directory -Force "pyzip/$py/fbwb" | Out-Null
@@ -64,29 +70,31 @@ jobs:
       # Checks the Nexus settings without uploading anything (each build): the step fails if the key or file ID is
       # missing or Nexus does not accept the key. It never stops the build.
       - name: Check Nexus settings
-        continue-on-error: true
         shell: pwsh
         env:
           NEXUS_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
           NEXUS_FILE: ${{ vars.NEXUS_FILE_ID }}
         run: |
-          if (-not $env:NEXUS_KEY) { throw "secret NEXUSMODS_API_KEY is not set" }
-          if (-not ($env:NEXUS_FILE -match '^\d+$')) { throw "variable NEXUS_FILE_ID is not set or not a number" }
-          $r = Invoke-RestMethod -Uri "https://api.nexusmods.com/v1/users/validate.json" -Headers @{ apikey = $env:NEXUS_KEY }
-          Write-Host "Nexus accepts the key (account $($r.name)); file ID $env:NEXUS_FILE"
+          # reports only; never stops the build
+          if (-not $env:NEXUS_KEY) { Write-Host "NEXUS CHECK: secret NEXUSMODS_API_KEY is not set"; exit 0 }
+          if (-not ($env:NEXUS_FILE -match '^\d+$')) { Write-Host "NEXUS CHECK: variable NEXUS_FILE_ID is not set (it must be a Variable, not a Secret)"; exit 0 }
+          try {
+            $r = Invoke-RestMethod -Uri "https://api.nexusmods.com/v1/users/validate.json" -Headers @{ apikey = $env:NEXUS_KEY }
+            Write-Host "NEXUS CHECK: OK, key accepted (account $($r.name)), file ID $env:NEXUS_FILE"
+          } catch { Write-Host "NEXUS CHECK: Nexus did not accept the key ($($_.Exception.Message))" }
       # Nexus Mods: the same Windows zip goes up as a new version of the Workbench file on its Nexus page.
       # Runs only after the two settings are made on GitHub (repository Settings > Secrets and variables > Actions):
       #   secret   NEXUSMODS_API_KEY  your key from nexusmods.com/settings/api-keys
       #   variable NEXUS_FILE_ID      the file's ID ("API Info" on the Files tab of the Nexus page)
       - name: Upload to Nexus Mods
-        if: github.event_name == 'release' && vars.NEXUS_FILE_ID != ''
+        if: vars.NEXUS_FILE_ID != '' && (github.event_name == 'release' || inputs.nexus)
         uses: Nexus-Mods/upload-action@19da5c91527877cd0bfedc6e6239c911035846a0  # v1.0.0-beta.9
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUS_FILE_ID }}
           filename: dist/${{ env.ZIP }}
-          version: ${{ github.event.release.tag_name }}
-          display_name: Bad Company Workbench ${{ github.event.release.tag_name }} (Windows)
-          description: The Windows version of Bad Company Workbench ${{ github.event.release.tag_name }}. What's new is in CHANGELOG.md.
+          version: ${{ env.VER }}
+          display_name: Bad Company Workbench ${{ env.VER }} (Windows)
+          description: The Windows version of Bad Company Workbench ${{ env.VER }}. What's new is in CHANGELOG.md.
           archive_existing_version: 'true'
           update_mod_version: 'true'
