@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.0'
+VERSION = '0.26.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -413,6 +413,7 @@ class App(object):
 
         mtop = ttk.Frame(left)
         left.add(mtop, text='Mods')
+        self._mods_tab = mtop
         self.mods_nb = ttk.Notebook(mtop)       # Installed | Claude's Mods
         self.mods_nb.pack(fill='both', expand=True)
         mf = ttk.Frame(self.mods_nb)
@@ -515,6 +516,7 @@ class App(object):
         # Weapons, Vehicles, Assets, Campaign, Multiplayer, Unused
         self.extra = browse.ExtraTabs(self, left, (detect_game, game_label, settings_dir, human_size))
         left.hide(self._search_frame)
+        left.insert(1, self.extra.onb.master)      # Other Assets right after Game Files
 
         # right: details + actions + preview
         right = ttk.Frame(top)
@@ -2591,7 +2593,7 @@ class App(object):
 
     def _files_dropped(self, paths):
         """Mod .zip files or mod folders dropped onto the Mods list: install each (newer versions offer Update)."""
-        self.left_tabs.select(2)
+        self.left_tabs.select(self._mods_tab)
         ok = [p for p in paths if p.lower().endswith('.zip') or os.path.isdir(p)]
         for p in paths:
             if p not in ok:
@@ -2999,7 +3001,7 @@ class App(object):
                              command=lambda e=b: self._get_build(e))
         menu.add_separator()
         menu.add_command(label="Show Claude's Mods (what each one does)",
-                         command=lambda: (self.left_tabs.select(2), self.mods_nb.select(self._cm_frame)))
+                         command=lambda: (self.left_tabs.select(self._mods_tab), self.mods_nb.select(self._cm_frame)))
         menu.add_command(label='Refresh', command=lambda: self.check_builds(quiet=False))
         w = self.btn_get_mod
         try:
@@ -3423,7 +3425,7 @@ class App(object):
             for m in missing:
                 self.log('  not found in this game, skipped: %s' % m)
             self._fill_mods()
-            self.left_tabs.select(2)
+            self.left_tabs.select(self._mods_tab)
             self.status_var.set('%d archives, %d files' % (len(self.index.archives), self.index.file_count))
         self._run('Installing mod...', work, finished)
 
@@ -5023,7 +5025,7 @@ class App(object):
                 for m in missing:
                     self.log('  not found in this game, skipped: %s' % m)
             self._fill_mods()
-            self.left_tabs.select(2)
+            self.left_tabs.select(self._mods_tab)
             self.log('Import finished. Remove or untick these mods in the BFBC2 Mod Loader so they are not applied twice.')
             self.root.after(200, self.rescan)
         self._run('Installing mods...', work, finished)

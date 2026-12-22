@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.26.1
+- **Tab order**: Game Files, Other Assets, Mods, Weapons & Vehicles, Campaign, Multiplayer, Sounds & Videos.
+
 ## 0.26.0
 - **New tab order**: Game Files, Mods, Weapons & Vehicles, Other Assets, Campaign, Multiplayer, Sounds & Videos.
 - **Other Assets** (new): everything that isn't a weapon or vehicle, by what it is: characters, plants and trees, buildings, terrain and sky, effects, menus and HUD, animations, props. Its small tabs also hold **By File Type** (the old Assets list) and **Unused** (the cut-content finder).
