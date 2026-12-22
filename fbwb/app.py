@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.19.1'
+VERSION = '0.19.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -1517,6 +1517,13 @@ class App(object):
         """Show that an update is waiting: on the Updates button and in the window title."""
         self._available = rel
         try:
+            try:
+                ttk.Style().configure('Update.TButton', foreground='#000000', background='#f2c200',
+                                      font=('TkDefaultFont', 9, 'bold'))
+                ttk.Style().map('Update.TButton', background=[('active', '#ffd84d')])
+                self.btn_updates.configure(style='Update.TButton')
+            except tk.TclError:
+                pass
             self.btn_updates.configure(text=u'Update %s available!' % rel['version'])
             if not self.root.title().endswith('(update available)'):
                 self.root.title(self.root.title() + '  (update available)')
@@ -3320,8 +3327,11 @@ class App(object):
                 return
             tag = self._game_tag() if self.index else None
             kind = detect_game(self.index.root, list(self.index.archives)) if self.index else None
-            gamev.set('Dev Window - %s      (Workbench %s)' % (self._game_folder_name() if self.index else 'no game open',
-                                                             VERSION))
+            av = getattr(self, '_available', None)
+            gamev.set('Dev Window - %s      (Workbench %s%s)' % (
+                self._game_folder_name() if self.index else 'no game open', VERSION,
+                (u' - update %s available!' % av['version']) if av and updater.is_newer(av['version'], VERSION)
+                else ''))
             if tag != cur['tag']:
                 switch(tag)
                 for b_ in (btn_rome, btn_match):

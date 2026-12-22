@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.2
+- **Updates stand out**: when a newer Workbench is out, the Updates button turns yellow and reads "Update x.y.z available!", and the Dev Window heading says so too.
+
 ## 0.19.1
 - **Mods**: a file aimed at one archive now replaces that archive's own copy even when the game spells its folder differently there (for example `Shaders` in the Package copy and `shaders` in Dist), instead of adding a second copy.
 
