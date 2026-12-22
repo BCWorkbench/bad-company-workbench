@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.22.0
+## Bad Company Workbench 0.23.0
 
+- **Mod updates from the research archive**: mods I build for you are put in your research archive, and Workbench checks it when the Mods tab fills (or press **Check for Updates**). A mod with a newer version there shows **"⬆ x available"** in yellow in its Update cell, and **Update All (n)** appears on the Mods bar: one click downloads and installs every update, no more downloading zips by hand. The Update drop-down lists the archive's versions too.
+
+### Also in 0.22.0
 - **Replace a sound with your own WAV**: select a sound (Sounds & Videos tab, or any Wave file) and press **Replace with WAV...**. Workbench encodes your WAV in the game's own EA-XAS format, fits it to each variation's length, and installs it in every copy as an uninstallable "Manual" change. Works for effects and weapon sounds; music and long speech (EALayer3) not yet.
 - **Patches can be limited to some archives**: an `only: levels/sp_` line in a `.dbx.patch` applies it to the campaign's copies only, leaving multiplayer files alone. Used by the new Rapid Trigger (SP) mod.
 

@@ -150,6 +150,33 @@ class Client(object):
         return True
 
 
+def builds_index(client, owner):
+    """Mod builds Claude put in the research archive (builds/index.json): [entry], or [] if there are none.
+    Each entry: name, version, game, file (path in the repository), sha (git blob), size, date, summary."""
+    repo = '%s/%s' % (owner, REPO_NAME)
+    r = client.call('GET', '/repos/%s/contents/builds/index.json' % repo, ok404=True)
+    if not isinstance(r, dict) or not r.get('content'):
+        return []
+    data = json.loads(base64.b64decode(r['content']).decode('utf-8'))
+    return [e for e in data.get('builds', []) if e.get('file') and e.get('sha')]
+
+
+def fetch_build(client, owner, entry, dest):
+    """Downloads one build (by its git blob, so files over 1 MB work too) to dest and checks it."""
+    repo = '%s/%s' % (owner, REPO_NAME)
+    r = client.call('GET', '/repos/%s/git/blobs/%s' % (repo, entry['sha']))
+    data = base64.b64decode(r['content'])
+    if git_sha(data) != entry['sha']:
+        raise ResearchError('The download of %s is damaged; try again.' % entry['file'])
+    tmp = dest + '.part'
+    with open(tmp, 'wb') as fh:
+        fh.write(data)
+    if os.path.exists(dest):
+        os.remove(dest)
+    os.rename(tmp, dest)
+    return dest
+
+
 def git_sha(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode('ascii') + b'\0' + data).hexdigest()
 

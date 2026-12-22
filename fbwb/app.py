@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.22.0'
+VERSION = '0.23.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -415,6 +415,14 @@ class App(object):
         self.btn_up.pack(side='left', padx=(4, 0))
         self.btn_down = ttk.Button(mbar, text=u'\u2193 Move Down', command=lambda: self.move_mod(1), state='disabled')
         self.btn_down.pack(side='left', padx=(4, 0))
+        ttk.Button(mbar, text='Check for Updates', command=self.check_builds).pack(side='left', padx=(8, 0))
+        self.btn_update_all = ttk.Button(mbar, text='Update All', style='Update.TButton',
+                                         command=self.update_all_builds)
+        try:
+            ttk.Style().configure('Update.TButton', foreground='#000000', background='#f2c200')
+            ttk.Style().map('Update.TButton', background=[('active', '#ffd84d')])
+        except tk.TclError:
+            pass
         self.btn_toggle = ttk.Button(mbar, text='Disable', command=self.toggle_mod, state='disabled', width=9)
         self._trash_icon = self._make_trash_icon()
         self.btn_uninstall = ttk.Button(mbar, text='Delete', image=self._trash_icon, compound='left',
@@ -2380,9 +2388,25 @@ class App(object):
             self._row_pkg[str(i)] = m['package']
             on = mods.ModManager.is_enabled(m)
             mark = u'\u231b' if m['package'] in self.pending else (CHECK_ON if on else CHECK_OFF)
-            self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=() if on else ('off',),
-                                 values=(mark, 'Update', i + 1, m['name'], m.get('version', ''),
+            nb = self._newer_build(m)
+            tags = (() if on else ('off',)) + (('upd',) if nb else ())
+            self.mod_list.insert('', 'end', iid=str(i), image=self._trash_icon, tags=tags,
+                                 values=(mark, (u'\u2b06 %s available' % nb['version']) if nb else 'Update', i + 1,
+                                         m['name'], m.get('version', ''),
                                          m.get('author', ''), len(m['archives']), m.get('installed', '')))
+        try:
+            self.mod_list.tag_configure('upd', background='#fff2a8', foreground='#000000')
+        except tk.TclError:
+            pass
+        ups = [m for m in self.mods.installed if self._newer_build(m)]
+        if hasattr(self, 'btn_update_all'):
+            if ups:
+                self.btn_update_all.configure(text='Update All (%d)' % len(ups), state='normal')
+                self.btn_update_all.pack(side='left', padx=(8, 0))
+            else:
+                self.btn_update_all.pack_forget()
+        if self.__dict__.get('_builds') is None and not self.__dict__.get('_builds_checking'):
+            self.check_builds(quiet=True)
         n = len(self.mods.installed)
         on = sum(1 for m in self.mods.installed if mods.ModManager.is_enabled(m))
         self.mod_note.set('%d mod%s installed, %d turned on. Drag mod .zip files onto this list to install them. Click the box in the On column to turn a mod off or on: '
@@ -2583,6 +2607,11 @@ class App(object):
         menu = tk.Menu(self.root, tearoff=0)
         menu.add_command(label='Installed: %s %s' % (m['name'], m.get('version', '')), state='disabled')
         menu.add_separator()
+        for b in self._builds_for(m):
+            newer = library.Library.is_newer(b['version'], m.get('version', ''))
+            menu.add_command(label=u'%s version %s   (research archive, %s)%s' % (
+                'Update to' if newer else 'Switch to', b['version'] or '?', b.get('date', ''),
+                u'  \u2b06 newer' if newer else ''), command=lambda e=b: self._update_from_build(m, e))
         found = self._mod_versions(m)
         lib = self._library()
         key, entry = lib.versions_of(m['name']) if lib else (None, None)
@@ -2605,6 +2634,99 @@ class App(object):
             menu.tk_popup(x, y)
         finally:
             menu.grab_release()
+
+    # ---------------------------------------------------------------- builds in the research archive
+    def _builds_for(self, m):
+        want = mods.ModManager.base_name(m['name'])
+        game = self._game_kind()
+        out = [b for b in (self.__dict__.get('_builds') or [])
+               if mods.ModManager.base_name(b['name']) == want and (not b.get('game') or not game or
+                                                                    b['game'] == game)
+               and b['version'] != m.get('version', '')]
+        return sorted(out, key=lambda b: library._ver_key(b['version']), reverse=True)
+
+    def _newer_build(self, m):
+        for b in self._builds_for(m):
+            if library.Library.is_newer(b['version'], m.get('version', '')):
+                return b
+        return None
+
+    def check_builds(self, quiet=False):
+        """Looks in the research archive (builds/index.json) for newer versions of the installed mods."""
+        self._builds_checking = True
+
+        def work():
+            c = research.Client(research.get_token())
+            owner = c.login()
+            return owner, research.builds_index(c, owner)
+
+        def done(res):
+            self._builds_checking = False
+            self._builds_owner, self._builds = res
+            self.status_var.set('Ready')
+            if self.mods:
+                self._fill_mods()
+            ups = [m for m in (self.mods.installed if self.mods else []) if self._newer_build(m)]
+            if not quiet:
+                messagebox.showinfo(APP_NAME, 'Updates available for: %s' % ', '.join(
+                    '%s (%s)' % (m['name'], self._newer_build(m)['version']) for m in ups) if ups else
+                    'Your mods are up to date with the research archive.')
+            elif ups:
+                self.log('Mod updates available in the research archive: %s' % ', '.join(
+                    '%s %s' % (m['name'], self._newer_build(m)['version']) for m in ups))
+
+        def failed(ex):
+            self._builds_checking = False
+            self._builds = []
+            self.status_var.set('Ready')
+            if not quiet:
+                messagebox.showinfo(APP_NAME, 'Could not check the research archive: %s' % ex)
+        if quiet:
+            def safe():
+                try:
+                    return work()
+                except Exception as ex:
+                    return ex
+            self._run('Checking for mod updates...', safe,
+                      lambda r: failed(r) if isinstance(r, Exception) else done(r))
+        else:
+            self._run('Checking for mod updates...', work, done)
+
+    def _download_build(self, e):
+        d = os.path.join(settings_dir(), 'builds')
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        out = os.path.join(d, os.path.basename(e['file']))
+        c = research.Client(research.get_token())
+        return research.fetch_build(c, self._builds_owner, e, out)
+
+    def _update_from_build(self, m, e):
+        self._run('Downloading %s %s...' % (e['name'], e['version']), lambda: self._download_build(e),
+                  lambda path: (self.status_var.set('Ready'), self._update_mod(m['package'], path)))
+
+    def update_all_builds(self):
+        todo = [(m, self._newer_build(m)) for m in (self.mods.installed if self.mods else [])]
+        todo = [(m, b) for m, b in todo if b]
+        if not todo or not messagebox.askyesno(APP_NAME, 'Update these mods from the research archive?\n\n' +
+                                               '\n'.join('%s %s  ->  %s' % (m['name'], m.get('version', ''),
+                                                                            b['version']) for m, b in todo)):
+            return
+
+        def work():
+            return [(m['package'], self._download_build(b)) for m, b in todo]
+
+        def done(pairs):
+            self.status_var.set('Ready')
+            self._update_queue = list(pairs)
+            self._next_queued_update()
+        self._run('Downloading %d update%s...' % (len(todo), '' if len(todo) == 1 else 's'), work, done)
+
+    def _next_queued_update(self):
+        q = self.__dict__.get('_update_queue') or []
+        if not q:
+            return
+        pkg, path = q.pop(0)
+        self._update_mod(pkg, path, then=self._next_queued_update)
 
     # ---------------------------------------------------------------- Mod Library
     def _library(self):
@@ -2882,7 +3004,7 @@ class App(object):
                 return
         self._update_mod(m['package'], path)
 
-    def _update_mod(self, old_pkg, path):
+    def _update_mod(self, old_pkg, path, then=None):
         name_before = [m['name'] for m in self.mods.installed if m['package'] == old_pkg][0]
         self.pending[old_pkg] = 'update'
         i = self._mod_index(old_pkg)
@@ -2919,6 +3041,8 @@ class App(object):
                 for m in missing:
                     self.log('  not found in this game, skipped: %s' % m)
             self._fill_mods()
+            if then:
+                self.root.after(100, then)
         self._run('Updating "%s"...' % name_before, work, finished)
 
     def _install_package(self, path, remove_after=False):
