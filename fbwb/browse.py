@@ -68,10 +68,24 @@ class ExtraTabs(object):
         self._build()
         self.nb.bind('<<NotebookTabChanged>>', lambda e: self._auto_list(), add='+')
 
+    def _show(self, tree):
+        """Brings the tab holding tree to the front (inside the Weapons & Vehicles tab too)."""
+        w = tree
+        while w is not None:
+            parent = w.master
+            if isinstance(parent, ttk.Notebook):
+                try:
+                    parent.select(w)
+                except Exception:
+                    pass
+            w = parent
+
     def _auto_list(self):
         """Opening the Weapons, Vehicles, Assets, Campaign or Multiplayer tab lists it (once per game)."""
         try:
             cur = self.nb.select()
+            if getattr(self, 'gnb', None) is not None and cur and str(self.gnb).startswith(cur + '.'):
+                cur = self.gnb.select()          # inside Weapons & Vehicles: the small tab showing
         except Exception:
             return
         if not cur or not self.app.index:
@@ -88,9 +102,10 @@ class ExtraTabs(object):
                 return
 
     # ------------------------------------------------------------ helpers
-    def _tab(self, text, columns, widths, buttons, hint):
-        f = ttk.Frame(self.nb)
-        self.nb.add(f, text=text)
+    def _tab(self, text, columns, widths, buttons, hint, nb=None):
+        nb = nb or self.nb
+        f = ttk.Frame(nb)
+        nb.add(f, text=text)
         bar = ttk.Frame(f)
         bar.pack(fill='x', pady=(4, 4))
         for label, cmd in buttons:
@@ -120,6 +135,7 @@ class ExtraTabs(object):
     def refresh_easy(self):
         """Easy names was switched: redraw every list that is showing, keeping the current tab."""
         cur = self.nb.select()
+        gcur = self.gnb.select()
         try:
             if getattr(self, 'weapon_list', None) and self.wtree.get_children():
                 self._fill_weapons(self.weapon_list)
@@ -136,6 +152,7 @@ class ExtraTabs(object):
                     self.list_levels('multiplayer')
         finally:
             self.nb.select(cur)
+            self.gnb.select(gcur)
 
     def _clear(self, tree):
         tree.delete(*tree.get_children())
@@ -241,18 +258,26 @@ class ExtraTabs(object):
 
     # ------------------------------------------------------------ build
     def _build(self):
+        # Weapons, Vehicles and Assets share one tab (with its own small tabs inside), so the main row of
+        # tabs stays short
+        g = ttk.Frame(self.nb)
+        self.nb.add(g, text='Weapons & Vehicles')
+        self.gnb = ttk.Notebook(g)
+        self.gnb.pack(fill='both', expand=True)
+        self.gnb.bind('<<NotebookTabChanged>>', lambda e: self._auto_list(), add='+')
         self.wtree, self.winfo = self._tab(
             'Weapons', (('name', 120), ('class', 110), ('unlock', 150), ('where', 200)), ('Weapon', 230),
             (('Reload List', self.list_weapons), ('Save Report...', self.save_weapons)),
             'Open this tab to read every weapon of the game: in-game name, class, unlock entry and '
-            'where it is. Save Report also compares this game with weapon lists made on other game tabs.')
+            'where it is. Save Report also compares this game with weapon lists made on other game tabs.',
+            nb=self.gnb)
         self.vtree, self.vinfo = self._tab(
             'Vehicles', (('kind', 70), ('campaign', 230), ('multiplayer', 230)), ('Vehicle', 230),
             (('Reload List', self.list_vehicles),),
-            'Open this tab to see every vehicle and which campaign and multiplayer levels have it.')
+            'Open this tab to see every vehicle and which campaign and multiplayer levels have it.', nb=self.gnb)
         self.atree, self.ainfo = self._tab(
             'Assets', (('files', 80), ('size', 90)), ('Kind', 330),
-            (('Reload List', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT)
+            (('Reload List', self.list_assets), ('Save Report...', self.save_assets)), ASSET_TEXT, nb=self.gnb)
         self.ctree, self.cinfo = self._tab(
             'Campaign', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
             (('Reload List', lambda: self.list_levels('campaign')),),
@@ -323,7 +348,7 @@ class ExtraTabs(object):
             self.weapon_list = lst
             self._fill_weapons(lst)
             app.log('Weapon list: %d weapon files, %d unlock entries.' % (len(lst['weapons']), len(lst['unlocks'])))
-        self.nb.select(self.nb.tabs()[3])
+        self._show(self.wtree)
         app._run('Listing weapons...', work, done)
 
     def _fill_weapons(self, lst):
@@ -758,7 +783,7 @@ class ExtraTabs(object):
             self._fill_unused(rep)
             app.log('Unused content: %d archives, %d files; %d unreferenced, %d missing.'
                     % (rep['archives'], rep['files'], len(rep['unreferenced']), len(rep['missing'])))
-        self.nb.select(self.nb.tabs()[8])
+        self._show(self.utree)
         app._run('Finding unused content...', work, done)
 
     def _fill_unused(self, rep):

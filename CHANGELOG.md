@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1
+- **Fix Order**: when the Mods tab finds an order problem, an orange **⚠ Fix Order** button appears. It shows the new order and moves the mods for you, changing as little as possible.
+- **Simpler tabs**: Weapons, Vehicles and Assets now share one **Weapons & Vehicles** tab, and Claude's Mods is inside the **Mods** tab, next to **Installed**. It shows how many are new, for example "Claude's Mods (2 new)".
+
 ## 0.24.0
 - **Claude's Mods tab** (next to Mods): every mod I've built for you that you don't have yet, read straight from your research archive. Select one to read what it does, then press **Install** or double-click it. Mods with a newer version show as **Update** in yellow, and **Show installed ones too** lists the rest. No downloading or dragging zips.
 

@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.24.0'
+VERSION = '0.24.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -404,8 +404,12 @@ class App(object):
             rmenu.tk_popup(evt.x_root, evt.y_root)
         self.results.bind('<Button-3>', popup)
 
-        mf = ttk.Frame(left)
-        left.add(mf, text='Mods')
+        mtop = ttk.Frame(left)
+        left.add(mtop, text='Mods')
+        self.mods_nb = ttk.Notebook(mtop)       # Installed | Claude's Mods
+        self.mods_nb.pack(fill='both', expand=True)
+        mf = ttk.Frame(self.mods_nb)
+        self.mods_nb.add(mf, text='Installed')
         mbar = ttk.Frame(mf)
         mbar.pack(fill='x', pady=(4, 4))
         ttk.Button(mbar, text='Install Mod...', command=self.install_mod).pack(side='left')
@@ -418,6 +422,7 @@ class App(object):
         ttk.Button(mbar, text='Check for Updates', command=self.check_builds).pack(side='left', padx=(8, 0))
         self.btn_update_all = ttk.Button(mbar, text='Update All', style='Update.TButton',
                                          command=self.update_all_builds)
+        self.btn_fix_order = ttk.Button(mbar, text=u'\u26a0 Fix Order', style='Update.TButton', command=self.fix_order)
         try:
             ttk.Style().configure('Update.TButton', foreground='#000000', background='#f2c200')
             ttk.Style().map('Update.TButton', background=[('active', '#ffd84d')])
@@ -468,8 +473,9 @@ class App(object):
                   justify='left').pack(side='bottom', fill='x', pady=(4, 0), before=mbox)
         self.mods = None
         # Claude's Mods: the mods Claude built, kept in the research archive, ready to install
-        cf = ttk.Frame(left)
-        left.add(cf, text="Claude's Mods")
+        cf = ttk.Frame(self.mods_nb)
+        self.mods_nb.add(cf, text="Claude's Mods")
+        self._cm_frame = cf
         cbar = ttk.Frame(cf)
         cbar.pack(fill='x', pady=(4, 4))
         self.btn_cm_install = ttk.Button(cbar, text='Install', command=self.install_claude_mod, state='disabled')
@@ -2446,6 +2452,11 @@ class App(object):
                           'off takes it out of the game files but keeps it on this list. When two mods replace the '
                           'same file, the higher # wins; edits (patches) to the same dbx are applied in # order.'
                           % (n, '' if n == 1 else 's', on))
+        if hasattr(self, 'btn_fix_order'):
+            if self.__dict__.get('_order_pairs'):
+                self.btn_fix_order.pack(side='left', padx=(8, 0))
+            else:
+                self.btn_fix_order.pack_forget()
         if conflicts:
             k = sum(len(v) for v in conflicts.values())
             self.mod_note.set(u'\u26a0 %d order problem%s found (rows marked \u26a0, click one to see what is wrong '
@@ -2710,6 +2721,7 @@ class App(object):
         replaces the same file, a mod that asks to be below another, one that asks for another to be removed,
         and one that needs a newer Workbench."""
         out = {}
+        self._order_pairs = pairs = []          # (package that must be above, package that must be below)
         inst = self.mods.installed if self.mods else []
         on = [m for m in inst if mods.ModManager.is_enabled(m)]
         files = dict((m['package'], self._mod_files(m['package'])) for m in on)
@@ -2721,9 +2733,10 @@ class App(object):
                 adds_b, _p = files[b['package']]
                 lost = sorted(patches_a & adds_b)
                 if lost:
+                    pairs.append((b['package'], a['package']))
                     out.setdefault(a['package'], []).append(
                         '"%s" edits %d file%s that "%s" (lower in the list) replaces, so those edits are lost '
-                        '(%s). Move "%s" below "%s".' % (a['name'], len(lost), '' if len(lost) == 1 else 's',
+                        '(%s). Press Fix Order, or move "%s" below "%s".' % (a['name'], len(lost), '' if len(lost) == 1 else 's',
                                                          b['name'], lost[0].split('/')[-1], a['name'], b['name']))
             summ = a.get('summary') or ''
             for mm in re.finditer(r'(?i)install (?:it )?below ([^.;,()]+)', summ):
@@ -2731,8 +2744,9 @@ class App(object):
                 if other and any('"%s" (lower' % other['name'] in w for w in out.get(a['package'], [])):
                     continue                     # already said above
                 if other and pos[other['package']] > pos[a['package']]:
-                    out.setdefault(a['package'], []).append('"%s" should be below "%s". Select it and use Move '
-                                                            'Down.' % (a['name'], other['name']))
+                    pairs.append((other['package'], a['package']))
+                    out.setdefault(a['package'], []).append('"%s" should be below "%s". Press Fix Order, or select '
+                                                            'it and use Move Down.' % (a['name'], other['name']))
             for mm in re.finditer(r'(?i)\(?remove ([^.;,()]+)', summ):
                 other = by_base.get(mods.ModManager.base_name(mm.group(1)))
                 if other and other is not a:
@@ -2744,6 +2758,58 @@ class App(object):
                 out.setdefault(a['package'], []).append('"%s" needs Workbench %s or newer; this is %s. Use '
                                                         'Updates to get it.' % (a['name'], mm.group(1), VERSION))
         return out
+
+    def fix_order(self):
+        """Moves mods so every 'must be below' found by the order check holds, changing as little as possible."""
+        pairs = self.__dict__.get('_order_pairs') or []
+        if not pairs or not self.mods or self.pending:
+            return
+        cur = [m['package'] for m in self.mods.installed]
+        above = {}
+        for a, b in pairs:
+            above.setdefault(b, set()).add(a)
+        target, placed, left = [], set(), list(cur)
+        while left:
+            for p in left:                       # the first one (in today's order) whose "above" mods are placed
+                if above.get(p, set()) <= placed or not (above.get(p, set()) & set(left)):
+                    break
+            else:
+                p = left[0]                      # a loop of demands: keep today's order for the rest
+            target.append(p)
+            placed.add(p)
+            left.remove(p)
+        if target == cur:
+            return
+        names = dict((m['package'], m['name']) for m in self.mods.installed)
+        if not messagebox.askyesno(APP_NAME, 'Put the mods in this order?\n\n' + '\n'.join(
+                '%d. %s' % (i + 1, names[p]) for i, p in enumerate(target)) + '\n\nThe game files the moved mods '
+                'touch are rebuilt.'):
+            return
+        for p in cur:
+            self.pending.setdefault(p, 'move')
+
+        def work():
+            t0, n = time.time(), 0
+            for k, p in enumerate(target):
+                i = self._mod_index(p)
+                if i is not None and i != k:
+                    while i > k:                 # one place at a time (only neighbours swap)
+                        rels = self.mods.move(i, i - 1, progress=lambda a, b, r: self._progress(a, b, r))
+                        for r in rels:
+                            self.archive_cache.pop(self.index.full_path(r), None)
+                        self.index.refresh(rels)
+                        i -= 1
+                    n += 1
+            return n, time.time() - t0
+
+        def finished(res):
+            for p in cur:
+                if self.pending.get(p) == 'move':
+                    self.pending.pop(p, None)
+            self.status_var.set('Ready')
+            self.log('Fix Order: %d mod%s moved in %.0f s.' % (res[0], '' if res[0] == 1 else 's', res[1]))
+            self._fill_mods()
+        self._run('Fixing the mod order...', work, finished)
 
     # ---------------------------------------------------------------- builds in the research archive
     def _builds_for(self, m):
@@ -2841,6 +2907,12 @@ class App(object):
             self._cm_rows[iid] = b
             shown += 1
         total = len([b for b in builds if not game or not b.get('game') or b['game'] == game])
+        fresh = sum(1 for b in builds if (not game or not b.get('game') or b['game'] == game)
+                    and self._cm_status(b)[0] in ('new', 'upd'))
+        try:
+            self.mods_nb.tab(self._cm_frame, text="Claude's Mods (%d new)" % fresh if fresh else "Claude's Mods")
+        except tk.TclError:
+            pass
         self.cm_note.set('%d of my %d mods for this game shown%s. Select one to read what it does; Install (or '
                          'double-click) puts it in the game and on the Mods tab.' %
                          (shown, total, '' if self.cm_show_all.get() else ' (the ones you have are hidden)'))
