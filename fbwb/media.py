@@ -54,9 +54,22 @@ def kind_of(name, typ):
     return None
 
 
+def unwrap_video(data):
+    """A game movie (.res: 'RES' + 'BinkTexture' header, then a Bink file) -> the Bink file itself."""
+    head = bytes(data[:256])
+    if head[:3] == b'RES' and b'Bink' in head[:32]:
+        for sig in (b'BIK', b'KB2'):
+            i = head.find(sig, 16)
+            if i > 0:
+                return data[i:]
+    return data
+
+
 def sniff(data):
     """SOUND / VIDEO from the first bytes, or None."""
     head = bytes(data[:64])
+    if head[:3] == b'RES' and b'BinkTexture' in head:
+        return VIDEO                     # BC2 movie: a Bink video behind a small resource header
     if head[:4] == b'RIFF' and head[8:12] in (b'WAVE', b'XWMA'):
         return SOUND
     if head[:1] == b'\x48' or (head[:2] == b'\x00\x00' and b'\x48\x00\x00\x0c' in head):

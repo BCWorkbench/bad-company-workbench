@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.26.4
+- **The game's movies play**: the files in Output/win32/movies (EA logo, credits, intro and so on) now play in the preview with sound. They are Bink videos behind a small header, which Workbench now skips.
+
 ## 0.26.3
 - **Tab order**: Game Files, Mods, Weapons & Vehicles, Other Assets, Campaign, Multiplayer, Sounds & Videos.
 

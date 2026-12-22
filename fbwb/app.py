@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.3'
+VERSION = '0.26.4'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -1936,10 +1936,11 @@ class App(object):
                         pk, secs = media.peaks(wav)
                         return ('sound', (wav, pk, secs, info, name))
                     if avk == media.VIDEO:
+                        data = media.unwrap_video(data)
                         ext = os.path.splitext(name)[1].lower()
                         if ext not in media.VIDEO_EXT:
                             ext = {b'BIK': '.bik', b'KB2': '.bk2'}.get(bytes(data[:3]), '.bin')
-                        if arc == LOOSE and ext in media.VIDEO_EXT:
+                        if arc == LOOSE and os.path.splitext(name)[1].lower() in media.VIDEO_EXT:
                             path = name
                         else:
                             path = os.path.join(self._av_dir(), 'video' + ext)
