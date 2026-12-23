@@ -8,7 +8,8 @@ The emulator's hook (dinput8.dll + bfbc2.ini) goes next to BFBC2Game.exe and nex
 the match runs. Whatever was there before (Project Rome's dinput8.dll) is renamed to *.privatematch-backup and
 put back when the match ends (or later, from the window, if Workbench was closed during a match).
 
-Bots: bot maps (Napisal's, Diesel's...) put bots on one team; a player who joins that team crashes the server.
+Bots, two kinds. Project Phoenix (see phoenix.py) adds bots to both teams on a normal server. Bot maps
+(Napisal's, Diesel's...) have them in the map itself, on one team; a player who joins that team crashes the server.
 A small admin connection (the server's RCON, the same one PRoCon uses) moves players off the bot team.
 
 Credits: MASE and its hook by Zapeth; bot maps by Napisal (and Diesel); DICE's admin protocol.
@@ -21,6 +22,8 @@ import struct
 import subprocess
 import threading
 import time
+
+from . import phoenix as px
 
 SERVER_EXE = 'Frost.Game.Main_Win32_Final.exe'
 GAME_EXE = 'BFBC2Game.exe'
@@ -82,6 +85,20 @@ NAPISAL_RUSH = {'mp_sp_003gr', 'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons
 NAPISAL_MAPS = {k for k, v in NAMES.items() if 'Napisal' in v}
 PLAIN_CONQUEST = {'mp_001', 'mp_003', 'mp_005', 'mp_007'}
 MODES = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
+
+# File Library: where the parts come from (the authors' own pages; nothing is included in Workbench)
+LINKS = [
+    {'name': 'Emulator and full server (MASE, Bc2emu V09)', 'url': 'https://sourceforge.net/projects/battlefieldbadcompany2mase/files/',
+     'summary': 'Get Bc2emu_V09.rar: the local login server by Zapeth and a server with all the normal maps, which '
+                'is what Project Phoenix needs.'},
+    {'name': 'Napisal\'s bot maps (server and client)',
+     'url': 'https://www.mediafire.com/folder/v25xupejm4cvq/BFBC2+Modpack+Server+&+Client',
+     'summary': 'Co-op and Onslaught maps with bots, by Napisal. The client part is about 7.8 GB.'},
+    {'name': 'Project Phoenix (bots on both teams)', 'url': px.PAGE,
+     'summary': 'By sumemailadress-eng. Private Match downloads it for you; this is its page.'},
+    {'name': 'BFBC2 Mixed Mode', 'url': 'https://github.com/sX-To22ek95PL/BFBC2-MixedMode-32-Players',
+     'summary': 'Bad Company 2 and Vietnam maps in one rotation for 32 players, by sX-To22ek95PL.'},
+]
 
 
 class MatchError(Exception):
@@ -215,6 +232,16 @@ def rcon_settings(instance):
     except (IOError, OSError):
         pass
     return port, pw
+
+
+def client_slots(instance):
+    """Player slots from ServerOptions.ini (32 if it does not say)."""
+    try:
+        with open(os.path.join(instance, 'ServerOptions.ini')) as fh:
+            m = re.search(r'(?im)^\s*NumGameClientSlots\s*=\s*(\d+)', fh.read())
+            return int(m.group(1)) if m else 32
+    except (IOError, OSError):
+        return 32
 
 
 def find_mase(*folders):
@@ -535,7 +562,9 @@ def already_running(rcon_port):
 
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
-                 unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None):
+                 unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
+                 phoenix=None):
+        """phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3}."""
         self.game_exe, self.server, self.program = game_exe, server, program
         self.mase_exe, self.hook_dll = mase_exe, hook_dll
         self.level, self.mode, self.bots, self.bot_team = level, mode, bots, bot_team
@@ -544,6 +573,9 @@ class Match(object):
         self.procs = []
         self.guard = None
         self.running = False
+        self.phoenix = phoenix
+        self.phoenix_proc = None
+        self.phoenix_state = ''
 
     def _start(self, args, cwd, console=True):
         flags = 0x00000010 if (console and os.name == 'nt') else 0      # CREATE_NEW_CONSOLE
@@ -559,6 +591,8 @@ class Match(object):
             raise MatchError('An %s from before is still running. Close its window first, then press Start again.'
                              % ' and a '.join(busy) if busy[0] == 'emulator' else
                              'A server from before is still running. Close its window first, then press Start again.')
+        if self.phoenix:
+            self._check_phoenix()
         ini = HOOK_INI % {'instant': int(self.instant), 'ammo': int(self.ammo)}
         game_dir = os.path.dirname(self.game_exe)
         with open(self.hook_dll, 'rb') as fh:
@@ -579,24 +613,78 @@ class Match(object):
         args = self.server['args']
         cmd = '"%s" %s' % (os.path.join(sd, self.program), args) if os.name == 'nt' else \
             [os.path.join(sd, self.program)] + args.split()
-        self._start(cmd, sd)
+        server = self._start(cmd, sd)
         self.log('Private Match: started the server %s on %s (%s).' % (self.program, self.level, self.mode))
         if self.bots:
             port, pw = self.server['rcon']
             self.guard = TeamGuard(port, pw, self.bot_team, self.log)
             self.guard.start()
+        if self.phoenix:
+            t = threading.Thread(target=self._add_phoenix, args=(server,))
+            t.daemon = True
+            t.start()
         if start_game:
             time.sleep(3.0)
             self._start([self.game_exe], game_dir, console=False)
             self.log('Private Match: started the game. Log in with any name (create an account the first time).')
 
+    def _check_phoenix(self):
+        """Everything that can go wrong with Phoenix is found before any file is changed."""
+        if self.bots:
+            raise MatchError('This map has its own bots. Turn Project Phoenix off for it.')
+        if px.sha256(os.path.join(self.server['dir'], self.program)) != px.SERVER_SHA256:
+            raise MatchError('Project Phoenix only works with one server program (R34), and this folder has another '
+                             'one. Choose %s in Bc2emu V09.' % SERVER_EXE)
+        bad = px.problem(self.phoenix['dir'])
+        if bad:
+            raise MatchError('Project Phoenix: ' + bad)
+        slots = client_slots(self.server['instance'])
+        n = px.fit(self.phoenix['bots'], slots)
+        if n < self.phoenix['bots']:
+            self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
+        px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'])
+
+    def _add_phoenix(self, server):
+        """Waits until the server answers, then lets Phoenix add its bots."""
+        self.phoenix_state = 'waiting for the server'
+        port = self.server['rcon'][0]
+        end = time.time() + 180
+        while self.running and server.poll() is None:
+            if 'server' in already_running(port):
+                break
+            if time.time() > end:
+                self.phoenix_state = 'no bots: the server did not start in time'
+                self.log('Private Match: ' + self.phoenix_state)
+                return
+            time.sleep(1.0)
+        if not self.running or server.poll() is not None:
+            self.phoenix_state = 'no bots: the server closed'
+            return
+        try:
+            self.phoenix_proc = p = px.attach(self.phoenix['dir'], server.pid)
+        except Exception as ex:
+            self.phoenix_state = 'no bots: %s' % ex
+            self.log('Private Match: Project Phoenix did not start: %s' % ex)
+            return
+        self.phoenix_state = 'adding bots'
+        self.log('Private Match: Project Phoenix is adding bots (the first round on a map is slow while they survey it).')
+        code = p.wait()                           # it shows the first 40 seconds, then leaves the bots running
+        if not self.running:
+            return
+        if code == 0:
+            self.phoenix_state = 'Phoenix bots are running'
+        else:
+            self.phoenix_state = 'no bots: ' + px.EXIT.get(code, 'Phoenix ended with code %s' % code)
+        self.log('Private Match: %s. Its log: %s' % (self.phoenix_state, px.newest_log(self.phoenix['dir'])))
+
     def alive(self):
         return [p for p in self.procs if p.poll() is None]
 
     def stop(self):
+        self.running = False
         if self.guard:
             self.guard.stop()
-        for p in self.procs:
+        for p in self.procs + ([self.phoenix_proc] if self.phoenix_proc else []):
             if p.poll() is None:
                 try:
                     p.terminate()

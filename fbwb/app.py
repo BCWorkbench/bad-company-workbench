@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch
+from . import library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.27.2'
+VERSION = '0.28.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -944,6 +944,8 @@ class App(object):
             self.progress['value'] = i
             if text:
                 self.status_var.set('%d / %d  %s' % (i, n, text))
+        elif item[0] == 'log':
+            self.log(item[1])
         elif item[0] == 'done':
             if item[3]:
                 self.busy = False
@@ -4963,12 +4965,12 @@ class App(object):
         d.transient(self.root)
         f = ttk.Frame(d, padding=12)
         f.pack(fill='both', expand=True)
-        ttk.Label(f, text='Play an offline match on this PC, with bots on maps that have them.',
+        ttk.Label(f, text='Play an offline match on this PC, with bots.',
                   font=('Segoe UI', 10, 'bold')).pack(anchor='w')
         ttk.Label(f, text='Uses the master server emulator (MASE by Zapeth) and a server folder you choose (for bots: '
-                  'Napisal\'s or Diesel\'s bot server). While a match runs, the emulator\'s dinput8.dll and bfbc2.ini '
+                  'Napisal\'s or Diesel\'s bot server, or Project Phoenix on a normal one). While a match runs, the emulator\'s dinput8.dll and bfbc2.ini '
                   'replace Project Rome\'s next to the game; Workbench puts Project Rome back when you press Stop. '
-                  'Bot maps by Napisal (and Diesel).', style='Hint.TLabel', wraplength=560, justify='left'
+                  'Bot maps by Napisal (and Diesel); Project Phoenix by sumemailadress-eng.', style='Hint.TLabel', wraplength=560, justify='left'
                   ).pack(anchor='w', pady=(2, 8))
         if privmatch.leftover(game_dir):
             box = ttk.Frame(f)
@@ -5059,17 +5061,81 @@ class App(object):
         ttk.Combobox(opts2, textvariable=team_var, values=('2', '1'), width=3, state='readonly').pack(side='left')
         ttk.Label(opts2, text='(set for each map; switch it if you still spawn with the bots)', style='Hint.TLabel'
                   ).pack(side='left', padx=(6, 0))
+        # Project Phoenix: bots on both teams, for maps without their own
+        tools = os.path.join(settings_dir(), 'tools')
+        opts3 = ttk.Frame(f)
+        opts3.pack(fill='x', pady=(4, 0))
+        px_on = tk.BooleanVar(value=pm.get('phoenix', False))
+        px_bots = tk.StringVar(value=str(pm.get('phoenix_bots', 15)))
+        px_diff = tk.StringVar(value=phoenix.DIFFICULTY[pm.get('phoenix_difficulty', 2) - 1])
+        px_note = tk.StringVar(value='')
+        px_check = ttk.Checkbutton(opts3, text='Add bots to both teams (Project Phoenix)', variable=px_on,
+                                   command=lambda: px_toggle())
+        px_check.pack(side='left')
+        ttk.Label(opts3, text='Per team:').pack(side='left', padx=(12, 2))
+        ttk.Combobox(opts3, textvariable=px_bots, values=[str(n) for n in range(1, 16)], width=3, state='readonly'
+                     ).pack(side='left')
+        ttk.Label(opts3, text='Skill:').pack(side='left', padx=(12, 2))
+        ttk.Combobox(opts3, textvariable=px_diff, values=phoenix.DIFFICULTY, width=8, state='readonly'
+                     ).pack(side='left')
+        ttk.Label(f, textvariable=px_note, style='Hint.TLabel', wraplength=560, justify='left').pack(anchor='w')
+
+        def px_update(*_a):
+            sel = tv.selection()
+            m = ([x for x in state['maps'] if x['level'] == sel[0]] or [None])[0] if sel else None
+            px_check.state(['disabled'] if m and m['bots'] else ['!disabled'])
+            if m and m['bots']:
+                px_note.set('This map has its own bots, so Project Phoenix stays off.')
+            elif px_on.get() and mode_var.get() not in ('', 'CONQUEST'):
+                px_note.set('Project Phoenix fully supports only Conquest so far; other modes are experimental.')
+            elif px_on.get():
+                px_note.set('Named bots on your team and the other one. The first round on a map starts slowly.')
+            else:
+                px_note.set('')
+        mode_var.trace('w', px_update)
+
+        def px_toggle():
+            px_update()
+            if not px_on.get() or phoenix.installed(tools):
+                return
+            if not messagebox.askyesno(
+                    APP_NAME, 'Download Project Phoenix %s (about 2 MB) from its author\'s GitHub page?\n\n%s\n\n'
+                    'It is a separate free program for noncommercial use. It adds bots by loading itself into the '
+                    'running server, which some antivirus programs object to. Workbench only runs the version it '
+                    'was made for.' % (phoenix.VERSION, phoenix.PAGE), parent=d):
+                px_on.set(False)
+                px_update()
+                return
+
+            def work():
+                try:
+                    return phoenix.install(tools, updater.download, lambda g, t: self._progress(g, t))
+                except Exception as ex:
+                    return ex
+
+            def done(res):
+                self.status_var.set('Ready')
+                if isinstance(res, Exception):
+                    px_on.set(False)
+                    messagebox.showerror(APP_NAME, 'Project Phoenix could not be installed:\n%s' % res,
+                                         parent=d if d.winfo_exists() else self.root)
+                else:
+                    self.log('Private Match: Project Phoenix %s is in %s.' % (phoenix.VERSION, res))
+                if d.winfo_exists():
+                    px_update()
+            self._run('Downloading Project Phoenix...', work, done)
+
         ttk.Label(f, textvariable=info_var, style='Hint.TLabel', wraplength=560, justify='left'
                   ).pack(anchor='w', pady=(6, 0))
 
         def fill():
+            last = (tv.selection() or [pm.get('level')])[0]      # keep the chosen map when the list is read again
             tv.delete(*tv.get_children())
             for m in state['maps']:
                 if bots_only.get() and not m['bots']:
                     continue
                 tv.insert('', 'end', iid=m['level'], text=m['name'],
                           values=(m['mode'], 'yes' if m['bots'] else '', m['level']))
-            last = pm.get('level')
             if last and tv.exists(last):
                 tv.selection_set(last)
                 tv.see(last)
@@ -5081,6 +5147,7 @@ class App(object):
             m = [x for x in state['maps'] if x['level'] == sel[0]][0]
             mode_var.set(m['mode'])
             team_var.set(str(m['bot_team']))
+            px_update()
 
         tv.bind('<<TreeviewSelect>>', on_select)
 
@@ -5141,11 +5208,20 @@ class App(object):
             m = [x for x in state['maps'] if x['level'] == sel[0]][0]
             program = prog_var.get().split('  (')[0] or privmatch.SERVER_EXE
             pm.update({'server_dir': sv['dir'], 'mase': mase_var.get(), 'program': program, 'level': m['level'],
-                       'bots_only': bots_only.get(), 'unlock_all': unlock.get(), 'bot_team': int(team_var.get())})
+                       'bots_only': bots_only.get(), 'unlock_all': unlock.get(), 'bot_team': int(team_var.get()),
+                       'phoenix': px_on.get(), 'phoenix_bots': int(px_bots.get()),
+                       'phoenix_difficulty': phoenix.DIFFICULTY.index(px_diff.get()) + 1})
             self._save_settings()
+            use_px = px_on.get() and not m['bots']
+            if use_px and not phoenix.installed(tools):
+                px_toggle()                     # offers the download; press Start again when it is there
+                return
             match = privmatch.Match(exe, sv, program, mase, hook, m['level'], mode_var.get() or m['mode'],
                                     m['bots'], bot_team=int(team_var.get()), unlock_all=unlock.get(),
-                                    log=lambda t: self.root.after(0, self.log, t))
+                                    log=lambda t: self.q.put(('log', t)),
+                                    phoenix={'dir': phoenix.folder(tools), 'bots': int(px_bots.get()),
+                                             'difficulty': phoenix.DIFFICULTY.index(px_diff.get()) + 1}
+                                    if use_px else None)
             try:
                 match.start()
             except Exception as ex:
@@ -5170,7 +5246,9 @@ class App(object):
                 stop()
                 return
             moved = mt.guard.moved if mt.guard else 0
-            if moved:
+            if mt.phoenix:
+                status_var.set(status_var.get().split(' - ')[0] + ' - ' + mt.phoenix_state)
+            elif moved:
                 status_var.set(status_var.get().split(' - ')[0] + ' - moved %d off the bot team' % moved)
             d.after(3000, watch)
 
@@ -5187,6 +5265,14 @@ class App(object):
                 btn_stop.state(['disabled'])
                 status_var.set('Stopped. The game folder is back as it was.')
 
+        ttk.Button(bottom, text='File Library...', command=lambda: self._get_server_files(d, got_pack)
+                   ).pack(side='right', padx=(6, 0))
+
+        def got_pack(entry, folder):
+            if d.winfo_exists():
+                (mase_var if entry.get('kind') == 'emulator' else server_var).set(folder)
+                load()
+
         btn_stop = ttk.Button(bottom, text='Stop', command=stop)
         btn_stop.pack(side='right')
         btn_stop.state(['disabled'])
@@ -5201,8 +5287,118 @@ class App(object):
             self._pm_window = None
             d.destroy()
         d.protocol('WM_DELETE_WINDOW', close)
-        d.geometry('720x690')
+        d.geometry('760x750')
+        px_update()
         load()
+
+    def _get_server_files(self, parent, got):
+        """File library: the authors' own pages for everyone, and full copies from the user's own private research
+        archive (packs/index.json) for whoever has one. Workbench itself holds none of these files."""
+        w = tk.Toplevel(parent)
+        w.title('File Library - Private Match')
+        w.transient(parent)
+        fr = ttk.Frame(w, padding=12)
+        fr.pack(fill='both', expand=True)
+        box = self._scrolled_box(fr)
+        tv = ttk.Treeview(box, columns=('from', 'size'), selectmode='browse', height=11)
+        tv.heading('#0', text='File')
+        tv.heading('from', text='From')
+        tv.heading('size', text='Size')
+        tv.column('#0', width=330)
+        tv.column('from', width=150, stretch=False)
+        tv.column('size', width=80, stretch=False)
+        self._add_scrollbars(box, tv)
+        box.pack(fill='both', expand=True)
+        note = tk.StringVar(value='Looking in your research archive...')
+        about = tk.StringVar(value='Select a file to see what it is.')
+        w.keep = (note, about)          # Tk blanks a label once its variable is gone
+        ttk.Label(fr, textvariable=about, wraplength=570, justify='left').pack(anchor='w', pady=(8, 0))
+        ttk.Label(fr, textvariable=note, style='Hint.TLabel', wraplength=570, justify='left').pack(anchor='w', pady=(6, 0))
+        btn = ttk.Button(fr, text='Download...', command=lambda: go())
+        btn.pack(anchor='e', pady=(8, 0))
+        btn.state(['disabled'])
+        rows = {}
+        for x in privmatch.LINKS:
+            rows[tv.insert('', 'end', text=x['name'], values=("Author's page", ''))] = x
+
+        def on_select(_e=None):
+            x = rows.get((tv.selection() or [None])[0])
+            if x:
+                about.set('%s\n%s' % (x.get('summary', ''), x.get('url') or ('By ' + x['credits'] if x.get('credits')
+                                                                           else '')))
+                btn.configure(text='Open Page' if x.get('url') else 'Download...')
+                btn.state(['!disabled'])
+        tv.bind('<<TreeviewSelect>>', on_select)
+        tv.bind('<Double-1>', lambda e: go() if tv.identify_row(e.y) else None)
+
+        def look():
+            try:
+                c = research.Client(research.get_token())
+                owner = c.login()
+                return owner, research.packs_index(c, owner)
+            except Exception as ex:
+                return ex
+
+        def show(res):
+            self.status_var.set('Ready')
+            if not w.winfo_exists():
+                return
+            if isinstance(res, Exception) or not res[1]:
+                note.set("The pages above belong to the files' authors; Workbench has not checked what is on them."
+                         + (' (No research archive: %s)' % res if isinstance(res, Exception) else ''))
+                return
+            state['owner'] = res[0]
+            for i, e in enumerate(res[1]):
+                rows[tv.insert('', i, text=e['name'], values=('Your archive', human_size(e.get('size', 0))))] = e
+            note.set('"Your archive" is your private copy on GitHub; every download is checked against its checksum. '
+                     "The other pages belong to the files' authors; Workbench has not checked what is on them.")
+        state = {'owner': None}
+
+        def go():
+            x = rows.get((tv.selection() or [None])[0])
+            if not x:
+                return
+            if x.get('url'):
+                webbrowser.open(x['url'])
+                return
+            name = os.path.basename(x['folder'])
+            base = filedialog.askdirectory(title='Where should "%s" go?' % name, parent=w)
+            if not base:
+                return
+            dest = os.path.join(os.path.normpath(base), name)
+            if os.path.exists(dest):
+                messagebox.showinfo(APP_NAME, '%s is already there. Nothing was changed.' % dest, parent=w)
+                return
+
+            def job():
+                zp, tmp = dest + '.download', dest + '.new'
+                try:
+                    c = research.Client(research.get_token())
+                    research.fetch_pack(c, state['owner'], x, zp, lambda i, n: self._progress(i, n))
+                    if x.get('kind') == 'file':          # an original download, kept as it is
+                        os.rename(zp, dest)
+                    else:
+                        shutil.rmtree(tmp, ignore_errors=True)
+                        phoenix.unpack(zp, tmp)
+                        os.rename(tmp, dest)
+                    return dest
+                except Exception as ex:
+                    return ex
+                finally:
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    if os.path.isfile(zp):
+                        os.remove(zp)
+
+            def done(out):
+                self.status_var.set('Ready')
+                if isinstance(out, Exception):
+                    messagebox.showerror(APP_NAME, 'The download did not finish:\n%s' % out, parent=self.root)
+                    return
+                self.log('File Library: %s is in %s.' % (x['name'], out))
+                if x.get('kind') in ('server', 'emulator'):
+                    got(x, out)
+            self._run('Downloading %s...' % x['name'], job, done)
+        self._run('Looking in the research archive...', look, show)
 
     def private_match_window(self):
         """Battlefield 1943 recomp: its own multiplayer (private match) settings, read from its user folder."""

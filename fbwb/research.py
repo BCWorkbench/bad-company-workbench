@@ -188,6 +188,43 @@ def fetch_build(client, owner, entry, dest):
     return dest
 
 
+def packs_index(client, owner):
+    """Server packs in the research archive (packs/index.json): [entry]. Each entry: id, name, kind ('server' or
+    'emulator'), folder, version, size, sha256, summary and pieces: [git blob sha of each piece, in order]."""
+    repo = '%s/%s' % (owner, REPO_NAME)
+    r = client.call('GET', '/repos/%s/contents/packs/index.json' % repo, ok404=True)
+    if not isinstance(r, dict) or not r.get('content'):
+        return []
+    data = json.loads(base64.b64decode(r['content']).decode('utf-8'))
+    return [e for e in data.get('packs', []) if e.get('pieces') and e.get('sha256') and e.get('folder')]
+
+
+def fetch_pack(client, owner, entry, dest, progress=None):
+    """Downloads a pack piece by piece to dest (a zip) and checks every piece and the whole."""
+    repo = '%s/%s' % (owner, REPO_NAME)
+    h = hashlib.sha256()
+    tmp = dest + '.part'
+    try:
+        with open(tmp, 'wb') as fh:
+            for i, sha in enumerate(entry['pieces']):
+                if progress:
+                    progress(i, len(entry['pieces']))
+                data = base64.b64decode(client.call('GET', '/repos/%s/git/blobs/%s' % (repo, sha))['content'])
+                if git_sha(data) != sha:
+                    raise ResearchError('Piece %d of %s is damaged; try again.' % (i + 1, entry['name']))
+                h.update(data)
+                fh.write(data)
+        if h.hexdigest() != entry['sha256']:
+            raise ResearchError('The download of %s is damaged; try again.' % entry['name'])
+        if os.path.exists(dest):
+            os.remove(dest)
+        os.rename(tmp, dest)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return dest
+
+
 def git_sha(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode('ascii') + b'\0' + data).hexdigest()
 

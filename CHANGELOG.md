@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.0
+- **Bots on both teams (Project Phoenix)**: tick **Add bots to both teams** in Private Match, choose how many per team and how good they are, and Workbench adds them when the server is up. Works on normal maps, best in Conquest. Workbench downloads Project Phoenix from its author's GitHub page (it asks first) and only runs the version it knows. It needs the full Bc2emu V09 server. New, and not yet tried in many matches.
+- **File Library**: a new button in Private Match with the pages where the emulator, servers and bot maps come from. If you have a private research archive, full copies from it are listed too: download one with a click, checked against its checksum, and delete it again when you need the space.
+- Private Match keeps the map you chose when a folder changes.
+
 ## 0.27.2
 - **Private Match cleans up after itself without Project Rome**: when the game folder had no dinput8.dll of its own, Stop left the emulator's files behind. Now it removes them, and **Clean Up** in the Private Match window removes the ones an earlier version left.
 

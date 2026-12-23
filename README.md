@@ -36,4 +36,6 @@ See [README.txt](README.txt) for the full guide and [CHANGELOG.md](CHANGELOG.md)
 ## Credits and license
 GNU GPL v3. Archive and dbx formats as documented by Frankelstner; feature set modeled on the BFBC2 Toolkit and BFBC2 Mod Loader by Heico.
 
+Private Match works with programs and maps by others, none of them included here: the MASE emulator by Zapeth, bot maps by Napisal, Diesel and nemo, and [Project Phoenix](https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix) by sumemailadress-eng (PolyForm Noncommercial license).
+
 A fan project, not affiliated with or endorsed by Electronic Arts or DICE. Battlefield and Bad Company are trademarks of Electronic Arts Inc.
