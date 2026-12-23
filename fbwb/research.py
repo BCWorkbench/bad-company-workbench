@@ -140,14 +140,25 @@ class Client(object):
         return r.get('sha') if isinstance(r, dict) else None
 
     def put(self, repo, path, data, message):
-        sha = self.remote_sha(repo, path)
-        if sha == git_sha(data):
-            return False                                      # already there, same content
-        body = {'message': message, 'content': base64.b64encode(data).decode('ascii')}
-        if sha:
-            body['sha'] = sha
-        self.call('PUT', '/repos/%s/contents/%s' % (repo, quote(path)), body)
-        return True
+        content = base64.b64encode(data).decode('ascii')
+        for attempt in range(8):
+            sha = self.remote_sha(repo, path)
+            if sha == git_sha(data):
+                return False                                  # already there, same content
+            body = {'message': message, 'content': content}
+            if sha:
+                body['sha'] = sha
+            try:
+                self.call('PUT', '/repos/%s/contents/%s' % (repo, quote(path)), body)
+                return True
+            except ResearchError as ex:
+                # 409/422: someone else wrote to the archive at the same moment (another upload, or Claude).
+                # Read it again and retry instead of stopping the whole upload.
+                txt = str(ex)
+                if attempt < 7 and (' 409 ' in txt + ' ' or ' 422 ' in txt + ' '):
+                    time.sleep(3 + 4 * attempt)
+                    continue
+                raise
 
 
 def builds_index(client, owner):

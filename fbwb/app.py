@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.4'
+VERSION = '0.26.5'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -4342,8 +4342,12 @@ class App(object):
                                              initialdir=self.index.root if self.index else None, parent=d)
             if not folder:
                 return
-            base = self.index.root if self.index and os.path.normcase(folder).startswith(
-                os.path.normcase(self.index.root)) else os.path.dirname(folder)
+            in_game = bool(self.index) and os.path.normcase(os.path.abspath(folder)).startswith(
+                os.path.normcase(os.path.abspath(self.index.root)))
+            if not in_game:                 # any other folder (an unpacked download...): same as dropping it here
+                dropped([folder])
+                return
+            base = self.index.root
             for dp, _dn, fns in os.walk(folder):
                 for fn in fns:
                     p = os.path.join(dp, fn)

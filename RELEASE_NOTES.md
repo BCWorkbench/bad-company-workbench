@@ -1,5 +1,9 @@
-## Bad Company Workbench 0.26.4
+## Bad Company Workbench 0.26.5
 
+- **Uploads no longer stop on a GitHub 409**: when two uploads (or Claude) write to the research archive at the same moment, Workbench now reads it again and retries instead of stopping halfway.
+- **Folder... in the Dev Window takes any folder**: an unpacked download is sent with all its subfolders, the same as dragging it in.
+
+### Also in 0.26.4
 - **The game's movies play**: the files in Output/win32/movies (EA logo, credits, intro and so on) now play in the preview with sound. They are Bink videos behind a small header, which Workbench now skips.
 
 ### Also in 0.26.3
