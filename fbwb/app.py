@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.5'
+VERSION = '0.26.6'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -1334,6 +1334,14 @@ class App(object):
     def send_log(self):
         """Puts the event log in the research archive (reports/logs/), where Claude can read it."""
         text = self.logbox.get('1.0', 'end')
+        cp = _crash_file()
+        if cp and os.path.isfile(cp):          # error reports and hard-crash traces, the newest part
+            try:
+                with open(cp, 'rb') as fh_:
+                    fh_.seek(max(0, os.path.getsize(cp) - 40000))
+                    text += '\n\n---- crash.txt (end) ----\n' + fh_.read().decode('utf-8', 'replace')
+            except Exception:
+                pass
         name = 'reports/logs/eventlog_%s.txt' % time.strftime('%Y-%m-%d_%H-%M-%S')
 
         def work():
@@ -5656,7 +5664,51 @@ class CreateModDialog(object):
         self.win.destroy()
 
 
+def _crash_file():
+    try:
+        d = settings_dir()
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        return os.path.join(d, 'crash.txt')
+    except Exception:
+        return None
+
+
+def _note_crash(text):
+    """Appends an error report to crash.txt in the settings folder (sent with Send Log to Claude)."""
+    p = _crash_file()
+    if not p:
+        return
+    try:
+        with open(p, 'a') as fh:
+            fh.write('\n==== %s  Workbench %s\n%s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION, text))
+    except Exception:
+        pass
+
+
 def main():
+    p = _crash_file()
+    keep = []
+    try:                                    # a hard crash (Windows closes the program) still leaves a trace
+        import faulthandler
+        if p:
+            fh = open(p, 'a')
+            fh.write('\n==== %s  Workbench %s started\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION))
+            fh.flush()
+            faulthandler.enable(fh, all_threads=True)
+            keep.append(fh)
+    except Exception:
+        pass
+    sys.excepthook = lambda t, v, tb: _note_crash(''.join(traceback.format_exception(t, v, tb)))
     root = tk.Tk()
-    App(root)
+    app = App(root)
+
+    def report(t, v, tb):
+        txt = ''.join(traceback.format_exception(t, v, tb))
+        _note_crash(txt)
+        try:
+            app.log('Error (saved to crash.txt): %s' % txt.strip().splitlines()[-1])
+        except Exception:
+            pass
+    root.report_callback_exception = report
     root.mainloop()

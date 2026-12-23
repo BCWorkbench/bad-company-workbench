@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.26.5
+## Bad Company Workbench 0.26.6
 
+- **Crash reports**: errors, and the trace of a hard crash where Windows closes Workbench, are saved to crash.txt in the settings folder. **Send Log to Claude** now includes it, so a crash can be tracked down.
+
+### Also in 0.26.5
 - **Uploads no longer stop on a GitHub 409**: when two uploads (or Claude) write to the research archive at the same moment, Workbench now reads it again and retries instead of stopping halfway.
 - **Folder... in the Dev Window takes any folder**: an unpacked download is sent with all its subfolders, the same as dragging it in.
 
