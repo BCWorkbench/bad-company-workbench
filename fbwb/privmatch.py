@@ -26,6 +26,7 @@ SERVER_EXE = 'Frost.Game.Main_Win32_Final.exe'
 GAME_EXE = 'BFBC2Game.exe'
 MASE_EXE = 'mase_bc2.exe'
 BACKUP = '.privatematch-backup'
+ADDED = '.privatematch-added'          # marks a hook file that had nothing in its place before the match
 HOOK_FILES = ('dinput8.dll', 'bfbc2.ini')
 ZAPETH_HOOK_SIZES = (37888,)            # MASE v0.8/v0.9 dinput8.dll
 ROME_HOOK_MIN = 400000                  # Project Rome / Emulator Nexus hooks are ~1 MB
@@ -339,10 +340,13 @@ def put_hook(folder, hook_dll, ini_text):
     hook_dll: the DLL's bytes (read first: it may be the very file that gets renamed)."""
     for n in HOOK_FILES:
         p = os.path.join(folder, n)
-        if os.path.isfile(p) and not os.path.isfile(p + BACKUP):
-            os.rename(p, p + BACKUP)
+        if os.path.isfile(p + ADDED) or os.path.isfile(p + BACKUP):
+            if os.path.isfile(p):
+                os.remove(p)
         elif os.path.isfile(p):
-            os.remove(p)
+            os.rename(p, p + BACKUP)
+        else:
+            open(p + ADDED, 'w').close()
     with open(os.path.join(folder, 'dinput8.dll'), 'wb') as fh:
         fh.write(hook_dll)
     with open(os.path.join(folder, 'bfbc2.ini'), 'w') as fh:
@@ -350,7 +354,7 @@ def put_hook(folder, hook_dll, ini_text):
 
 
 def restore_hook(folder):
-    """Puts back what put_hook replaced. Returns True if anything was restored."""
+    """Puts back what put_hook replaced and removes what it added. Returns True if anything changed."""
     done = False
     for n in HOOK_FILES:
         p = os.path.join(folder, n)
@@ -358,9 +362,14 @@ def restore_hook(folder):
             if os.path.isfile(p):
                 os.remove(p)
             os.rename(p + BACKUP, p)
+            if os.path.isfile(p + ADDED):
+                os.remove(p + ADDED)
             done = True
-        elif n == 'bfbc2.ini' and done and os.path.isfile(p):
-            pass
+        elif os.path.isfile(p + ADDED):
+            if os.path.isfile(p):
+                os.remove(p)
+            os.remove(p + ADDED)
+            done = True
     return done
 
 
@@ -377,7 +386,18 @@ def restore_files(instance, mase_exe=None):
 
 def leftover(game_dir):
     """True if a match left the emulator's hook in the game folder (Workbench closed during a match)."""
-    return any(os.path.isfile(os.path.join(game_dir, n + BACKUP)) for n in HOOK_FILES)
+    return any(os.path.isfile(os.path.join(game_dir, n + x)) for n in HOOK_FILES for x in (BACKUP, ADDED)) \
+        or _unmarked_hook(game_dir)
+
+
+def _unmarked_hook(game_dir):
+    """0.27.0/0.27.1 left their files behind, without a note, when the game folder had none of its own."""
+    ini = os.path.join(game_dir, 'bfbc2.ini')
+    if hook_kind(os.path.join(game_dir, 'dinput8.dll')) != 'emulator' or not os.path.isfile(ini):
+        return False
+    with open(ini) as fh:
+        text = fh.read()
+    return any(text == HOOK_INI % {'instant': i, 'ammo': a} for i in (0, 1) for a in (0, 1))
 
 
 # ------------------------------------------------------------------ the server's admin connection (RCON)
@@ -593,6 +613,10 @@ class Match(object):
 
 
 def restore_all(game_dir, server_dir=None, instance=None, mase_exe=None):
+    if _unmarked_hook(game_dir):
+        for n in HOOK_FILES:
+            if not os.path.isfile(os.path.join(game_dir, n + BACKUP)):
+                open(os.path.join(game_dir, n + ADDED), 'w').close()
     out = restore_hook(game_dir)
     if server_dir:
         restore_hook(server_dir)

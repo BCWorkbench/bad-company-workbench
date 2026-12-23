@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.2
+- **Private Match cleans up after itself without Project Rome**: when the game folder had no dinput8.dll of its own, Stop left the emulator's files behind. Now it removes them, and **Clean Up** in the Private Match window removes the ones an earlier version left.
+
 ## 0.27.1
 - **Private Match picks the bot team for you**: on Napisal's Onslaught Valparaiso and Diesel's Nelson Bay the bots are on team 1, on the other bot maps mostly on team 2. Choosing a map now sets it, so you are not moved onto the bot team (which crashes the server).
 - **A server or emulator that is still running is noticed**: Private Match now says so and changes nothing, instead of starting a second one that can't connect.

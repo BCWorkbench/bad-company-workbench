@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.27.1'
+VERSION = '0.27.2'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -4980,7 +4980,7 @@ class App(object):
                 privmatch.restore_all(game_dir, pm.get('server_dir'))
                 self.log('Private Match: put the game folder\'s own dinput8.dll and bfbc2.ini back.')
                 box.destroy()
-            ttk.Button(box, text='Put Project Rome Back', command=fix).pack(side='right')
+            ttk.Button(box, text='Clean Up', command=fix).pack(side='right')
 
         grid = ttk.Frame(f)
         grid.pack(fill='x')
@@ -5185,7 +5185,7 @@ class App(object):
             if d.winfo_exists():
                 btn_start.state(['!disabled'])
                 btn_stop.state(['disabled'])
-                status_var.set('Stopped. Project Rome is back next to the game.')
+                status_var.set('Stopped. The game folder is back as it was.')
 
         btn_stop = ttk.Button(bottom, text='Stop', command=stop)
         btn_stop.pack(side='right')
