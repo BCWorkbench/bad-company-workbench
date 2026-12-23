@@ -1,4 +1,4 @@
-Bad Company Workbench 0.26.6 - mod tool for Battlefield: Bad Company 2 (PC)
+Bad Company Workbench 0.27.0 - mod tool for Battlefield: Bad Company 2 (PC)
 and the Bad Company 1 / 1943 PC recomps
 ======================================================================
 

@@ -1,5 +1,12 @@
-## Bad Company Workbench 0.26.6
+## Bad Company Workbench 0.27.0
 
+- **Private Match (Bad Company 2)**: Multiplayer tab → **Private Match...** plays an offline match on this PC, with bots on maps that have them. Choose a server folder (Napisal's or Diesel's bot server, or a clean one), the emulator folder (MASE by Zapeth) and a map; Workbench starts the emulator, the server and the game.
+  - While the match runs, the emulator's dinput8.dll and bfbc2.ini replace Project Rome's next to the game; **Stop** puts Project Rome back (and offers to, if Workbench was closed during a match).
+  - Keeps you off the bot team automatically (Napisal's rule, without PRoCon), sets what bot maps need, and can unlock everything (M1 Garand, Vietnam, SPECACT).
+  - **Server program → Add...** lets you try another server program in the same folder, such as R25.
+  - Map names and which maps have bots come from Napisal's own list. Credits: MASE by Zapeth, bot maps by Napisal and Diesel.
+
+### Also in 0.26.6
 - **Crash reports**: errors, and the trace of a hard crash where Windows closes Workbench, are saved to crash.txt in the settings folder. **Send Log to Claude** now includes it, so a crash can be tracked down.
 
 ### Also in 0.26.5

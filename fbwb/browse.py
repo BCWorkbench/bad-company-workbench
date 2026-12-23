@@ -296,8 +296,10 @@ class ExtraTabs(object):
             'Open this tab to list the campaign levels with their archives, weapons and vehicles.')
         self.mtree, self.minfo = self._tab(
             'Multiplayer', (('archives', 70), ('files', 80), ('size', 90)), ('Level', 330),
-            (('Reload List', lambda: self.list_levels('multiplayer')),),
-            'Open this tab to list the multiplayer maps with their archives, weapons and vehicles.')
+            (('Reload List', lambda: self.list_levels('multiplayer')),
+             ('Private Match...', lambda: self.app.bc2_private_match_window())),
+            'Open this tab to list the multiplayer maps with their archives, weapons and vehicles. '
+            'Private Match plays an offline match on this PC, with bots on maps that have them.')
         self.utree, self.uinfo = self._tab(
             'Unused', (('kind', 130), ('info', 330)), ('File', 330),
             (('Find Unused Content', self.find_unused), ('Save Report...', self.save_unused)),

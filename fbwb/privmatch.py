@@ -1,0 +1,581 @@
+"""Private Match: an offline Bad Company 2 match on this PC, with bots on maps that have them.
+
+It runs three programs the user already has:
+  - the master server emulator (MASE, mase_bc2.exe, by Zapeth), so the game logs in locally instead of EA/Rome,
+  - a dedicated server folder (Frost.Game.Main_Win32_Final.exe, R34; or another server program such as R25),
+  - the game itself (BFBC2Game.exe).
+The emulator's hook (dinput8.dll + bfbc2.ini) goes next to BFBC2Game.exe and next to the server program while
+the match runs. Whatever was there before (Project Rome's dinput8.dll) is renamed to *.privatematch-backup and
+put back when the match ends (or later, from the window, if Workbench was closed during a match).
+
+Bots: bot maps (Napisal's, Diesel's...) put bots on one team; a player who joins that team crashes the server.
+A small admin connection (the server's RCON, the same one PRoCon uses) moves players off the bot team.
+
+Credits: MASE and its hook by Zapeth; bot maps by Napisal (and Diesel); DICE's admin protocol.
+"""
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import threading
+import time
+
+SERVER_EXE = 'Frost.Game.Main_Win32_Final.exe'
+GAME_EXE = 'BFBC2Game.exe'
+MASE_EXE = 'mase_bc2.exe'
+BACKUP = '.privatematch-backup'
+HOOK_FILES = ('dinput8.dll', 'bfbc2.ini')
+ZAPETH_HOOK_SIZES = (37888,)            # MASE v0.8/v0.9 dinput8.dll
+ROME_HOOK_MIN = 400000                  # Project Rome / Emulator Nexus hooks are ~1 MB
+
+DEFAULT_ARGS = ('-Login bfbc2_1 -Password password -Ranking -Country US -port 19567 -serverInstancePath "instance/" '
+                '-heartBeatInterval 20000 -plasmaServerLog 0 -displayAsserts 0 -crashDumpErrors 1 '
+                '-mapPack2Enabled 1 -region NA')
+
+HOOK_INI = """[info]
+host=127.0.0.1
+connect_to_retail=0
+executable_type=auto
+show_console=0
+
+[client]
+reroute_http=0
+
+[server]
+ranking_min_players=1
+deserting_allowed=0
+instant_spawn=%(instant)d
+unlimited_ammo=%(ammo)d
+health_mode=0
+"""
+
+# names from the game, Napisal's ProCon map list ("[Ai]" = bots) and Diesel's bot server
+NAMES = {
+    'mp_001': 'Panama Canal', 'mp_002': 'Valparaiso', 'mp_003': 'Laguna Alta', 'mp_004': 'Isla Inocentes',
+    'mp_005': 'Atacama Desert', 'mp_006': 'Arica Harbor', 'mp_007': 'White Pass', 'mp_008': 'Nelson Bay',
+    'mp_009': 'Laguna Presa', 'mp_012': 'Port Valdez', 'bc1_harvest_day': 'Harvest Day', 'bc1_oasis': 'Oasis',
+    'mp_sp_002': 'Cold War', 'mp_sp_005': 'Heavy Metal', 'nam_mp_002': 'Vantage Point', 'nam_mp_003': 'Hill 137',
+    'nam_mp_005': 'Cao Son Temple', 'nam_mp_006': 'Phu Bai Valley', 'nam_mp_007': 'Operation Hastings',
+    'mp_sp_003gr': 'Beni River (Napisal)', 'mp_sp_001gr': 'Aurora (Napisal)', 'mp_sp_004gr': 'Snow Blind CO-OP (Napisal)',
+    'mp_sp_008gr': 'Las Montanas (Napisal)', 'ons_mp_002': 'Onslaught Valparaiso CO-OP (Napisal)',
+    'ons_mp_004': 'Onslaught Isla Inocentes CO-OP (Napisal)', 'ons_mp_005gr': 'Onslaught Atacama CO-OP (Napisal)',
+    'air_mp_004': 'Isla Inocentes Air Support (Napisal)', 'air_mp_006': 'Arica Harbor Air Support (Napisal)',
+    'mp_sp_004': 'Snow Blind CO-OP (Napisal)', 'mp_sp_004cq': 'Snow Blind (Napisal)',
+    'mp_sp_006': 'Sangre Del Toro CO-OP (Napisal)', 'mp_sp_006cq': 'Sangre Del Toro (Napisal)',
+    'mp_sp_008cq': 'Las Montanas CO-OP (Napisal)', 'mp_sp_008': 'Las Montanas (Napisal)',
+    'nam_nam_005cq': 'Cao Son Temple (Napisal)', 'mp_sp_001cq': 'Aurora (Napisal)',
+    'mp_zombie_mod_001': 'Zombie Mod (Napisal)', 'air_mp_sp_001cq': 'Aurora WW2 Planes (Napisal)',
+    'air_mp_sp_004cq': 'Snow Blind Flight (Napisal)', 'mp_napimap_001': 'Original Map by Napisal',
+    'mp_tankbattle_001': 'Tank Battle (Napisal)', 'mp_tankbattle_002': 'Tank Battle vs bots (Napisal)',
+}
+# Napisal's own list: which of his maps have bots, and their game mode
+NAPISAL_BOTS = {'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons_mp_002', 'ons_mp_004', 'ons_mp_005gr',
+                'mp_sp_004', 'mp_sp_006', 'mp_sp_008cq', 'mp_tankbattle_002'}
+NAPISAL_RUSH = {'mp_sp_003gr', 'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons_mp_002', 'ons_mp_004',
+                'ons_mp_005gr', 'air_mp_004', 'air_mp_006'}
+NAPISAL_MAPS = {k for k, v in NAMES.items() if 'Napisal' in v}
+PLAIN_CONQUEST = {'mp_001', 'mp_003', 'mp_005', 'mp_007'}
+MODES = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
+
+
+class MatchError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ finding things
+def _walk_find(root, name, depth=3):
+    root = os.path.abspath(root)
+    base = root.count(os.sep)
+    for dp, dn, fns in os.walk(root):
+        if any(f.lower() == name.lower() for f in fns):
+            return os.path.join(dp, [f for f in fns if f.lower() == name.lower()][0])
+        if dp.count(os.sep) - base >= depth:
+            dn[:] = []
+    return None
+
+
+def _child(folder, name):
+    """A child of folder by name, case ignored (server folders mix Instance/instance)."""
+    try:
+        for n in os.listdir(folder):
+            if n.lower() == name.lower():
+                return os.path.join(folder, n)
+    except OSError:
+        pass
+    return None
+
+
+def server_programs(folder):
+    """Server programs in the folder (Frost*.exe), main one first."""
+    out = []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for n in names:
+        if n.lower().startswith('frost') and n.lower().endswith('.exe'):
+            out.append(n)
+    out.sort(key=lambda n: n.lower() != SERVER_EXE.lower())
+    return out
+
+
+def server_version(path):
+    """'R25', 'R34'... from the program's build branch and date, or '?'."""
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(4096)
+            pe = struct.unpack_from('<I', head, 0x3c)[0]
+            stamp = struct.unpack_from('<I', head, pe + 8)[0]
+    except Exception:
+        return '?'
+    y = time.gmtime(stamp)
+    if (y.tm_year, y.tm_mon) <= (2010, 11):
+        return 'R25'
+    if (y.tm_year, y.tm_mon) <= (2011, 1):
+        return 'R30'
+    if (y.tm_year, y.tm_mon) <= (2011, 4):
+        return 'R32'
+    return 'R34'
+
+
+def find_server(folder):
+    """{'dir', 'instance', 'levels': [...], 'programs': [...], 'args': str, 'rcon': (port, password)}."""
+    exe = _walk_find(folder, SERVER_EXE, 2) or None
+    if not exe:
+        progs = server_programs(folder)
+        if not progs:
+            raise MatchError('No server program (%s) in %s.' % (SERVER_EXE, folder))
+        d = folder
+    else:
+        d = os.path.dirname(exe)
+    inst = _child(d, 'instance')
+    if not inst or not os.path.isdir(inst):
+        raise MatchError('The server folder has no "instance" folder (with ServerOptions.ini): %s' % d)
+    levels_dir = None
+    for sub in (('dist', 'linux', 'levels'), ('dist', 'win32', 'levels')):
+        p = d
+        for s in sub:
+            p = _child(p, s) if p else None
+        if p and os.path.isdir(p):
+            levels_dir = p
+            break
+    levels = []
+    if levels_dir:
+        for n in sorted(os.listdir(levels_dir)):
+            if 'common' in n.lower() or not os.path.isdir(os.path.join(levels_dir, n)):
+                continue
+            levels.append(n)
+    ai = set()
+    for plat in ('linux', 'win32'):
+        p = d
+        for s in ('output', plat, 'ai', 'levels'):
+            p = _child(p, s) if p else None
+        if p and os.path.isdir(p):
+            ai.update(n.lower() for n in os.listdir(p))
+    return {'dir': d, 'instance': inst, 'levels': levels, 'ai': ai, 'programs': server_programs(d),
+            'args': start_args(d), 'rcon': rcon_settings(inst)}
+
+
+def start_args(server_dir):
+    """The command-line options from the folder's start .bat, or Workbench's defaults."""
+    try:
+        bats = [n for n in os.listdir(server_dir) if n.lower().endswith('.bat')]
+    except OSError:
+        bats = []
+    for n in sorted(bats):
+        try:
+            with open(os.path.join(server_dir, n)) as fh:
+                for line in fh:
+                    m = re.search(r'(?i)frost\.game\.main_win32_final\.exe"?\s+(.*)$', line.strip())
+                    if m and '-serverInstancePath' in m.group(1):
+                        return m.group(1).strip()
+        except (IOError, OSError):
+            pass
+    return DEFAULT_ARGS
+
+
+def rcon_settings(instance):
+    port, pw = 48888, ''
+    p = os.path.join(instance, 'ServerOptions.ini')
+    try:
+        with open(p) as fh:
+            for line in fh:
+                k, _s, v = line.partition('=')
+                k, v = k.strip().lower(), v.strip()
+                if k == 'remoteadminport' and v.isdigit():
+                    port = int(v)
+                elif k == 'remoteadminpassword':
+                    pw = v
+    except (IOError, OSError):
+        pass
+    return port, pw
+
+
+def find_mase(*folders):
+    for f in folders:
+        if f and os.path.isdir(f):
+            p = _walk_find(f, MASE_EXE, 3)
+            if p:
+                return p
+    return None
+
+
+def find_zapeth_hook(*folders):
+    """The emulator's dinput8.dll (small, ~37 KB) in these folders."""
+    for f in folders:
+        if not f or not os.path.isdir(f):
+            continue
+        base = os.path.abspath(f).count(os.sep)
+        for dp, dn, fns in os.walk(f):
+            for n in fns:
+                if n.lower() == 'dinput8.dll':
+                    p = os.path.join(dp, n)
+                    if os.path.getsize(p) < ROME_HOOK_MIN:
+                        return p
+            if dp.count(os.sep) - base >= 2:
+                dn[:] = []
+    return None
+
+
+def hook_kind(path):
+    if not os.path.isfile(path):
+        return None
+    s = os.path.getsize(path)
+    if s in ZAPETH_HOOK_SIZES or s < ROME_HOOK_MIN:
+        return 'emulator'
+    return 'rome'
+
+
+# ------------------------------------------------------------------ maps
+def map_info(level, ai):
+    key = level.lower()
+    base = re.sub(r'(cq|gr|sr|sdm|r)$', '', key) if key.startswith(('mp_0', 'bc1_', 'nam_mp_', 'mp_sp_00')) else key
+    if key in NAMES:
+        name = NAMES[key]
+    else:
+        name = NAMES.get(base, level)
+    if key in NAPISAL_RUSH:
+        mode = 'RUSH'
+    elif key.endswith('sdm'):
+        mode = 'SQDM'
+    elif key.endswith('sr'):
+        mode = 'SQRUSH'
+    elif key.endswith('cq'):
+        mode = 'CONQUEST'
+    elif key.endswith(('gr', 'r')) and not key.endswith('_mod_001'):
+        mode = 'RUSH'
+    elif key in PLAIN_CONQUEST or key.startswith(('mp_sp_', 'mp_napimap', 'mp_zombie', 'mp_tankbattle', 'nam_nam')):
+        mode = 'CONQUEST'
+    else:
+        mode = 'RUSH'
+    bots = (key in NAPISAL_BOTS) if key in NAPISAL_MAPS else (key in ai)
+    return {'level': level, 'name': name, 'mode': mode, 'bots': bots}
+
+
+def write_maplist(instance, level, mode, rounds=1):
+    p = os.path.join(instance, 'maplist.txt')
+    if os.path.isfile(p) and not os.path.isfile(p + BACKUP):
+        shutil.copy2(p, p + BACKUP)
+    with open(p, 'w') as fh:
+        fh.write('%s\nLevels/%s %d\n' % (mode, level.upper(), rounds))
+
+
+def ensure_startup(instance, lines):
+    """Adds settings to AdminScripts/Startup.txt (bot maps need vars.profanityFilter false)."""
+    d = _child(instance, 'AdminScripts') or os.path.join(instance, 'AdminScripts')
+    if not os.path.isdir(d):
+        os.makedirs(d)
+    p = os.path.join(d, 'Startup.txt')
+    text = ''
+    if os.path.isfile(p):
+        with open(p) as fh:
+            text = fh.read()
+        if not os.path.isfile(p + BACKUP):
+            shutil.copy2(p, p + BACKUP)
+    out = text.rstrip('\n') + '\n' if text else ''
+    for line in lines:
+        key = line.split()[0].lower()
+        kept = [l for l in out.splitlines() if l.strip().lower().split()[:1] != [key]]
+        out = '\n'.join(kept) + ('\n' if kept else '') + line + '\n'
+    with open(p, 'w') as fh:
+        fh.write(out)
+
+
+def set_mase_options(mase_exe, unlock_all):
+    """emulator_ip = 127.0.0.1 (if not set), and the unlock switches from its readme."""
+    p = os.path.join(os.path.dirname(mase_exe), 'config.ini')
+    if not os.path.isfile(p):
+        return
+    with open(p) as fh:
+        lines = fh.read().splitlines()
+    if not os.path.isfile(p + BACKUP):
+        shutil.copy2(p, p + BACKUP)
+    want = {}
+    if unlock_all:
+        want = {'all_stats_unlocked': 'true', 'all_are_veteran': 'true', 'vietnam_for_all': 'true',
+                'specact_for_all': 'true'}
+    out = []
+    for line in lines:
+        k, sep, v = line.partition('=')
+        key = k.strip().lower()
+        if sep and key == 'emulator_ip' and 'replace_me' in v.lower():
+            line = 'emulator_ip = 127.0.0.1'
+        elif sep and key in want:
+            comment = v[v.index(';'):] if ';' in v else ''
+            line = '%s = %s%s' % (k.strip(), want[key], ('\t\t' + comment) if comment else '')
+        out.append(line)
+    with open(p, 'w') as fh:
+        fh.write('\n'.join(out) + '\n')
+
+
+# ------------------------------------------------------------------ hook swap (with backup)
+def put_hook(folder, hook_dll, ini_text):
+    """dinput8.dll + bfbc2.ini of the emulator into folder; what was there is renamed *.privatematch-backup.
+    hook_dll: the DLL's bytes (read first: it may be the very file that gets renamed)."""
+    for n in HOOK_FILES:
+        p = os.path.join(folder, n)
+        if os.path.isfile(p) and not os.path.isfile(p + BACKUP):
+            os.rename(p, p + BACKUP)
+        elif os.path.isfile(p):
+            os.remove(p)
+    with open(os.path.join(folder, 'dinput8.dll'), 'wb') as fh:
+        fh.write(hook_dll)
+    with open(os.path.join(folder, 'bfbc2.ini'), 'w') as fh:
+        fh.write(ini_text)
+
+
+def restore_hook(folder):
+    """Puts back what put_hook replaced. Returns True if anything was restored."""
+    done = False
+    for n in HOOK_FILES:
+        p = os.path.join(folder, n)
+        if os.path.isfile(p + BACKUP):
+            if os.path.isfile(p):
+                os.remove(p)
+            os.rename(p + BACKUP, p)
+            done = True
+        elif n == 'bfbc2.ini' and done and os.path.isfile(p):
+            pass
+    return done
+
+
+def restore_files(instance, mase_exe=None):
+    paths = [os.path.join(instance, 'maplist.txt'), os.path.join(instance, 'AdminScripts', 'Startup.txt')]
+    if mase_exe:
+        paths.append(os.path.join(os.path.dirname(mase_exe), 'config.ini'))
+    for p in paths:
+        if os.path.isfile(p + BACKUP):
+            if os.path.isfile(p):
+                os.remove(p)
+            os.rename(p + BACKUP, p)
+
+
+def leftover(game_dir):
+    """True if a match left the emulator's hook in the game folder (Workbench closed during a match)."""
+    return any(os.path.isfile(os.path.join(game_dir, n + BACKUP)) for n in HOOK_FILES)
+
+
+# ------------------------------------------------------------------ the server's admin connection (RCON)
+class Rcon(object):
+    """BFBC2 remote admin protocol: packets of words (u32 seq, u32 size, u32 count, words: u32 len + text + NUL)."""
+
+    def __init__(self, host, port, timeout=5.0):
+        self.sock = socket.create_connection((host, port), timeout)
+        self.seq = 0
+
+    @staticmethod
+    def encode(seq, words, response=False):
+        body = b''
+        for w in words:
+            b = w.encode('utf-8') if not isinstance(w, bytes) else w
+            body += struct.pack('<I', len(b)) + b + b'\x00'
+        head = seq & 0x3fffffff
+        if response:
+            head |= 0x40000000
+        return struct.pack('<III', head, 12 + len(body), len(words)) + body
+
+    @staticmethod
+    def decode(data):
+        head, size, count = struct.unpack_from('<III', data, 0)
+        words, pos = [], 12
+        for _i in range(count):
+            n = struct.unpack_from('<I', data, pos)[0]
+            words.append(data[pos + 4:pos + 4 + n].decode('utf-8', 'replace'))
+            pos += 5 + n
+        return head, words, size
+
+    def _recv(self):
+        buf = b''
+        while len(buf) < 12:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise MatchError('The server closed the admin connection.')
+            buf += chunk
+        size = struct.unpack_from('<I', buf, 4)[0]
+        while len(buf) < size:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise MatchError('The server closed the admin connection.')
+            buf += chunk
+        return self.decode(buf[:size])
+
+    def cmd(self, *words):
+        self.seq += 1
+        self.sock.sendall(self.encode(self.seq, words))
+        while True:
+            head, resp, _s = self._recv()
+            if head & 0x40000000:                # a response (events from the server are skipped)
+                return resp
+
+    def login(self, password):
+        r = self.cmd('login.plainText', password)
+        if not r or r[0] != 'OK':
+            raise MatchError('The server refused the admin password (%s).' % (r[0] if r else 'no answer'))
+
+    def close(self):
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+def parse_players(words):
+    """admin.listPlayers answer -> [{'name':..., 'teamId':..., 'squadId':...}]."""
+    if not words or words[0] != 'OK':
+        return []
+    try:
+        nf = int(words[1])
+        fields = words[2:2 + nf]
+        n = int(words[2 + nf])
+        vals = words[3 + nf:]
+    except (ValueError, IndexError):
+        return []
+    out = []
+    for i in range(n):
+        row = vals[i * nf:(i + 1) * nf]
+        if len(row) == nf:
+            out.append(dict(zip(fields, row)))
+    return out
+
+
+class TeamGuard(threading.Thread):
+    """Moves players off the bot team (Napisal's ProconRulz rule, without PRoCon)."""
+
+    def __init__(self, port, password, bot_team, log):
+        threading.Thread.__init__(self)
+        self.daemon = True
+        self.port, self.password, self.bot_team, self.log = port, password, str(bot_team), log
+        self.stop_event = threading.Event()
+        self.moved = 0
+
+    def run(self):
+        other = '1' if self.bot_team == '2' else '2'
+        conn = None
+        while not self.stop_event.is_set():
+            try:
+                if conn is None:
+                    conn = Rcon('127.0.0.1', self.port)
+                    conn.login(self.password)
+                    self.log('Private Match: connected to the server; players on team %s will be moved to team %s.'
+                             % (self.bot_team, other))
+                for p in parse_players(conn.cmd('admin.listPlayers', 'all')):
+                    if p.get('teamId') == self.bot_team and p.get('name'):
+                        conn.cmd('admin.movePlayer', p['name'], other, '0', 'true')
+                        self.moved += 1
+                        self.log('Private Match: moved %s off the bot team.' % p['name'])
+            except Exception:
+                if conn:
+                    conn.close()
+                conn = None                     # the server is still starting, or restarted: try again
+            self.stop_event.wait(2.0)
+        if conn:
+            conn.close()
+
+    def stop(self):
+        self.stop_event.set()
+
+
+# ------------------------------------------------------------------ running a match
+class Match(object):
+    def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
+                 unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None):
+        self.game_exe, self.server, self.program = game_exe, server, program
+        self.mase_exe, self.hook_dll = mase_exe, hook_dll
+        self.level, self.mode, self.bots, self.bot_team = level, mode, bots, bot_team
+        self.unlock_all, self.instant, self.ammo = unlock_all, instant_spawn, unlimited_ammo
+        self.log = log or (lambda m: None)
+        self.procs = []
+        self.guard = None
+        self.running = False
+
+    def _start(self, args, cwd, console=True):
+        flags = 0x00000010 if (console and os.name == 'nt') else 0      # CREATE_NEW_CONSOLE
+        p = subprocess.Popen(args, cwd=cwd, creationflags=flags) if os.name == 'nt' else \
+            subprocess.Popen(args, cwd=cwd)
+        self.procs.append(p)
+        return p
+
+    def start(self, start_game=True):
+        sd, inst = self.server['dir'], self.server['instance']
+        ini = HOOK_INI % {'instant': int(self.instant), 'ammo': int(self.ammo)}
+        game_dir = os.path.dirname(self.game_exe)
+        with open(self.hook_dll, 'rb') as fh:
+            hook = fh.read()
+        # 1. files
+        put_hook(game_dir, hook, ini)
+        if os.path.normcase(os.path.abspath(sd)) != os.path.normcase(os.path.abspath(game_dir)):
+            put_hook(sd, hook, ini)
+        write_maplist(inst, self.level, self.mode)
+        if self.bots:
+            ensure_startup(inst, ['vars.profanityFilter false'])
+        set_mase_options(self.mase_exe, self.unlock_all)
+        self.running = True
+        # 2. programs
+        self._start([self.mase_exe], os.path.dirname(self.mase_exe))
+        self.log('Private Match: started the emulator (%s).' % self.mase_exe)
+        time.sleep(2.0)
+        args = self.server['args']
+        cmd = '"%s" %s' % (os.path.join(sd, self.program), args) if os.name == 'nt' else \
+            [os.path.join(sd, self.program)] + args.split()
+        self._start(cmd, sd)
+        self.log('Private Match: started the server %s on %s (%s).' % (self.program, self.level, self.mode))
+        if self.bots:
+            port, pw = self.server['rcon']
+            self.guard = TeamGuard(port, pw, self.bot_team, self.log)
+            self.guard.start()
+        if start_game:
+            time.sleep(3.0)
+            self._start([self.game_exe], game_dir, console=False)
+            self.log('Private Match: started the game. Log in with any name (create an account the first time).')
+
+    def alive(self):
+        return [p for p in self.procs if p.poll() is None]
+
+    def stop(self):
+        if self.guard:
+            self.guard.stop()
+        for p in self.procs:
+            if p.poll() is None:
+                try:
+                    p.terminate()
+                except Exception:
+                    pass
+        for p in self.procs:
+            try:
+                p.wait(10)
+            except Exception:
+                pass
+        restore_all(os.path.dirname(self.game_exe), self.server['dir'], self.server['instance'], self.mase_exe)
+        self.running = False
+        self.log('Private Match: stopped; the game folder has its own files back (Project Rome).')
+
+
+def restore_all(game_dir, server_dir=None, instance=None, mase_exe=None):
+    out = restore_hook(game_dir)
+    if server_dir:
+        restore_hook(server_dir)
+    if instance:
+        restore_files(instance, mase_exe)
+    return out

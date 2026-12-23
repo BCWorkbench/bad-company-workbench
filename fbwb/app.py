@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research
+from . import library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.26.6'
+VERSION = '0.27.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -4938,6 +4938,270 @@ class App(object):
             self._run('Publishing %s...' % ver, safe, done, exclusive=False)
         go.configure(command=run)
         bg(checked, shown)
+
+    # ------------------------------------------------------------ BC2 Private Match (offline, with bots)
+    def bc2_private_match_window(self):
+        """Bad Company 2: an offline match on this PC with the master server emulator and a server folder."""
+        if not self.index:
+            messagebox.showinfo(APP_NAME, 'Open Bad Company 2 first.')
+            return
+        exe = self.settings.get('game_exe')
+        if not exe or not os.path.isfile(exe) or os.path.basename(exe).lower() != privmatch.GAME_EXE.lower():
+            found = [p for p in self._find_game_exe() if os.path.basename(p).lower() == privmatch.GAME_EXE.lower()]
+            exe = found[0] if found else None
+        if not exe:
+            messagebox.showinfo(APP_NAME, '%s was not found in %s.' % (privmatch.GAME_EXE, self.index.root))
+            return
+        game_dir = os.path.dirname(exe)
+        pm = self.settings.setdefault('private_match', {})
+        if getattr(self, '_pm_window', None) is not None and self._pm_window.winfo_exists():
+            self._pm_window.lift()
+            return
+        d = tk.Toplevel(self.root)
+        self._pm_window = d
+        d.title('Private Match - Bad Company 2')
+        d.transient(self.root)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text='Play an offline match on this PC, with bots on maps that have them.',
+                  font=('Segoe UI', 10, 'bold')).pack(anchor='w')
+        ttk.Label(f, text='Uses the master server emulator (MASE by Zapeth) and a server folder you choose (for bots: '
+                  'Napisal\'s or Diesel\'s bot server). While a match runs, the emulator\'s dinput8.dll and bfbc2.ini '
+                  'replace Project Rome\'s next to the game; Workbench puts Project Rome back when you press Stop. '
+                  'Bot maps by Napisal (and Diesel).', style='Hint.TLabel', wraplength=560, justify='left'
+                  ).pack(anchor='w', pady=(2, 8))
+        if privmatch.leftover(game_dir):
+            box = ttk.Frame(f)
+            box.pack(fill='x', pady=(0, 8))
+            ttk.Label(box, text='The last match did not finish cleanly: the emulator\'s files are still next to the game.',
+                      foreground='#e0a030').pack(side='left')
+
+            def fix():
+                privmatch.restore_all(game_dir, pm.get('server_dir'))
+                self.log('Private Match: put the game folder\'s own dinput8.dll and bfbc2.ini back.')
+                box.destroy()
+            ttk.Button(box, text='Put Project Rome Back', command=fix).pack(side='right')
+
+        grid = ttk.Frame(f)
+        grid.pack(fill='x')
+        grid.columnconfigure(1, weight=1)
+        server_var = tk.StringVar(value=pm.get('server_dir', ''))
+        mase_var = tk.StringVar(value=pm.get('mase', ''))
+        prog_var = tk.StringVar(value=pm.get('program', ''))
+        info_var = tk.StringVar(value='')
+        state = {'server': None, 'maps': [], 'match': None}
+
+        def pick_dir(var, title):
+            p = filedialog.askdirectory(title=title, initialdir=var.get() or None, parent=d)
+            if p:
+                var.set(os.path.normpath(p))
+                load()
+
+        ttk.Label(grid, text='Server folder:').grid(row=0, column=0, sticky='w', pady=2)
+        ttk.Entry(grid, textvariable=server_var).grid(row=0, column=1, sticky='ew', padx=4)
+        ttk.Button(grid, text='Browse...', command=lambda: pick_dir(
+            server_var, 'Choose the server folder (with Frost.Game.Main_Win32_Final.exe)')).grid(row=0, column=2)
+        ttk.Label(grid, text='Emulator folder:').grid(row=1, column=0, sticky='w', pady=2)
+        ttk.Entry(grid, textvariable=mase_var).grid(row=1, column=1, sticky='ew', padx=4)
+        ttk.Button(grid, text='Browse...', command=lambda: pick_dir(
+            mase_var, 'Choose the folder with mase_bc2.exe (Bc2emu, or the server folder)')).grid(row=1, column=2)
+        ttk.Label(grid, text='Server program:').grid(row=2, column=0, sticky='w', pady=2)
+        prog_box = ttk.Combobox(grid, textvariable=prog_var, state='readonly')
+        prog_box.grid(row=2, column=1, sticky='ew', padx=4)
+
+        def add_program():
+            sv = state['server']
+            if not sv:
+                return
+            p = filedialog.askopenfilename(title='Choose another server program (for example the R25 one)',
+                                           filetypes=[('Programs', '*.exe')], parent=d)
+            if not p:
+                return
+            ver = privmatch.server_version(p)
+            name = 'Frost.Game.Main_Win32_Final_%s.exe' % (ver if ver != '?' else 'other')
+            dst = os.path.join(sv['dir'], name)
+            if os.path.normcase(os.path.abspath(p)) != os.path.normcase(dst):
+                shutil.copy2(p, dst)            # it needs the folder's DLLs and data, so it runs from there
+                self.log('Private Match: copied %s into the server folder as %s.' % (p, name))
+            pm['program'] = name
+            load()
+        ttk.Button(grid, text='Add...', command=add_program).grid(row=2, column=2)
+
+        mid = ttk.Frame(f)
+        mid.pack(fill='both', expand=True, pady=(8, 0))
+        box = self._scrolled_box(mid)
+        tv = ttk.Treeview(box, columns=('mode', 'bots', 'level'), selectmode='browse', height=9)
+        tv.heading('#0', text='Map')
+        tv.heading('mode', text='Mode')
+        tv.heading('bots', text='Bots')
+        tv.heading('level', text='Level')
+        tv.column('#0', width=260)
+        tv.column('mode', width=90, stretch=False)
+        tv.column('bots', width=50, stretch=False)
+        tv.column('level', width=150, stretch=False)
+        self._add_scrollbars(box, tv)
+        box.pack(fill='both', expand=True)
+        bots_only = tk.BooleanVar(value=pm.get('bots_only', False))
+        opts = ttk.Frame(f)
+        opts.pack(fill='x', pady=(6, 0))
+        ttk.Checkbutton(opts, text='Only maps with bots', variable=bots_only, command=lambda: fill()).pack(side='left')
+        unlock = tk.BooleanVar(value=pm.get('unlock_all', True))
+        ttk.Checkbutton(opts, text='Unlock everything (M1 Garand, Vietnam, SPECACT)', variable=unlock
+                        ).pack(side='left', padx=(12, 0))
+        opts2 = ttk.Frame(f)
+        opts2.pack(fill='x', pady=(4, 0))
+        mode_var = tk.StringVar(value='')
+        ttk.Label(opts2, text='Mode:').pack(side='left', padx=(0, 2))
+        ttk.Combobox(opts2, textvariable=mode_var, values=privmatch.MODES, width=10, state='readonly'
+                     ).pack(side='left')
+        team_var = tk.StringVar(value=str(pm.get('bot_team', 2)))
+        ttk.Label(opts2, text='Bot team:').pack(side='left', padx=(12, 2))
+        ttk.Combobox(opts2, textvariable=team_var, values=('2', '1'), width=3, state='readonly').pack(side='left')
+        ttk.Label(opts2, text='(if you still spawn with the bots, switch to 1)', style='Hint.TLabel'
+                  ).pack(side='left', padx=(6, 0))
+        ttk.Label(f, textvariable=info_var, style='Hint.TLabel', wraplength=560, justify='left'
+                  ).pack(anchor='w', pady=(6, 0))
+
+        def fill():
+            tv.delete(*tv.get_children())
+            for m in state['maps']:
+                if bots_only.get() and not m['bots']:
+                    continue
+                tv.insert('', 'end', iid=m['level'], text=m['name'],
+                          values=(m['mode'], 'yes' if m['bots'] else '', m['level']))
+            last = pm.get('level')
+            if last and tv.exists(last):
+                tv.selection_set(last)
+                tv.see(last)
+
+        def on_select(_e=None):
+            sel = tv.selection()
+            if not sel:
+                return
+            m = [x for x in state['maps'] if x['level'] == sel[0]][0]
+            mode_var.set(m['mode'])
+
+        tv.bind('<<TreeviewSelect>>', on_select)
+
+        def load():
+            state['server'] = None
+            state['maps'] = []
+            msgs = []
+            if server_var.get():
+                try:
+                    sv = privmatch.find_server(server_var.get())
+                    state['server'] = sv
+                    progs = sv['programs']
+                    prog_box['values'] = ['%s  (%s)' % (n, privmatch.server_version(os.path.join(sv['dir'], n)))
+                                          for n in progs]
+                    want = pm.get('program')
+                    pick = [v for v in prog_box['values'] if want and v.startswith(want + ' ')]
+                    prog_var.set(pick[0] if pick else (prog_box['values'][0] if progs else ''))
+                    state['maps'] = [privmatch.map_info(l, sv['ai']) for l in sv['levels']]
+                    nb = sum(1 for m in state['maps'] if m['bots'])
+                    msgs.append('%d maps in the server folder, %d with bots.' % (len(state['maps']), nb))
+                    if not mase_var.get():
+                        mp = privmatch.find_mase(sv['dir'], os.path.dirname(sv['dir']))
+                        if mp:
+                            mase_var.set(os.path.dirname(mp))
+                except privmatch.MatchError as ex:
+                    msgs.append(str(ex))
+            if mase_var.get():
+                if not privmatch.find_mase(mase_var.get()):
+                    msgs.append('No mase_bc2.exe in the emulator folder.')
+            else:
+                msgs.append('Choose the emulator folder (Bc2emu from MASE V09, or a server folder that has '
+                            '.MasterServerEmu inside).')
+            if (mase_var.get() or server_var.get()) and not privmatch.find_zapeth_hook(
+                    mase_var.get(), os.path.dirname(privmatch.find_mase(mase_var.get()) or mase_var.get() or '.'),
+                    server_var.get()):
+                msgs.append('The emulator\'s dinput8.dll (about 37 KB) was not found in either folder.')
+            info_var.set(' '.join(msgs))
+            fill()
+
+        status_var = tk.StringVar(value='')
+        bottom = ttk.Frame(f, padding=(0, 10, 0, 0))
+        bottom.pack(fill='x')
+        ttk.Label(bottom, textvariable=status_var).pack(side='left')
+
+        def start():
+            sv = state['server']
+            mase = privmatch.find_mase(mase_var.get()) if mase_var.get() else None
+            sel = tv.selection()
+            if not sv or not mase or not sel:
+                messagebox.showinfo(APP_NAME, 'Choose the server folder, the emulator folder and a map first.',
+                                    parent=d)
+                return
+            hook = privmatch.find_zapeth_hook(mase_var.get(), os.path.dirname(os.path.dirname(mase)), sv['dir'])
+            if not hook:
+                messagebox.showinfo(APP_NAME, 'The emulator\'s dinput8.dll (about 37 KB, from MASE) was not found '
+                                    'in the emulator or server folder.', parent=d)
+                return
+            m = [x for x in state['maps'] if x['level'] == sel[0]][0]
+            program = prog_var.get().split('  (')[0] or privmatch.SERVER_EXE
+            pm.update({'server_dir': sv['dir'], 'mase': mase_var.get(), 'program': program, 'level': m['level'],
+                       'bots_only': bots_only.get(), 'unlock_all': unlock.get(), 'bot_team': int(team_var.get())})
+            self._save_settings()
+            match = privmatch.Match(exe, sv, program, mase, hook, m['level'], mode_var.get() or m['mode'],
+                                    m['bots'], bot_team=int(team_var.get()), unlock_all=unlock.get(),
+                                    log=lambda t: self.root.after(0, self.log, t))
+            try:
+                match.start()
+            except Exception as ex:
+                try:
+                    match.stop()
+                except Exception:
+                    pass
+                messagebox.showerror(APP_NAME, 'The match could not start:\n%s' % ex, parent=d)
+                return
+            state['match'] = match
+            btn_start.state(['disabled'])
+            btn_stop.state(['!disabled'])
+            status_var.set('Running: %s (%s)%s' % (m['name'], mode_var.get() or m['mode'],
+                                                  ', bots' if m['bots'] else ''))
+            watch()
+
+        def watch():
+            mt = state['match']
+            if not mt or not d.winfo_exists():
+                return
+            if not mt.alive():
+                stop()
+                return
+            moved = mt.guard.moved if mt.guard else 0
+            if moved:
+                status_var.set(status_var.get().split(' - ')[0] + ' - moved %d off the bot team' % moved)
+            d.after(3000, watch)
+
+        def stop():
+            mt = state['match']
+            if mt:
+                try:
+                    mt.stop()
+                except Exception as ex:
+                    self.log('Private Match: stopping: %s' % ex)
+            state['match'] = None
+            if d.winfo_exists():
+                btn_start.state(['!disabled'])
+                btn_stop.state(['disabled'])
+                status_var.set('Stopped. Project Rome is back next to the game.')
+
+        btn_stop = ttk.Button(bottom, text='Stop', command=stop)
+        btn_stop.pack(side='right')
+        btn_stop.state(['disabled'])
+        btn_start = ttk.Button(bottom, text='Start Match', command=start)
+        btn_start.pack(side='right', padx=(0, 6))
+
+        def close():
+            if state['match']:
+                if not messagebox.askyesno(APP_NAME, 'Stop the match (server, emulator and game) and close?', parent=d):
+                    return
+                stop()
+            self._pm_window = None
+            d.destroy()
+        d.protocol('WM_DELETE_WINDOW', close)
+        d.geometry('720x690')
+        load()
 
     def private_match_window(self):
         """Battlefield 1943 recomp: its own multiplayer (private match) settings, read from its user folder."""
