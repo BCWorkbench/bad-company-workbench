@@ -73,8 +73,9 @@ NAMES = {
 # Napisal's own list: which of his maps have bots, and their game mode
 NAPISAL_BOTS = {'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons_mp_002', 'ons_mp_004', 'ons_mp_005gr',
                 'mp_sp_004', 'mp_sp_006', 'mp_sp_008cq', 'mp_tankbattle_002'}
-# Which team the bots spawn on (counted from the bot spawn points in his level files); team 2 unless listed.
-BOT_TEAM = {'ons_mp_002': 1}
+# Which team the bots spawn on (counted from the bot spawn points in the level files); team 2 unless listed.
+# ons_mp_002 is Napisal's, mp_008 is Diesel's.
+BOT_TEAM = {'ons_mp_002': 1, 'mp_008': 1}
 NAPISAL_RUSH = {'mp_sp_003gr', 'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons_mp_002', 'ons_mp_004',
                 'ons_mp_005gr', 'air_mp_004', 'air_mp_006'}
 NAPISAL_MAPS = {k for k, v in NAMES.items() if 'Napisal' in v}

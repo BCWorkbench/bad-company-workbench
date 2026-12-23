@@ -1,6 +1,6 @@
 ## Bad Company Workbench 0.27.1
 
-- **Private Match picks the bot team for you**: on Onslaught Valparaiso the bots are on team 1, on Napisal's other bot maps mostly on team 2. Choosing a map now sets it, so you are not moved onto the bot team (which crashes the server).
+- **Private Match picks the bot team for you**: on Napisal's Onslaught Valparaiso and Diesel's Nelson Bay the bots are on team 1, on the other bot maps mostly on team 2. Choosing a map now sets it, so you are not moved onto the bot team (which crashes the server).
 - **A server or emulator that is still running is noticed**: Private Match now says so and changes nothing, instead of starting a second one that can't connect.
 
 ### Also in 0.27.0
