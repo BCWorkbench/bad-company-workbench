@@ -73,6 +73,8 @@ NAMES = {
 # Napisal's own list: which of his maps have bots, and their game mode
 NAPISAL_BOTS = {'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons_mp_002', 'ons_mp_004', 'ons_mp_005gr',
                 'mp_sp_004', 'mp_sp_006', 'mp_sp_008cq', 'mp_tankbattle_002'}
+# Which team the bots spawn on (counted from the bot spawn points in his level files); team 2 unless listed.
+BOT_TEAM = {'ons_mp_002': 1}
 NAPISAL_RUSH = {'mp_sp_003gr', 'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons_mp_002', 'ons_mp_004',
                 'ons_mp_005gr', 'air_mp_004', 'air_mp_006'}
 NAPISAL_MAPS = {k for k, v in NAMES.items() if 'Napisal' in v}
@@ -271,7 +273,7 @@ def map_info(level, ai):
     else:
         mode = 'RUSH'
     bots = (key in NAPISAL_BOTS) if key in NAPISAL_MAPS else (key in ai)
-    return {'level': level, 'name': name, 'mode': mode, 'bots': bots}
+    return {'level': level, 'name': name, 'mode': mode, 'bots': bots, 'bot_team': BOT_TEAM.get(key, 2)}
 
 
 def write_maplist(instance, level, mode, rounds=1):
@@ -498,6 +500,18 @@ class TeamGuard(threading.Thread):
 
 
 # ------------------------------------------------------------------ running a match
+def already_running(rcon_port):
+    """What is still running from an earlier match (its ports answer on this PC): 'emulator', 'server'."""
+    out = []
+    for name, port in (('emulator', 19021), ('server', rcon_port)):
+        try:
+            socket.create_connection(('127.0.0.1', port), 0.5).close()
+            out.append(name)
+        except OSError:
+            pass
+    return out
+
+
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None):
@@ -519,6 +533,11 @@ class Match(object):
 
     def start(self, start_game=True):
         sd, inst = self.server['dir'], self.server['instance']
+        busy = already_running(self.server['rcon'][0])
+        if busy:
+            raise MatchError('An %s from before is still running. Close its window first, then press Start again.'
+                             % ' and a '.join(busy) if busy[0] == 'emulator' else
+                             'A server from before is still running. Close its window first, then press Start again.')
         ini = HOOK_INI % {'instant': int(self.instant), 'ammo': int(self.ammo)}
         game_dir = os.path.dirname(self.game_exe)
         with open(self.hook_dll, 'rb') as fh:

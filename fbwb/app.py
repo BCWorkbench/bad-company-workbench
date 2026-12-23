@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.27.0'
+VERSION = '0.27.1'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -5057,7 +5057,7 @@ class App(object):
         team_var = tk.StringVar(value=str(pm.get('bot_team', 2)))
         ttk.Label(opts2, text='Bot team:').pack(side='left', padx=(12, 2))
         ttk.Combobox(opts2, textvariable=team_var, values=('2', '1'), width=3, state='readonly').pack(side='left')
-        ttk.Label(opts2, text='(if you still spawn with the bots, switch to 1)', style='Hint.TLabel'
+        ttk.Label(opts2, text='(set for each map; switch it if you still spawn with the bots)', style='Hint.TLabel'
                   ).pack(side='left', padx=(6, 0))
         ttk.Label(f, textvariable=info_var, style='Hint.TLabel', wraplength=560, justify='left'
                   ).pack(anchor='w', pady=(6, 0))
@@ -5080,6 +5080,7 @@ class App(object):
                 return
             m = [x for x in state['maps'] if x['level'] == sel[0]][0]
             mode_var.set(m['mode'])
+            team_var.set(str(m['bot_team']))
 
         tv.bind('<<TreeviewSelect>>', on_select)
 

@@ -1,5 +1,9 @@
-## Bad Company Workbench 0.27.0
+## Bad Company Workbench 0.27.1
 
+- **Private Match picks the bot team for you**: on Onslaught Valparaiso the bots are on team 1, on Napisal's other bot maps mostly on team 2. Choosing a map now sets it, so you are not moved onto the bot team (which crashes the server).
+- **A server or emulator that is still running is noticed**: Private Match now says so and changes nothing, instead of starting a second one that can't connect.
+
+### Also in 0.27.0
 - **Private Match (Bad Company 2)**: Multiplayer tab → **Private Match...** plays an offline match on this PC, with bots on maps that have them. Choose a server folder (Napisal's or Diesel's bot server, or a clean one), the emulator folder (MASE by Zapeth) and a map; Workbench starts the emulator, the server and the game.
   - While the match runs, the emulator's dinput8.dll and bfbc2.ini replace Project Rome's next to the game; **Stop** puts Project Rome back (and offers to, if Workbench was closed during a match).
   - Keeps you off the bot team automatically (Napisal's rule, without PRoCon), sets what bot maps need, and can unlock everything (M1 Garand, Vietnam, SPECACT).
