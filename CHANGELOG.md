@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.5
+- **Your mods count in offline matches** (new, please test): tick **My mods count in matches** under Private Match, Advanced. The server counts the bullets and the damage itself, from its own files, so a bigger magazine in your game alone did nothing. Workbench now gives the server the numbers your installed mods change in multiplayer (magazines, damage, fire rate...). Bots with the same gun get them too. The server's own files are kept and put back when you untick it.
+  - Only numbers and simple settings go to the server. Mods made for the campaign only still count in the campaign only.
+
 ## 0.33.4
 - **Private Match saves every option as soon as you change it.** Until now they were only saved when you pressed Play, so closing the window lost them.
 - The event log says whose bots are playing.

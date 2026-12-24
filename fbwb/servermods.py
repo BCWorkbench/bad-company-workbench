@@ -1,0 +1,193 @@
+"""The player's own mods in an offline match: the server gets the values they changed.
+
+The server counts bullets, damage and so on from its own copy of the gun data (its .dbx files), so a bigger magazine in the
+game alone does nothing in a match. Only plain values (numbers, yes/no, names of a choice) are carried over, never models,
+sounds or links to other files: the server does not have those. The server's archives are changed from a copy of the
+original that stays beside them, and undo() puts that back.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+
+from . import dbx, dbxedit, fbrb
+
+KEPT = '.workbench-original'                                   # added to the name of the server's own archive
+MARK = 'workbench_mods.json'                                   # in the server folder: what was put in
+FIELD = re.compile(r'^(\s*<field name="([^"]+)">)([^<]*)(</field>\s*)$')
+LOOKS = re.compile(r'^(Crosshair|Render|Fov|Zoom.*Fov|Visual)')     # only drawn: nothing the server has to know
+MP_LEVEL = re.compile(r'(?i)(?:^|/)levels/((?!sp_)[^/]+)/level-00\.fbrb$')
+
+
+def _lines(data):
+    t = dbx.to_xml(data)
+    return (t if not isinstance(t, bytes) else t.decode('utf-8', 'replace')).split('\n')
+
+
+def edits(before, after):
+    """The plain values that differ between two versions of a dbx: [[field, which one of that name, how many, value]]."""
+    a, b = _lines(before), _lines(after)
+    fa = [m for m in (FIELD.match(x) for x in a) if m]
+    fb = [m for m in (FIELD.match(x) for x in b) if m]
+    if [m.group(2) for m in fa] != [m.group(2) for m in fb]:
+        return []                                             # another structure: more than values changed
+    total, seen, out = {}, {}, []
+    for m in fa:
+        total[m.group(2)] = total.get(m.group(2), 0) + 1
+    for x, y in zip(fa, fb):
+        n = x.group(2)
+        k = seen[n] = seen.get(n, -1) + 1
+        if x.group(3) != y.group(3) and not LOOKS.match(n):
+            out.append([n, k, total[n], y.group(3)])
+    return out
+
+
+def with_edits(data, todo):
+    """(the server's dbx with these values, how many were set). A field the server's copy has a different number of times
+    is left alone: then it is not clear which one is meant."""
+    doc = dbxedit.Doc(data)
+    text = doc.xml().split('\n')
+    at = {}
+    for i, l in enumerate(text):
+        m = FIELD.match(l)
+        if m:
+            at.setdefault(m.group(2), []).append((i, m))
+    done = 0
+    for name, k, total, value in todo:
+        have = at.get(name, [])
+        if len(have) == total and have[k][1].group(3) != value:
+            i, m = have[k]
+            text[i] = m.group(1) + value + m.group(4)
+            done += 1
+    if not done:
+        return data, 0
+    doc.apply_xml('\n'.join(text))
+    return doc.to_bytes(), done
+
+
+def _dbx_files(path):
+    arc = fbrb.Archive(path)
+    want = [e for e in arc.entries if e.name.lower().endswith('.dbx') and not e.is_deleted]
+    got = arc.read_many(want)
+    return dict((e.name.lower(), got[e]) for e in want if e in got)
+
+
+def _stamp(path):
+    st = os.stat(path)
+    return [st.st_size, int(st.st_mtime)]
+
+
+def collect(manager, cache_path=None):
+    """What the installed mods changed in the multiplayer levels: {level: {dbx name: edits}}, all lower case."""
+    rels = []
+    for rel in manager.applied:
+        m = MP_LEVEL.search(rel.replace('\\', '/'))
+        old = os.path.join(manager.backup_root, *rel.split('/'))
+        if m and os.path.isfile(old):
+            rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
+    rels.sort()                                               # Package after Dist: the game takes that one
+    key = [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]
+    if cache_path:
+        try:
+            with open(cache_path) as fh:
+                c = json.load(fh)
+            if c['key'] == key:
+                return c['changes']
+        except (IOError, OSError, ValueError, KeyError):
+            pass
+    out = {}
+    for _o, _rel, level, old, live in rels:
+        a, b = _dbx_files(old), _dbx_files(live)
+        for n in b:
+            if n in a and a[n] != b[n]:
+                e = edits(a[n], b[n])
+                if e:
+                    out.setdefault(level, {})[n] = e
+    if cache_path:
+        with open(cache_path, 'w') as fh:
+            json.dump({'key': key, 'changes': out}, fh)
+    return out
+
+
+def _archives(server_dir):
+    """The server's level archives: {level: path}."""
+    out = {}
+    base = os.path.join(server_dir, 'dist', 'linux', 'levels')
+    if os.path.isdir(base):
+        for n in os.listdir(base):
+            p = os.path.join(base, n, 'level-00.fbrb')
+            if os.path.isfile(p) and not n.lower().startswith('sp_'):
+                out[n.lower()] = p
+    return out
+
+
+def _read_mark(server_dir):
+    try:
+        with open(os.path.join(server_dir, MARK)) as fh:
+            return json.load(fh)
+    except (IOError, OSError, ValueError):
+        return {}
+
+
+def undo(server_dir):
+    """Puts the server's own files back. Returns how many there were."""
+    n = 0
+    for p in _archives(server_dir).values():
+        if os.path.isfile(p + KEPT):
+            os.remove(p)
+            os.rename(p + KEPT, p)
+            n += 1
+    if os.path.isfile(os.path.join(server_dir, MARK)):
+        os.remove(os.path.join(server_dir, MARK))
+    return n
+
+
+def is_applied(server_dir):
+    return os.path.isfile(os.path.join(server_dir, MARK)) or any(os.path.isfile(p + KEPT) for p in _archives(server_dir).values())
+
+
+def apply(server_dir, changes, log=None):
+    """Gives the server these values. Returns {dbx name: values set}. Does nothing when they are in already."""
+    print_ = hashlib.sha1(json.dumps(changes, sort_keys=True).encode('utf-8')).hexdigest()
+    mark = _read_mark(server_dir)
+    if mark.get('print') == print_ and all(os.path.isfile(p) and _stamp(p) == s for p, s in mark.get('files', [])):
+        return mark.get('set', {})
+    undo(server_dir)
+    if not changes:
+        return {}
+    any_level = {}                                            # the common copy counts for levels with a copy of their own
+    for level in sorted(changes, key=lambda l: l == 'mp_common'):
+        any_level.update(changes[level])
+    done, files = {}, []
+    try:
+        for level, path in sorted(_archives(server_dir).items()):
+            arc = fbrb.Archive(path)
+            want = [e for e in arc.entries if e.name.lower() in any_level and not e.is_deleted]
+            if not want:
+                continue
+            got, new = arc.read_many(want), {}
+            for e in want:
+                n = e.name.lower()
+                try:
+                    data, k = with_edits(got[e], changes.get(level, {}).get(n) or any_level[n])
+                except Exception as ex:                       # a file that cannot be changed stays as it is
+                    if log:
+                        log('Private Match: %s stays as it is on the server (%s).' % (e.name, ex))
+                    continue
+                if k:
+                    new[e.name] = data
+                    done[n] = max(done.get(n, 0), k)
+            if not new:
+                continue
+            tmp = path + '.new'
+            fbrb.replace_files(path, tmp, new)
+            os.rename(path, path + KEPT)
+            os.rename(tmp, path)
+            files.append([path, _stamp(path)])
+        with open(os.path.join(server_dir, MARK), 'w') as fh:
+            json.dump({'print': print_, 'files': files, 'set': done}, fh, indent=1)
+    except Exception:
+        undo(server_dir)
+        raise
+    return done

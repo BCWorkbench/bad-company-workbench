@@ -18,7 +18,7 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import lobby, phoenix, privmatch, research, testscript, updater
+from . import lobby, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
 HEALTH = ('Normal', 'Jesus mode', 'God mode')            # DICE's names. Jesus: hits hurt but never kill; god: no damage
@@ -41,6 +41,7 @@ class MatchWindow(object):
         self.asked = set()                                    # maps already asked about (or learned just now)
         self.maps_tried = False
         self.runner = None                                    # the test script that is playing (testscript.Runner)
+        self.mods_ready = False                               # the server has the mods' values (or its own again)
         self.learn_only = self.fetching = self.no_game = self.scripting = False
         self.script_error, self.resume = None, None
         self.searching = False
@@ -51,7 +52,8 @@ class MatchWindow(object):
         d.transient(app.root)
         self._clean_up()
         self._build()
-        for v in (self.px_on, self.px_bots, self.px_diff, self.px_orig, self.unlock, self.ammo, self.instant, self.health, self.join):
+        for v in (self.px_on, self.px_bots, self.px_diff, self.px_orig, self.unlock, self.ammo, self.instant, self.health, self.join,
+                  self.mods_on):
             v.trace('w', self.keep_options)
         h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
         d.geometry('700x%d+%d+20' % (h, max(0, (d.winfo_screenwidth() - 700) // 2)))
@@ -197,8 +199,10 @@ class MatchWindow(object):
         r6 = ttk.Frame(a)
         r6.grid(row=8, column=1, columnspan=2, sticky='w', padx=4)
         self.autoclose = tk.BooleanVar(value=self.pm.get('autoclose', True))
-        ttk.Checkbutton(r6, text='Close the server and emulator when I quit the game', variable=self.autoclose,
+        ttk.Checkbutton(r6, text='Close the server and emulator when I quit', variable=self.autoclose,
                         command=self.keep_ticks).pack(side='left')
+        self.mods_on = tk.BooleanVar(value=self.pm.get('mods', False))
+        ttk.Checkbutton(r6, text='My mods count in matches (new)', variable=self.mods_on).pack(side='left', padx=(12, 0))
         self.sendlogs = tk.BooleanVar(value=bool(self.pm.get('sendlogs', False) and research.find_gh()))
         if research.find_gh():                                # only with an own research archive
             r7 = ttk.Frame(a)
@@ -475,7 +479,7 @@ class MatchWindow(object):
                         'phoenix_difficulty': phoenix.DIFFICULTY.index(self.px_diff.get()) + 1,
                         'phoenix_original': self.px_orig.get() and phoenix.has_arizona(), 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
-                        'health': HEALTH.index(self.health.get()), 'join': self.join.get()})
+                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods': self.mods_on.get()})
         self.app._save_settings()
         self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
 
@@ -499,7 +503,7 @@ class MatchWindow(object):
     def play(self):
         self.resume = None
         c = self.chosen()
-        if not c or self.match:
+        if not c or self.match or self.fetching:              # fetching: it starts by itself in a moment
             return
         s, m = c
         if not m['client'] and not self.learn_only:
@@ -544,6 +548,12 @@ class MatchWindow(object):
                 return
             learn = a
             self.asked.add(s['dir'] + m['level'])
+        if not self.mods_ready and not learn:                 # learning comes back here afterwards
+            self.give_mods(s, self.mods_on.get() and not self.no_game)
+            if self.fetching:                                 # comes back here when the server has them
+                self.asked.add(s['dir'] + m['level'])
+                return
+        self.mods_ready = False
         program = self.prog.get().split('  (')[0] or privmatch.SERVER_EXE
         diff = phoenix.DIFFICULTY.index(self.px_diff.get()) + 1
         self.pm.setdefault('programs', {})[s['dir']] = program
@@ -658,6 +668,43 @@ class MatchWindow(object):
                 self.play()
         self.status.set('Getting the maps the bots know already...')
         self.app._run('Getting map data for the bots (10 MB)...', work, done)
+
+    def give_mods(self, s, on):
+        """The server gets the values your mods changed (magazines, damage...), or its own files back."""
+        manager = getattr(self.app, 'mods', None)
+        if manager and os.path.normcase(os.path.abspath(manager.index.root)) != os.path.normcase(os.path.abspath(self.game_dir)):
+            manager = None                                    # another game is open in Workbench
+        if not (on and manager) and not servermods.is_applied(s['dir']):
+            return
+        self.fetching = True
+        cache = os.path.join(manager.state_dir, 'match_values.json') if manager else None
+
+        def work():
+            try:
+                changes = servermods.collect(manager, cache) if on and manager else {}
+                return servermods.apply(s['dir'], changes, log=lambda t: self.app.q.put(('log', t)))
+            except Exception as ex:
+                return ex
+
+        def done(res):
+            self.fetching, self.mods_ready = False, True
+            self.app.status_var.set('Ready')
+            if isinstance(res, Exception):
+                self.app.log('Private Match: the server keeps its own weapon values (%s).' % res)
+            elif res:
+                self.app.log('Private Match: your mods count in this match. Values given to the server: %s.' % ', '.join(
+                    '%s (%d)' % (n.split('/')[-1][:-4], k) for n, k in sorted(res.items())))
+            elif on:
+                self.app.log('Private Match: your mods that are on change no multiplayer values, so the server stays as it is.')
+            else:
+                self.app.log('Private Match: the server has its own weapon values back.')
+            if self.d.winfo_exists():
+                self.status.set('')
+                self.play()
+            self.mods_ready = False
+        self.status.set('Giving the server your mods. The first time takes a minute...' if on else
+                        "Putting the server's own files back...")
+        self.app._run('Mods for the match...', work, done)
 
     def watch(self):
         mt = self.match
