@@ -182,11 +182,15 @@ class MatchWindow(object):
         r4.grid(row=6, column=1, columnspan=2, sticky='w', padx=4)
         self.join = tk.BooleanVar(value=self.pm.get('join', False))
         ttk.Checkbutton(r4, text='Go straight into the match (for a single map, not for the map lists)', variable=self.join).pack(side='left')
-        self.px_orig = tk.BooleanVar(value=self.pm.get('phoenix_original', False))
+        self.px_orig = tk.BooleanVar(value=self.pm.get('phoenix_original', False) or not phoenix.has_arizona())
         r5 = ttk.Frame(a)
         r5.grid(row=7, column=1, columnspan=2, sticky='w', padx=4)
-        ttk.Checkbutton(r5, text="Use the original Project Phoenix bots instead of Arizona", variable=self.px_orig
-                        ).pack(side='left')
+        if phoenix.has_arizona():
+            ttk.Checkbutton(r5, text="Use the original Project Phoenix bots instead of Arizona", variable=self.px_orig
+                            ).pack(side='left')
+        else:
+            ttk.Label(r5, text='Bots: Project Phoenix. Our version, Arizona, comes with the GitHub download.',
+                      style='Hint.TLabel').pack(side='left')
         ttk.Button(a, text='Test Script...', command=lambda: ScriptWindow(self)).grid(row=7, column=2, sticky='ew')
         r6 = ttk.Frame(a)
         r6.grid(row=8, column=1, columnspan=2, sticky='w', padx=4)
@@ -429,11 +433,14 @@ class MatchWindow(object):
         elif not self.px_on.get():
             self.note.set('No bots: you have the map to yourself.')
         elif m['mode'] != 'CONQUEST':
-            self.note.set('Bots by Arizona, our version of Project Phoenix. They are best at Conquest.')
+            self.note.set('Bots by %s. They are best at Conquest.' % self.bots_by())
         else:
-            self.note.set('Bots by Arizona, our version of Project Phoenix. %s If the game pulls you back while you move, use fewer bots.' % (
-                'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
+            self.note.set('Bots by %s. %s If the game pulls you back while you move, use fewer bots.' % (
+                self.bots_by(), 'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
                 'minutes, once.'))
+
+    def bots_by(self):
+        return 'Project Phoenix' if self.px_orig.get() else 'Arizona, our version of Project Phoenix'
 
     def knows(self, s, m):
         if m.get('entries'):                                  # no learning first: the map is picked later
@@ -528,7 +535,7 @@ class MatchWindow(object):
         self.pm.setdefault('programs', {})[s['dir']] = program
         self.pm.update({'player': player, 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
                         'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
-                        'phoenix_difficulty': diff, 'phoenix_original': self.px_orig.get(),
+                        'phoenix_difficulty': diff, 'phoenix_original': self.px_orig.get() and phoenix.has_arizona(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'show_all': self.show.get() == ALL,
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,

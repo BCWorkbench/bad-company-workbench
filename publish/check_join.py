@@ -22,3 +22,13 @@ got = p.communicate('go\n')[0].strip()
 print(why, got)
 if why[:2] != [None, None] or not why[2] or got != serverid.new(1041).hex():
     sys.exit('The join check failed.')
+
+# the black windows: started the way Private Match starts them, on real Windows
+if os.name == 'nt':
+    from fbwb import privmatch
+    class Fake(object):
+        procs = []
+    q = privmatch.Match._start(Fake(), [sys.executable, '-c', 'import time; time.sleep(3)'], os.getcwd(), first=True)
+    print('started', q.pid, q.wait())
+    if q.returncode:
+        sys.exit('A program could not be started.')

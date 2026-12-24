@@ -855,8 +855,12 @@ class Match(object):
         flags = 0x00000010 if (console and os.name == 'nt') else 0      # CREATE_NEW_CONSOLE
         if first:
             flags |= 0x00008000                 # above normal priority: the game must not slow the server down
-        p = subprocess.Popen(args, cwd=cwd, creationflags=flags) if os.name == 'nt' else \
-            subprocess.Popen(args, cwd=cwd)
+        how = {'creationflags': flags}
+        if console and os.name == 'nt':                 # the server's and emulator's black windows start in the taskbar
+            how['startupinfo'] = si = subprocess.STARTUPINFO()
+            si.dwFlags |= 1                             # STARTF_USESHOWWINDOW
+            si.wShowWindow = 7                          # minimized, and the window you work in stays in front
+        p = subprocess.Popen(args, cwd=cwd, **how) if os.name == 'nt' else subprocess.Popen(args, cwd=cwd)
         self.procs.append(p)
         return p
 

@@ -35,6 +35,12 @@ jobs:
           Compress-Archive -Force -Path "dist/Bad Company Workbench" -DestinationPath "dist/$zip"
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append
           "VER=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # for Nexus Mods: the same without Arizona, our changed copy of the bots (that one is only on GitHub)
+          Get-ChildItem -Recurse -Directory "dist/Bad Company Workbench" -Filter arizona | Remove-Item -Recurse -Force
+          if (Get-ChildItem -Recurse "dist/Bad Company Workbench" | Where-Object { $_.Name -match "arizona|PhoenixBC2" }) { throw "Arizona is still in the Nexus version" }
+          $nzip = "Bad_Company_Workbench_${ver}_Nexus.zip"
+          Compress-Archive -Force -Path "dist/Bad Company Workbench" -DestinationPath "dist/$nzip"
+          "NEXUSZIP=$nzip" | Out-File -FilePath $env:GITHUB_ENV -Append
           # the Python version too
           $py = "Bad Company Workbench $ver"
           New-Item -ItemType Directory -Force "pyzip/$py/fbwb" | Out-Null
@@ -96,7 +102,7 @@ jobs:
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUS_FILE_ID }}
-          filename: dist/${{ env.ZIP }}
+          filename: dist/${{ env.NEXUSZIP }}
           version: ${{ env.VER }}
           display_name: Bad Company Workbench ${{ env.VER }} (Windows)
           description: The Windows version of Bad Company Workbench ${{ env.VER }}. What's new is in CHANGELOG.md.

@@ -1,5 +1,10 @@
-## Bad Company Workbench 0.33.2
+## Bad Company Workbench 0.33.3
 
+- **The server and emulator windows start minimized**, and don't jump in front of what you are doing.
+- **Smoother matches with many bots**: with 15 a team the bots needed more time than the server has, so the game pulled you back. In our tests they need about half as much now, and they take it easier when the server gets busy.
+- **Arizona, our version of the bots, is only on GitHub**: the download on Nexus Mods plays with the original Project Phoenix bots by sumemailadress-eng, from his own page.
+
+### Also in 0.33.2
 - **Offline matches with bots are marked as work in progress**, in the window and the readme.
 - **Private Match on small screens**: with Advanced open, the lowest options (such as sending the logs) were cut off. The map list gets shorter instead.
 - **Test scripts keep the PC awake**, so the bots can really practise all night, and the logs tick is in that window too.

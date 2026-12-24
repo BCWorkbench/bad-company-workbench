@@ -37,10 +37,18 @@ index beba4e9..58a94bd 100644
      g_cfg.verbose = getenv("VERBOSE") != NULL;
      if (getenv("LEGACY_FOOT_JOIN")) g_cfg.verifyFootRoutes = 0;
 diff --git a/runtime/bots.c b/runtime/bots.c
-index 9e3afa0..bb301c5 100644
+index 9e3afa0..91fb916 100644
 --- a/runtime/bots.c
 +++ b/runtime/bots.c
-@@ -142,6 +142,7 @@ typedef struct Bot {
+@@ -67,6 +67,7 @@ typedef struct Bot {
+     float path[MAX_PATH_PTS * 3]; int pathLen, pathIdx; float pathGoal[3]; double pathAt; int pathPending;
+     float progressPos[3]; double progressAt; int stuckCount; double recoverUntil; float recoverStrafe; int recoverBack;
+     double steerAt; float steerYaw; int steerJump; double jumpAt;
++    float steerWish, steerFrom[3]; double steerFullAt;   /* Arizona: the last full look around, see steer() */
+     double lookCheckAt, wallSideUntil;
+     float lookHeading, wallSide;
+     double rearCheckAt;
+@@ -142,6 +143,7 @@ typedef struct Bot {
      double heldUntil[BC2_EiaUndefined];
      float levels[BC2_EiaUndefined];
      int pulse[BC2_EiaUndefined];
@@ -48,7 +56,17 @@ index 9e3afa0..bb301c5 100644
  } Bot;
  
  static Bot g_bots[MAX_BOTS];
-@@ -807,6 +808,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
+@@ -682,6 +684,9 @@ static uint32_t choose_spawn(Bot *b)
+ }
+ 
+ /* ---------------------------------------------------------------- perception & combat */
++/* Arizona: how busy the bots keep the server: 0 up to 12 ms a tick, 1 from 24 ms (a tick has 33 ms for everything) */
++float g_loadMs;
++float load_factor(void) { return g_loadMs <= 12 ? 0.0f : g_loadMs >= 24 ? 1.0f : (g_loadMs - 12) / 12; }
+ static int los_clear(const float *eye, const float *target, float targetRadius)
+ {
+     float dir[3] = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
+@@ -807,6 +812,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
  static int cp_capturable(const CapturePoint *cp) { return !cp->locked; }   /* locked = the two main bases */
  static int cp_recent_loss(int team, int f, double now) { return now - g_cpLostAt[team][f] < 120; }
  
@@ -69,7 +87,7 @@ index 9e3afa0..bb301c5 100644
  static void assign(Bot *b, int f, int role, double now)
  {
      if (b->aFlag != f || b->aRole != role) {
-@@ -986,6 +1001,13 @@ static void director_update(double now)
+@@ -986,6 +1005,13 @@ static void director_update(double now)
          int active[MAX_CPS] = {0}; for (int k = 0; k < groups; k++) active[hostile[k]] = 1;
          int counts[MAX_CPS] = {0}, guards[MAX_CPS] = {0}; unsigned char used[MAX_BOTS] = {0};
          int share = groups ? (nu + groups - 1) / groups + 1 : nu;
@@ -83,7 +101,7 @@ index 9e3afa0..bb301c5 100644
  
          /* 1. defend owned flags that are being taken: nearest bots, about one more than the attackers */
          int defenceOrder[MAX_CPS], priority[MAX_CPS], nd=0, liveCount=0;
-@@ -1079,8 +1101,8 @@ static void director_update(double now)
+@@ -1079,8 +1105,8 @@ static void director_update(double now)
                     which BC2 leaves at 0 while a NEUTRAL flag is taken, so bots walked off half-captured flags. */
                  int capturing = cp->attacker == team || g_cpEnemyNear[team][f] > 0 || now - g_cpProgAt[f] < 15;
                  int keep = b->aArrivedAt ? (capturing || now - b->aArrivedAt < 60) : now - b->aProgressAt < 45;
@@ -94,7 +112,7 @@ index 9e3afa0..bb301c5 100644
              } else if (!nh && b->aRole == OBJ_PATROL && cp->owner == team) {
                  if (dist2d(upos[k], cp->pos) < cp->radius + 10) { if (!b->aArrivedAt) b->aArrivedAt = now; if (now - b->aArrivedAt < 8) { used[k] = 1; counts[f]++; } }
                  else { b->aArrivedAt = 0; used[k] = 1; counts[f]++; }
-@@ -1092,14 +1114,14 @@ static void director_update(double now)
+@@ -1092,14 +1118,14 @@ static void director_update(double now)
              if (used[k]) continue;
              Bot *b = &g_bots[units[k]]; int prev = b->aFlag, best = -1; float score = 1e30f;
              int candidates = nh ? groups : nf, uncovered = 0;
@@ -112,7 +130,7 @@ index 9e3afa0..bb301c5 100644
                  if (nh && g_cpEnemyNear[team][f]) v -= 350;
                  if (nh && cp->owner == 0) v -= 250;
                  if (retake) v -= 600;
-@@ -1131,6 +1153,32 @@ static void director_update(double now)
+@@ -1131,6 +1157,32 @@ static void director_update(double now)
  }
  
  #ifdef PHX_HARNESS
@@ -145,7 +163,34 @@ index 9e3afa0..bb301c5 100644
  /* Exercise the director through ownership and attacker changes on the same flags. */
  int conquest_rotation_test(void)
  {
-@@ -1665,7 +1713,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+@@ -1407,9 +1459,16 @@ static float steer(Bot *b, double now, float wish, int *action)
+ {
+     *action = STEER_FREE;
+     if (now < b->steerAt) { *action = b->steerJump; return b->steerYaw; }
+-    b->steerAt = now + 0.2;
++    b->steerAt = now + 0.2 + 0.1 * load_factor();
+     float best = wish; int found = 0;
+     int prof = obstacle_profile(b->pos, wish, 1.3f);
++    /* Arizona: the full look (floor, shoulders and head, 1.8 m ahead) takes 21 rays. A bot that found the way free last
++       time, still goes the same way, gets on well and has nothing in front of its body does it every second time. */
++    if (!prof && now < b->steerFullAt && fabsf(wrap_pi(wish - b->steerWish)) < 0.15f && dist2d(b->pos, b->steerFrom) > 0.45f && !b->crouched) {
++        memcpy(b->steerFrom, b->pos, 12);
++        b->steerYaw = wish; b->steerJump = STEER_FREE;
++        return wish;
++    }
+     if ((prof & 0x07) && !(prof & 0x30) && vault_face(b->pos,wish,prof)) {
+         found=1; *action=STEER_VAULT;
+     } else if (walk_heading(b->pos,wish,1.8f)) found=1;
+@@ -1429,6 +1488,8 @@ static float steer(Bot *b, double now, float wish, int *action)
+         }
+     }
+     if (!found && vault_face(b->pos,wish,prof)) *action = STEER_VAULT;   /* boxed in by low stuff: try jumping it */
++    b->steerFullAt = found && best == wish && *action == STEER_FREE ? now + 0.45 + 0.2 * load_factor() : 0;
++    b->steerWish = wish; memcpy(b->steerFrom, b->pos, 12);
+     b->steerYaw = best; b->steerJump = *action;
+     return best;
+ }
+@@ -1665,7 +1726,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
                      *wayDist = dist2d(b->pos, target); *moveHeading = heading_to(b->pos, target); *moving = 1;
                      return;
                  }
@@ -160,7 +205,7 @@ index 9e3afa0..bb301c5 100644
              }
          }
      } else {
-@@ -1743,6 +1798,16 @@ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0
+@@ -1743,6 +1811,16 @@ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0
     mark the cells blocked and re-plan -> side-step detour -> another objective. */
  static void stuck_check(Bot *b, double now, int moving, float moveHeading, float wayDist)
  {
@@ -178,7 +223,7 @@ index 9e3afa0..bb301c5 100644
      if (b->pgAt == 0 || wayDist < b->pgBest - 0.8f) { b->pgBest = wayDist; b->pgAt = now; }
      int noProgress = now - b->pgAt > 3.0;
 diff --git a/runtime/engine.c b/runtime/engine.c
-index e9d4298..2d13df8 100644
+index e9d4298..522fa1c 100644
 --- a/runtime/engine.c
 +++ b/runtime/engine.c
 @@ -3,6 +3,9 @@
@@ -191,7 +236,7 @@ index e9d4298..2d13df8 100644
  
  #define TC __attribute__((thiscall))
  BC2Engine g_engine;
-@@ -51,8 +54,47 @@ static const Fingerprint kPrints[] = {
+@@ -51,11 +54,63 @@ static const Fingerprint kPrints[] = {
  {"entity_transform",VA_ENTITY_TRANSFORM,{0xf6,0x41,0x26,0x80,0x8b,0x41,0x28,0x74,0x0e,0x0f,0xb6,0x48,0x0e,0x8d,0x0c,0x89}},
  };
  
@@ -232,14 +277,79 @@ index e9d4298..2d13df8 100644
 +    if (address < 0x10000u || address > 0xffff0000u || size > 0xffff0000u - address) return 0;
 +    return arz_copy(out, (const void *)(uintptr_t)address, size);
 +}
++/* The same for writing: WriteProcessMemory unlocks, writes, locks and flushes the instruction cache each time, and it ran
++   once or more per walking bot and tick. Data only; a page that cannot be written (code) still goes the slow way. */
++static int put_mem(uint32_t address, const void *from, unsigned size)
++{
++    uint8_t now[16]; SIZE_T n = 0;
++    if (size <= sizeof now && eng_read(address, now, size)) {
++        if (!memcmp(now, from, size)) return 1;
++        if (arz_copy((void *)(uintptr_t)address, from, size)) return 1;
++    }
++    return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)address, from, size, &n) && n == size;
++}
 +#else
  int eng_read(uint32_t address, void *out, unsigned size)
  { return phx_read(GetCurrentProcess(), address, out, size); }
++static int put_mem(uint32_t address, const void *from, unsigned size)
++{ SIZE_T n = 0; return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)address, from, size, &n) && n == size; }
 +#endif
  int eng_u32(uint32_t address, uint32_t *out) { return eng_read(address, out, 4); }
  int eng_write32(uint32_t a, uint32_t v)
- { SIZE_T n = 0; return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)a, &v, 4, &n) && n == 4; }
-@@ -381,7 +423,11 @@ static int code_write(uint32_t at, const unsigned char *b, unsigned n)
+-{ SIZE_T n = 0; return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)a, &v, 4, &n) && n == 4; }
++{ return put_mem(a, &v, 4); }
+ int eng_ptr(uint32_t p) { return p >= 0x10000u && p <= 0xfffe0000u && !(p & 3); }
+ 
+ int eng_verify(char *why, unsigned whySize)
+@@ -179,8 +234,8 @@ int eng_character_player_mode(uint32_t soldier)
+     if (!eng_u32(soldier + SOL_PHYSICS, &phys) || !eng_ptr(phys) || !eng_read(phys + 0xdc, f, 4)) return 0;
+     if (f[1] == 0 && f[2] == 1) return 2;
+     if (!eng_u32(phys + 0xb8, &aiBody) || aiBody != 0) return 0;   /* an AI rigid body exists: leave it */
+-    uint8_t mode[2] = {0, 1}; SIZE_T n = 0;
+-    return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)(phys + 0xdd), mode, 2, &n) && n == 2;
++    uint8_t mode[2] = {0, 1};
++    return put_mem(phys + 0xdd, mode, 2);
+ }
+ static uint32_t char_physics(uint32_t soldier)
+ {
+@@ -190,18 +245,18 @@ static uint32_t char_physics(uint32_t soldier)
+ }
+ int eng_character_ai_mode(uint32_t soldier)
+ {
+-    uint32_t phys = char_physics(soldier); uint8_t f[2] = {0}, mode[2] = {1, 0}; SIZE_T n = 0;
++    uint32_t phys = char_physics(soldier); uint8_t f[2] = {0}, mode[2] = {1, 0};
+     if (!phys || !eng_read(phys + 0xdd, f, 2)) return 0;
+     if (f[0] == 1 && f[1] == 0) return 2;
+-    return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)(phys + 0xdd), mode, 2, &n) && n == 2;
++    return put_mem(phys + 0xdd, mode, 2);
+ }
+ int eng_character_drive_velocity(uint32_t soldier, float vx, float vz)
+ {
+-    uint32_t phys = char_physics(soldier), proxy = 0; float v[4]; SIZE_T n = 0;
++    uint32_t phys = char_physics(soldier), proxy = 0; float v[4];
+     if (!phys || !eng_u32(phys + 0x40, &proxy) || !eng_ptr(proxy) || !eng_read(proxy + 0x10, v, 16)) return 0;
+     if (!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2]) || fabsf(v[1]) > 200) return 0;
+     v[0] = vx; v[2] = vz;
+-    return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)(proxy + 0x10), v, 12, &n) && n == 12;
++    return put_mem(proxy + 0x10, v, 12);
+ }
+ /* Selected unlocks: ServerPlayer+0xD28 is an intrusive list {next, prev} of 12-byte nodes {next, prev, asset}
+    (refcounted: asset vt[0] = addRef, vt[1] = release); selectKit (0x625670) fills it from the pair resource ids and
+@@ -267,11 +322,11 @@ int eng_character_state(uint32_t soldier)
+ }
+ int eng_character_push(uint32_t soldier, float vx, float vy, float vz)
+ {
+-    uint32_t phys = char_physics(soldier), proxy = 0; float v[3]; SIZE_T n = 0;
++    uint32_t phys = char_physics(soldier), proxy = 0; float v[3];
+     if (!phys || !eng_u32(phys + 0x40, &proxy) || !eng_ptr(proxy) || !eng_read(proxy + 0x10, v, 12)) return 0;
+     if (!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2])) return 0;
+     v[0] = vx; v[1] = vy; v[2] = vz;
+-    return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)(proxy + 0x10), v, 12, &n) && n == 12;
++    return put_mem(proxy + 0x10, v, 12);
+ }
+ void eng_debug_character(uint32_t soldier, char *out, unsigned size)
+ {
+@@ -381,7 +436,11 @@ static int code_write(uint32_t at, const unsigned char *b, unsigned n)
  /* The stock scoring listener sends the native HUD death event (0x18) here.
     Track its recipients during one death, including nested notifications. */
  typedef void (TC *HudSend)(void *,unsigned,void *,unsigned);
@@ -251,8 +361,23 @@ index e9d4298..2d13df8 100644
  static int killFeedInstalled;
  static void TC observe_death_send(void *connection,unsigned type,void *event,unsigned immediate)
  {
+diff --git a/runtime/navglue.c b/runtime/navglue.c
+index 4b94a96..2dd078b 100644
+--- a/runtime/navglue.c
++++ b/runtime/navglue.c
+@@ -540,8 +540,9 @@ int navg_overwatch(const float *target, float rmin, float rmax, int upperOnly, f
+ void navg_tick(double now)
+ {
+     if (!g_cfg.navBuild) return;
++    extern float load_factor(void); float lf = g_cfg.scanMode ? 0 : load_factor();   /* Arizona: less in the background while the server is busy */
+     nav_process_paths(1.5);
+-    if (g_cfg.vehicles && g_gridDone && g_stairsDone) dscan_step(g_cfg.scanMode ? 8000 : 600);
++    if (g_cfg.vehicles && g_gridDone && g_stairsDone) dscan_step(g_cfg.scanMode ? 8000 : 600 - (int)(450 * lf));
+     if (g_failed) return;
+     if (!g_grid) {
+         /* wait until the level is settled and its layout is known */
 diff --git a/runtime/phoenix_module.c b/runtime/phoenix_module.c
-index 5faf253..81cfe97 100644
+index 5faf253..fdf8b51 100644
 --- a/runtime/phoenix_module.c
 +++ b/runtime/phoenix_module.c
 @@ -12,7 +12,7 @@
@@ -272,7 +397,15 @@ index 5faf253..81cfe97 100644
          else if (!_stricmp(k, "GuardEvery")) g_cfg.guardEvery = (int)fmaxf(-1, fminf(32, x));
          else if (!_stricmp(k, "Vehicles")) g_cfg.vehicles = (int)fmaxf(0, fminf(2, x));
          else if (!_stricmp(k, "Learning")) g_cfg.learn = x != 0;
-@@ -495,6 +496,7 @@ __declspec(dllexport) DWORD WINAPI PhoenixStart(void *parameter)
+@@ -427,6 +428,7 @@ static void after_update(void *context, uint32_t manager, float dt, uint32_t thr
+     double t3 = rt_now(), part[3] = {t1 - t0, t2 - t1, t3 - t2};
+     for (int k = 0; k < 3; k++) { tSum[k] += part[k]; if (part[k] > tMax[k]) tMax[k] = part[k]; }
+     if (t3 - t0 > tAll) tAll = t3 - t0;
++    { extern float g_loadMs; g_loadMs += ((float)(t3 - t0) * 1000 - g_loadMs) * 0.03f; }   /* over about a second */
+     tN++;
+     if (now >= g_nextStatus) {
+         g_nextStatus = now + g_cfg.logEvery; bots_status();
+@@ -495,6 +497,7 @@ __declspec(dllexport) DWORD WINAPI PhoenixStart(void *parameter)
      WCHAR *slash = wcsrchr(g_rootDir, L'\\'); if (slash) *slash = 0;
      slash = wcsrchr(g_rootDir, L'\\'); if (slash) *slash = 0;
      rt_log("Project Phoenix BC2 %s bot runtime - server executable SHA256 matched", PHX_VERSION);
@@ -281,7 +414,7 @@ index 5faf253..81cfe97 100644
      if (!eng_verify(why, sizeof why)) { rt_log("RESULT FAILED code fingerprint mismatch: %s", why); InterlockedExchange(&g_failed, 1); return 14; }
      rt_log("engine: %u native fingerprints verified, module base 0x%08lx", 22u, (unsigned long)g_engine.base);
 diff --git a/runtime/rt.h b/runtime/rt.h
-index 14ede42..f57cee7 100644
+index 14ede42..b49410b 100644
 --- a/runtime/rt.h
 +++ b/runtime/rt.h
 @@ -4,7 +4,7 @@
@@ -289,7 +422,7 @@ index 14ede42..f57cee7 100644
  #include "bc2_observe.h"
  
 -#define PHX_VERSION "3.1.1"
-+#define PHX_VERSION "3.1.1-arizona3"
++#define PHX_VERSION "3.1.1-arizona4"
  #define MAX_BOTS 48
  #define MAX_CPS 16
  #define MAX_SPAWNS 64
