@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.9
+- **Bots find the stairs** (Arizona, so the GitHub download): a flight of stairs with a landing, or with room under it, was not seen as a way up, so upper floors could not be reached and the bots piled up at the foot of the stairs (White Pass Rush: crate A). 35 to 55 staircases were missing on each map we checked.
+- **No more walking into slits**: a gap beside a wall or window counted as a doorway when one thin line went through. It has to take the shoulders now.
+- **Defusing works**: the bot at the armed crate only holds the button; it no longer shoots, rushes someone with the knife or walks off. We watched a complete one.
+- **Rush defenders spread out**: they all stood within 5 meters of the crate, so one mortar shell got half the team. Two stay with it, the others spread 12 to 30 meters around it.
+
 ## 0.33.8
 - **AZ vs PHX** (Private Match, Advanced, Bots): one team plays as Arizona, the other with our changes switched off, so like Project Phoenix. The score shows in the window and in the event log; the teams change sides every match. The other team is still our file, not the author's own program.
 - **Less lag** (Arizona, so the GitHub download): every bot checked every vehicle and every mounted gun on the map at every step of the server. It asks four times a second now, which is plenty.

@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona7)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona8)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -30,7 +30,10 @@ What we changed
 - A place where one bot after the other gets stuck is closed for 90 s, also when teammates stand there ("jam:" in the log).
 - Not all bots are equally good: a few aces, some beginners. Bots that were knifed, sniped or killed three times by the same
   player may go after him ("grudge:"). A quad's rider gets off at the flag or under fire.
-- One defender defuses, the others keep a few meters off; a push of a meter does not start the five seconds anew.
+- One defender defuses and only holds the button; the others keep a few meters off. A push of a meter does not start the
+  five seconds anew. While there is no danger two stay with an M-COM, the others spread 12 to 30 m around it.
+- Stairs: a flight that ends on a landing, or that has a floor under it, is found now and gets a link of its own. Doorways
+  beside the middle of a cell have to take a soldier's shoulders, not just one thin line.
 - Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
 - Some bots are named after people who made Bad Company 1 and 2, from the games' credits. A tribute: DICE and those
   people have nothing to do with this.
