@@ -993,10 +993,15 @@ class Match(object):
             raise MatchError('Project Phoenix: ' + bad)
         self.log('Private Match: bots by %s.' % (
             'Project Phoenix' if self.phoenix.get('original') else 'Arizona (our version of Project Phoenix)'))
+        if self.phoenix.get('versus'):
+            self.log('Private Match: AZ vs PHX. Team %d plays as Arizona, team %d with our changes switched off.' % (
+                self.phoenix['versus'], 3 - self.phoenix['versus']))
         slots = client_slots(self.server['instance'])
         n = px.fit(self.phoenix['bots'], slots)
         if n < self.phoenix['bots']:
             self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
+        if not self.phoenix.get('original'):                  # his own file has no such setting
+            px.set_options(self.phoenix['dir'], Versus=self.phoenix.get('versus') or 0)
         px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'],
                        GroupSize=px.group_size(n),
                        NavBuildMsPerTick=20 if self.phoenix.get('learn') else 5,
@@ -1112,6 +1117,12 @@ class Match(object):
             return []
         new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before]
         return px.report(self.phoenix['dir'], new[-1]) if new else []
+
+    def score(self):
+        """AZ vs PHX in one line, or ''."""
+        new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before] if self.phoenix_before is not None else []
+        s = px.score(px._run_text(self.phoenix['dir'], new[-1])) if new else []
+        return '%s, %s' % (s[0].replace(' flags taken', ' flags'), s[2]) if s else ''
 
     def alive(self):
         return [p for p in self.procs if p.poll() is None]

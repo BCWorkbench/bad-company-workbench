@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona6)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona7)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -22,6 +22,16 @@ What we changed
 - Fences and doors: the bots know by its material what a knife opens (thin wood, wire), plan routes through it, cut it and
   walk on. The crossings of a map are saved (<map>.cuts) for the next matches.
 - A flag that is as good as taken, with no enemy near: two or three stay, the others go on to the next.
+- Looking costs time: whether an enemy vehicle is in sight is asked four times a second per bot (it was every tick, for every
+  vehicle and mounted gun), a question like "is anything in the way" ends at the first thing found, and two crossing lines
+  tell a free way before six are asked. The log line "looks:" shows what the looking costs on this computer.
+- The first part of a soldier's route has to be walkable in a straight line, like the rest of it. Steps from cell to cell too
+  narrow for a soldier's shoulders are remembered for the match and cost 20 m more.
+- A place where one bot after the other gets stuck is closed for 90 s, also when teammates stand there ("jam:" in the log).
+- Not all bots are equally good: a few aces, some beginners. Bots that were knifed, sniped or killed three times by the same
+  player may go after him ("grudge:"). A quad's rider gets off at the flag or under fire.
+- One defender defuses, the others keep a few meters off; a push of a meter does not start the five seconds anew.
+- Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
 - Some bots are named after people who made Bad Company 1 and 2, from the games' credits. A tribute: DICE and those
   people have nothing to do with this.
 - Small changes so that it builds with MinGW.

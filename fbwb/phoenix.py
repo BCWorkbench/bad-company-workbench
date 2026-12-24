@@ -22,7 +22,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = 'd38d1ef3b2c4a2de83d5aa4a4b202d13bec7acf5a96c129517ee484324d6b819'
+ARIZONA_SHA256 = '3bd0d9f337c21fd5ff2f81bd7bccdb1eefe20120ebd2a3647e78982e8ffd42eb'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_1.zip'
@@ -209,9 +209,9 @@ def set_options(path, **values):
         text = fh.read().decode('utf-8', 'replace')
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
-        if not n and k == 'OpeningRush':        # ours, so the author's file does not have it
-            text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + 'OpeningRush=%s%s' % (
-                v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
+        if not n and k in ('OpeningRush', 'Versus'):   # ours, so the author's file does not have them
+            text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
+                k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:
             raise PhoenixError('phoenix.ini has no %s setting.' % k)
     with open(p, 'wb') as fh:
@@ -294,6 +294,18 @@ def progress(path, run):
     return ('grid', int(pct[-1])) if pct else ('start', None)
 
 
+def score(text):
+    """AZ vs PHX: the newest score in the bots' log, as short lines. PHX is Arizona with everything we changed switched
+    off, not the author's own program."""
+    m = re.findall(r'versus: Arizona \(team (\d)\) flags (\d+) held (\d+)% kills (\d+) deaths (\d+) lost (\d+)% \| '
+                   r'Phoenix \(team \d\) flags (\d+) held (\d+)% kills (\d+) deaths (\d+) lost (\d+)%', text)
+    if not m:
+        return []
+    v = m[-1]
+    return ['AZ (team %s) %s : %s PHX flags taken' % (v[0], v[1], v[6]), 'flags held: AZ %s%%, PHX %s%%' % (v[2], v[7]),
+            'kills: AZ %s, PHX %s' % (v[3], v[8]), 'walking that led nowhere: AZ %s%%, PHX %s%%' % (v[5], v[10])]
+
+
 def report(path, run):
     """What the bots did in this run, for a test script's report: a list of short lines."""
     text = _run_text(path, run)
@@ -310,6 +322,7 @@ def report(path, run):
             out.append('team %s ran for: %s' % (team, ', '.join('%s %s' % x for x in split)))
     if len(out) == head:
         return out
+    out += score(text)
     ups = re.findall(r"flags: .* is now team (\d)'s", text)
     out.append('flags taken: team 1 %d, team 2 %d; bots stuck and sent back: %d' % (
         ups.count('1'), ups.count('2'), text.count('redeploying it')))

@@ -1,5 +1,15 @@
-## Bad Company Workbench 0.33.7
+## Bad Company Workbench 0.33.8
 
+- **AZ vs PHX** (Private Match, Advanced, Bots): one team plays as Arizona, the other with our changes switched off, so like Project Phoenix. The score shows in the window and in the event log; the teams change sides every match. The other team is still our file, not the author's own program.
+- **Less lag** (Arizona, so the GitHub download): every bot checked every vehicle and every mounted gun on the map at every step of the server. It asks four times a second now, which is plenty.
+- **Bots bunch up less**: they aimed for places in a straight line over ledges and low walls and took gaps too narrow for their shoulders, got stuck, and planned the same way again. And when a whole group stood before a wall, nobody reported it. All three are fixed, on every map.
+- **A mix of players**: a few excellent bots a side, many in the middle, some beginners; more of the good ones on Hard.
+- **Grudges**: a bot that was knifed, sniped from afar or killed by the same player three times may go after that player, to where it was shot from.
+- **Quads are for getting there**: the rider gets off at the flag and when he is shot at.
+- **Defusing in Rush** (please test): defenders reached the armed crate, but pushed each other away and started over until it blew up. One defuses now, the others guard around it, and once the fuse has burned for 10 seconds defusing goes before shooting. We could not watch a complete one yet.
+- The bots' log says what takes the time on your PC (the "looks:" line).
+
+### Also in 0.33.7
 - **A server crash after changing maps is fixed.** When you picked another map in the game's server list, the bots could use a list of the map before; the server crashed and the game hung.
 - **Bots find their way much faster** (Arizona, so the GitHub download). They waited 3 to 7 seconds for every route and ran in circles meanwhile, because vehicles went first and many routes were to places nobody can reach. It takes about a tenth of a second now.
 - **Bots cut through fences and doors** with the knife instead of taking them for walls, and remember where on each map.

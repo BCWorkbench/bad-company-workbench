@@ -21,6 +21,7 @@ except ImportError:
 from . import lobby, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
+WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
 HEALTH = ('Normal', 'Jesus mode', 'God mode')            # DICE's names. Jesus: hits hurt but never kill; god: no damage
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
@@ -52,7 +53,7 @@ class MatchWindow(object):
         d.transient(app.root)
         self._clean_up()
         self._build()
-        for v in (self.px_on, self.px_bots, self.px_diff, self.px_orig, self.unlock, self.ammo, self.instant, self.health, self.join,
+        for v in (self.px_on, self.px_bots, self.px_diff, self.px_who, self.unlock, self.ammo, self.instant, self.health, self.join,
                   self.mods_on):
             v.trace('w', self.keep_options)
         h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
@@ -187,12 +188,14 @@ class MatchWindow(object):
         r4.grid(row=6, column=1, columnspan=2, sticky='w', padx=4)
         self.join = tk.BooleanVar(value=self.pm.get('join', False))
         ttk.Checkbutton(r4, text='Go straight into the match (for a single map, not for the map lists)', variable=self.join).pack(side='left')
-        self.px_orig = tk.BooleanVar(value=self.pm.get('phoenix_original', False) or not phoenix.has_arizona())
+        self.px_who = tk.StringVar(value=WHO[0 if not phoenix.has_arizona() else 2 if self.pm.get('phoenix_versus') else
+                                             0 if self.pm.get('phoenix_original') else 1])
         r5 = ttk.Frame(a)
         r5.grid(row=7, column=1, columnspan=2, sticky='w', padx=4)
         if phoenix.has_arizona():
-            ttk.Checkbutton(r5, text="Use the original Project Phoenix bots instead of Arizona", variable=self.px_orig
-                            ).pack(side='left')
+            ttk.Label(r5, text='Bots:').pack(side='left', padx=(0, 4))
+            ttk.Combobox(r5, textvariable=self.px_who, values=[WHO[1], WHO[0], WHO[2]], width=38, state='readonly'
+                         ).pack(side='left')
         else:
             ttk.Label(r5, text='Bots: Project Phoenix. Our version, Arizona, comes with the GitHub download.',
                       style='Hint.TLabel').pack(side='left')
@@ -447,7 +450,8 @@ class MatchWindow(object):
                 'minutes, once.'))
 
     def bots_by(self):
-        return 'Project Phoenix' if self.px_orig.get() else 'Arizona, our version of Project Phoenix'
+        return ('Project Phoenix', 'Arizona, our version of Project Phoenix',
+                'Arizona, against a team that plays like Project Phoenix')[WHO.index(self.px_who.get())]
 
     def knows(self, s, m):
         if m.get('entries'):                                  # no learning first: the map is picked later
@@ -478,7 +482,8 @@ class MatchWindow(object):
             return
         self.pm.update({'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
                         'phoenix_difficulty': phoenix.DIFFICULTY.index(self.px_diff.get()) + 1,
-                        'phoenix_original': self.px_orig.get() and phoenix.has_arizona(), 'unlock_all': self.unlock.get(),
+                        'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
+                        'phoenix_versus': self.px_who.get() == WHO[2], 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get()})
         self.app._save_settings()
@@ -558,9 +563,12 @@ class MatchWindow(object):
         program = self.prog.get().split('  (')[0] or privmatch.SERVER_EXE
         diff = phoenix.DIFFICULTY.index(self.px_diff.get()) + 1
         self.pm.setdefault('programs', {})[s['dir']] = program
+        versus = self.px_who.get() == WHO[2]                  # the two sides change every match: some maps favor one
+        side = 3 - self.pm.get('versus_side', 2) if versus and use_px and not learn else self.pm.get('versus_side', 2)
         self.pm.update({'player': player, 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
                         'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
-                        'phoenix_difficulty': diff, 'phoenix_original': self.px_orig.get() and phoenix.has_arizona(),
+                        'phoenix_difficulty': diff, 'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
+                        'phoenix_versus': versus, 'versus_side': side,
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'show_all': self.show.get() == ALL,
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,
@@ -574,7 +582,8 @@ class MatchWindow(object):
                                 health=HEALTH.index(self.health.get()), join=self.join.get() and not m.get('entries'),
                                 entries=m.get('entries'), rules=self.pm.get('rules'),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
-                                         'difficulty': diff, 'learn': learn, 'original': self.px_orig.get(),
+                                         'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
+                                         'versus': side if versus and not learn else 0,
                                          'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
@@ -746,15 +755,20 @@ class MatchWindow(object):
         label = self.label
         if mt.entries:
             label = next((e.name for e in mt.entries if e.level.lower() == mt.level.lower()), label)
-        self.status.set('Running: %s%s' % (label, ' - ' + extra if extra else ''))
+        score = mt.score() if mt.phoenix and mt.phoenix.get('versus') else ''
+        self.status.set('Running: %s%s' % (label, ' - ' + (score or extra) if score or extra else ''))
         self.d.after(2000, self.watch)
 
     def stop(self):
         mt, self.match = self.match, None
         was, self.preparing = self.preparing, False
+        end = ''
         self.known.clear()
         if mt:
             logs = mt.logs() if self.sendlogs.get() and not was else None
+            end = '' if was or not mt.phoenix or not mt.phoenix.get('versus') else mt.score()
+            if end:
+                self.app.log('Private Match: final score on %s: %s' % (self.label, end))
             try:
                 mt.stop()
             except Exception as ex:
@@ -765,7 +779,7 @@ class MatchWindow(object):
             self.btn_stop.state(['disabled'])
             self.on_select()
             self.status.set('Stopped. The bots had not finished learning.' if was else
-                            'Stopped. Your game is back as it was.')
+                            'Final score: %s' % end if end else 'Stopped. Your game is back as it was.')
 
     def close(self):
         if self.match or self.runner:
