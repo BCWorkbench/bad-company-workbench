@@ -34,7 +34,7 @@ jobs:
           if ($LASTEXITCODE) { throw "PyInstaller failed" }
           Copy-Item README.txt, CHANGELOG.md, LICENSE "dist/Bad Company Workbench/"
           $ver = python -c "from fbwb.app import VERSION; print(VERSION)"
-          $found = Get-ChildItem -Recurse "dist/Bad Company Workbench" | Where-Object { $_.Name -match "arizona|PhoenixBC2" }
+          $found = Get-ChildItem -Recurse "dist/Bad Company Workbench" | Where-Object { $_.FullName -match "fbwb.arizona|PhoenixBC2" }   # (Python brings a time zone called US/Arizona)
           if ($found) { throw "Arizona is in the Nexus version: $($found.FullName)" }
           $nzip = "Bad_Company_Workbench_${ver}_Nexus.zip"
           Compress-Archive -Force -Path "dist/Bad Company Workbench" -DestinationPath "dist/$nzip"
