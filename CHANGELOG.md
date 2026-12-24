@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.4
+- **Private Match saves every option as soon as you change it.** Until now they were only saved when you pressed Play, so closing the window lost them.
+- The event log says whose bots are playing.
+
 ## 0.33.3
 - **The server and emulator windows start minimized**, and don't jump in front of what you are doing.
 - **Smoother matches with many bots**: with 15 a team the bots needed more time than the server has, so the game pulled you back. In our tests they need about half as much now, and they take it easier when the server gets busy.

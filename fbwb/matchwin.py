@@ -41,7 +41,7 @@ class MatchWindow(object):
         self.asked = set()                                    # maps already asked about (or learned just now)
         self.maps_tried = False
         self.runner = None                                    # the test script that is playing (testscript.Runner)
-        self.learn_only = self.fetching = self.no_game = False
+        self.learn_only = self.fetching = self.no_game = self.scripting = False
         self.script_error, self.resume = None, None
         self.searching = False
         self.preparing = False
@@ -51,6 +51,8 @@ class MatchWindow(object):
         d.transient(app.root)
         self._clean_up()
         self._build()
+        for v in (self.px_on, self.px_bots, self.px_diff, self.px_orig, self.unlock, self.ammo, self.instant, self.health, self.join):
+            v.trace('w', self.keep_options)
         h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
         d.geometry('700x%d+%d+20' % (h, max(0, (d.winfo_screenwidth() - 700) // 2)))
         d.protocol('WM_DELETE_WINDOW', self.close)
@@ -465,6 +467,18 @@ class MatchWindow(object):
         self.pm.update(autoclose=self.autoclose.get(), sendlogs=self.sendlogs.get())
         self.app._save_settings()
 
+    def keep_options(self, *_a):
+        """Every option is saved as soon as it is changed, so closing the window loses nothing."""
+        if self.scripting or not self.d.winfo_exists():       # a test script changes some for a while
+            return
+        self.pm.update({'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
+                        'phoenix_difficulty': phoenix.DIFFICULTY.index(self.px_diff.get()) + 1,
+                        'phoenix_original': self.px_orig.get() and phoenix.has_arizona(), 'unlock_all': self.unlock.get(),
+                        'ammo': self.ammo.get(), 'instant': self.instant.get(),
+                        'health': HEALTH.index(self.health.get()), 'join': self.join.get()})
+        self.app._save_settings()
+        self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
+
     def play_clicked(self):
         if not self.runner:
             self.play()
@@ -714,6 +728,7 @@ class MatchWindow(object):
 
     # -------------------------------------------------------------- test scripts (what testscript.Runner asks for)
     def run_script(self, steps, say, finished):
+        self.scripting = True
         self.kept = [(v, v.get()) for v in (self.show, self.px_on, self.px_bots, self.join)]
         self.kept_pm = dict(self.pm)
         self.show.set(ALL)
@@ -744,6 +759,7 @@ class MatchWindow(object):
             else:
                 self.pm.pop(k, None)
         self.app._save_settings()
+        self.scripting = False
         self.fill()
         finished(r)
 

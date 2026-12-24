@@ -981,7 +981,8 @@ class Match(object):
             return
         self.phoenix_before = before
         self.phoenix_state = 'adding bots'
-        self.log('Private Match: Project Phoenix is adding bots (the first round on a map is slow while they survey it).')
+        self.log('Private Match: %s is adding bots (the first round on a map is slow while they survey it).' % (
+            'Project Phoenix' if self.phoenix.get('original') else 'Arizona'))
         code = p.wait()                           # it shows the first 40 seconds, then leaves the bots running
         if not self.running:
             return
