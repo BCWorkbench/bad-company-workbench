@@ -22,6 +22,7 @@ FILES = {'PhoenixAttach.exe': 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a3
          'PhoenixBC2.dll': '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'}
 # The one server program Phoenix works with (R34); it checks this itself too
 SERVER_SHA256 = 'ca8169fa03a29e02af1bf8db8770ab0e68f13a95b010c52eca23733068298347'
+LEARNED = re.compile(r'nav: vehicle scan (done|loaded)')
 DIFFICULTY = ('Easy', 'Normal', 'Hard')
 EXIT = {4: 'the server program was not found', 5: 'the server runs as administrator, so Workbench must too',
         6: 'it could not be loaded into the server', 7: 'the bots could not be removed',
@@ -115,6 +116,11 @@ def fit(per_team, slots):
     return max(1, min(per_team, (slots - 1) // 2))
 
 
+def group_size(per_team):
+    """Bots go for flags in groups. The usual four a group leaves flags alone when the teams are small."""
+    return 2 if per_team <= 8 else 3 if per_team <= 12 else 4
+
+
 def attach(path, pid):
     bad = problem(path)
     if bad:
@@ -122,6 +128,48 @@ def attach(path, pid):
     flags = 0x00000010 if os.name == 'nt' else 0          # its own window, which shows what the bots do
     return subprocess.Popen([os.path.join(path, 'bin', 'PhoenixAttach.exe'), '--start', '--pid', str(pid)],
                             cwd=os.path.join(path, 'bin'), creationflags=flags)
+
+
+def runs(path):
+    """Names of the report folders, oldest first (each start of Phoenix makes one)."""
+    reports = os.path.join(path, 'reports')
+    try:
+        return sorted(n for n in os.listdir(reports) if os.path.isdir(os.path.join(reports, n)))
+    except OSError:
+        return []
+
+
+def _run_text(path, run):
+    try:
+        with open(os.path.join(path, 'reports', run, 'runtime.log'), 'rb') as fh:
+            return fh.read(8 << 20).decode('utf-8', 'replace')
+    except (IOError, OSError):
+        return ''
+
+
+def progress(path, run):
+    """How far the bots are with learning the map in this run: ('start' | 'grid' | 'check' | 'done', percent or None)."""
+    text = _run_text(path, run)
+    if LEARNED.search(text):
+        return 'done', None
+    if re.search(r'nav: (grid \S+ complete|loaded cached grid)', text):
+        return 'check', None
+    pct = re.findall(r'nav building (\d+)%', text)
+    return ('grid', int(pct[-1])) if pct else ('start', None)
+
+
+def learned(path, server_dir):
+    """Maps (level names, lower case) the bots have finished learning, if what they learned is still next to the
+    server."""
+    out = set()
+    for run in runs(path):
+        text = _run_text(path, run)
+        level = re.search(r'level: Levels/(\S+)', text)
+        key = re.search(r'nav: (?:building grid|loaded cached grid) (\S+)', text)
+        if level and key and LEARNED.search(text) and os.path.isfile(
+                os.path.join(server_dir, 'PhoenixNavcache', key.group(1) + '.dscan')):
+            out.add(level.group(1).lower())
+    return out
 
 
 def newest_log(path):

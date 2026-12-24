@@ -1,5 +1,11 @@
-## Bad Company Workbench 0.29.0
+## Bad Company Workbench 0.30.0
 
+- **No more sign-in screen in Private Match**: the game signs in by itself with the player name you typed in Workbench. The login your game remembers for online play is put back when the match ends. (The password is under Advanced if you ever need it.)
+- **Bots go for every flag**: with small teams they now move in groups of two instead of four, so flags are no longer left alone.
+- **Private Match: the bots learn a map before you play.** While Project Phoenix's bots learn a new map, the server can't keep up and the game keeps pulling you back. Press Play on a map they don't know and Workbench offers to let them learn it first (about 4 minutes, once per map); your match then starts by itself.
+- **Smoother matches**: 8 bots a team by default instead of 15, and the server gets priority over other programs.
+
+### Also in 0.29.0
 - **Private Match is much simpler**: one list with every map you can play. Choose a map, press **Play**. Workbench finds the servers on your PC and drives by itself (a USB drive too), picks the right one for the map, and adds the bots.
   - No server yet? **Download It** gets the full one from its author's page (or your research archive), checks it and unpacks it.
   - Maps your game does not have yet are grey ("needs the client pack").

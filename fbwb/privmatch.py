@@ -23,6 +23,7 @@ import subprocess
 import threading
 import time
 
+from . import autologin
 from . import phoenix as px
 
 SERVER_EXE = 'Frost.Game.Main_Win32_Final.exe'
@@ -797,7 +798,7 @@ class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
                  phoenix=None, account=None):
-        """account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3}."""
+        """account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3, 'learn': True to only learn the map}."""
         self.game_exe, self.server, self.program = game_exe, server, program
         self.mase_exe, self.hook_dll = mase_exe, hook_dll
         self.level, self.mode, self.bots, self.bot_team = level, mode, bots, bot_team
@@ -807,12 +808,16 @@ class Match(object):
         self.guard = None
         self.running = False
         self.phoenix = phoenix
+        self.signs_in = False              # the game skips its sign-in screen
         self.account = account
         self.phoenix_proc = None
+        self.phoenix_before = None
         self.phoenix_state = ''
 
-    def _start(self, args, cwd, console=True):
+    def _start(self, args, cwd, console=True, first=False):
         flags = 0x00000010 if (console and os.name == 'nt') else 0      # CREATE_NEW_CONSOLE
+        if first:
+            flags |= 0x00008000                 # above normal priority: the game must not slow the server down
         p = subprocess.Popen(args, cwd=cwd, creationflags=flags) if os.name == 'nt' else \
             subprocess.Popen(args, cwd=cwd)
         self.procs.append(p)
@@ -843,6 +848,12 @@ class Match(object):
         set_mase_options(self.mase_exe, self.unlock_all)
         if self.account:
             set_account(self.mase_exe, *self.account)
+            if start_game:
+                try:
+                    autologin.prepare(*self.account)
+                    self.signs_in = True
+                except (autologin.LoginError, IOError, OSError, ValueError) as ex:
+                    self.log('Private Match: the game will ask you to sign in (%s).' % ex)
         # 2. programs
         self._start([self.mase_exe], os.path.dirname(self.mase_exe))
         self.log('Private Match: started the emulator (%s).' % self.mase_exe)
@@ -850,7 +861,7 @@ class Match(object):
         args = self.server['args']
         cmd = '"%s" %s' % (os.path.join(sd, self.program), args) if os.name == 'nt' else \
             [os.path.join(sd, self.program)] + args.split()
-        server = self._start(cmd, sd)
+        server = self._start(cmd, sd, first=True)
         self.log('Private Match: started the server %s on %s (%s).' % (self.program, self.level, self.mode))
         if self.bots:
             port, pw = self.server['rcon']
@@ -863,7 +874,7 @@ class Match(object):
         if start_game:
             time.sleep(3.0)
             self._start([self.game_exe], game_dir, console=False)
-            self.log('Private Match: started the game. Log in with any name (create an account the first time).')
+            self.log('Private Match: started the game.')
 
     def _check_phoenix(self):
         """Everything that can go wrong with Phoenix is found before any file is changed."""
@@ -879,7 +890,9 @@ class Match(object):
         n = px.fit(self.phoenix['bots'], slots)
         if n < self.phoenix['bots']:
             self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
-        px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'])
+        px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'],
+                       GroupSize=px.group_size(n),
+                       NavBuildMsPerTick=20 if self.phoenix.get('learn') else 5)      # nobody plays: learn faster
 
     def _add_phoenix(self, server):
         """Waits until the server answers, then lets Phoenix add its bots."""
@@ -896,11 +909,13 @@ class Match(object):
             self.phoenix_state = 'no bots: the server closed'
             return
         try:
+            before = set(px.runs(self.phoenix['dir']))
             self.phoenix_proc = p = px.attach(self.phoenix['dir'], server.pid)
         except Exception as ex:
             self.phoenix_state = 'no bots: %s' % ex
             self.log('Private Match: Project Phoenix did not start: %s' % ex)
             return
+        self.phoenix_before = before
         self.phoenix_state = 'adding bots'
         self.log('Private Match: Project Phoenix is adding bots (the first round on a map is slow while they survey it).')
         code = p.wait()                           # it shows the first 40 seconds, then leaves the bots running
@@ -911,6 +926,13 @@ class Match(object):
         else:
             self.phoenix_state = 'no bots: ' + px.EXIT.get(code, 'Phoenix ended with code %s' % code)
         self.log('Private Match: %s. Its log: %s' % (self.phoenix_state, px.newest_log(self.phoenix['dir'])))
+
+    def learning(self):
+        """phoenix.progress of this match's own run."""
+        if self.phoenix_before is None:
+            return 'start', None
+        new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before]
+        return px.progress(self.phoenix['dir'], new[-1]) if new else ('start', None)
 
     def alive(self):
         return [p for p in self.procs if p.poll() is None]
@@ -941,6 +963,10 @@ def restore_all(game_dir, server_dir=None, instance=None, mase_exe=None):
             if not os.path.isfile(os.path.join(game_dir, n + BACKUP)):
                 open(os.path.join(game_dir, n + ADDED), 'w').close()
     out = restore_hook(game_dir)
+    try:
+        autologin.restore()
+    except (autologin.LoginError, IOError, OSError, ValueError):
+        pass                                                 # it stays in the note, for the next time
     if server_dir:
         restore_hook(server_dir)
     if instance:

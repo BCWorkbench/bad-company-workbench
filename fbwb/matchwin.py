@@ -5,6 +5,7 @@ settings are under Advanced. The work is done by privmatch.py (the match) and ph
 """
 import os
 import random
+import re
 import threading
 
 try:
@@ -30,7 +31,10 @@ class MatchWindow(object):
         self.tools = os.path.join(settings_folder, 'tools')
         self.pm = app.settings.setdefault('private_match', {})
         self.servers, self.rows, self.match = [], {}, None
+        self.known = {}                                       # server folder: maps the bots have learned
+        self.asked = set()                                    # maps already asked about (or learned just now)
         self.searching = False
+        self.preparing = False
         self.d = d = tk.Toplevel(app.root)
         app._pm_window = d
         d.title('Private Match - Bad Company 2')
@@ -67,7 +71,7 @@ class MatchWindow(object):
         ttk.Label(f, textvariable=self.note, style='Hint.TLabel', wraplength=660, justify='left'
                   ).pack(side='bottom', anchor='w', pady=(6, 0))
         self.px_on = tk.BooleanVar(value=pm.get('phoenix_default', True))
-        self.px_bots = tk.StringVar(value=str(pm.get('phoenix_bots', 15)))
+        self.px_bots = tk.StringVar(value=str(pm.get('phoenix_bots', 8)))
         self.px_diff = tk.StringVar(value=phoenix.DIFFICULTY[pm.get('phoenix_difficulty', 2) - 1])
         self.px_check = ttk.Checkbutton(opts, text='Bots on both teams', variable=self.px_on, command=self.fill)
         self.px_check.pack(side='left')
@@ -144,6 +148,15 @@ class MatchWindow(object):
         ttk.Label(r, text='Mode').pack(side='left')
         ttk.Combobox(r, textvariable=self.mode, values=privmatch.MODES, width=11, state='readonly'
                      ).pack(side='left', padx=(4, 12))
+        ttk.Label(a, text='Sign-in:').grid(row=4, column=0, sticky='w', pady=2)
+        r2 = ttk.Frame(a)
+        r2.grid(row=4, column=1, columnspan=2, sticky='w', padx=4)
+        if not self.pm.get('login'):                          # for the emulator on this PC only, so short to type
+            self.pm['login'] = 'play%04d' % random.SystemRandom().randrange(10000)
+        self.password = tk.StringVar(value=self.pm['login'])
+        ttk.Label(r2, text='Password').pack(side='left')
+        ttk.Entry(r2, textvariable=self.password, width=17).pack(side='left', padx=(4, 8))
+        ttk.Label(r2, text='filled in for you; only used on this PC', style='Hint.TLabel').pack(side='left')
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
@@ -325,7 +338,14 @@ class MatchWindow(object):
         elif m['mode'] != 'CONQUEST':
             self.note.set('Bots by Project Phoenix. They fully support only Conquest so far.')
         else:
-            self.note.set('Bots by Project Phoenix. The first round on a map starts slowly while they learn it.')
+            self.note.set('Bots by Project Phoenix. %s If the game pulls you back while you move, use fewer bots.' % (
+                'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
+                'minutes, once.'))
+
+    def knows(self, s, m):
+        if s['dir'] not in self.known:
+            self.known[s['dir']] = phoenix.learned(phoenix.folder(self.tools), s['dir'])
+        return m['level'].lower() in self.known[s['dir']]
 
     # -------------------------------------------------------------- playing
     def play(self):
@@ -352,12 +372,25 @@ class MatchWindow(object):
             messagebox.showinfo(TITLE, 'Type a player name first (top right): 3 to 16 letters or numbers, no spaces.',
                                 parent=self.d)
             return
-        if not self.pm.get('login'):                          # for the emulator on this PC only, so short to type
-            self.pm['login'] = 'play%04d' % random.SystemRandom().randrange(10000)
+        self.pm['login'] = self.password.get().strip()
+        if not re.match(r'^[A-Za-z0-9_-]{3,16}$', self.pm['login']):
+            messagebox.showinfo(TITLE, 'The password (under Advanced) needs 3 to 16 letters or numbers, no spaces.',
+                                parent=self.d)
+            return
         use_px = self.px_on.get() and not m['bots']
         if use_px and not phoenix.installed(self.tools):
             self.get_phoenix()                                # comes back here when it is there
             return
+        learn = False
+        if use_px and not self.knows(s, m) and s['dir'] + m['level'] not in self.asked:
+            a = messagebox.askyesnocancel(
+                TITLE, 'The bots do not know %s yet. While they learn it, the match lags badly.\n\nLet them learn it '
+                'first? It takes about 4 minutes, only once for each map. Your match then starts by itself.\n\n'
+                'Yes: learn first (recommended)\nNo: play now' % m['name'], parent=self.d)
+            if a is None:
+                return
+            learn = a
+            self.asked.add(s['dir'] + m['level'])
         program = self.prog.get().split('  (')[0] or privmatch.SERVER_EXE
         diff = phoenix.DIFFICULTY.index(self.px_diff.get()) + 1
         self.pm.setdefault('programs', {})[s['dir']] = program
@@ -370,12 +403,12 @@ class MatchWindow(object):
         match = privmatch.Match(self.exe, s, program, self.mase, hook, m['level'], self.mode.get() or m['mode'],
                                 m['bots'], bot_team=int(self.team.get()), unlock_all=self.unlock.get(),
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
-                                phoenix={'dir': phoenix.folder(self.tools), 'bots': int(self.px_bots.get()),
-                                         'difficulty': diff} if use_px else None)
+                                phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
+                                         'difficulty': diff, 'learn': learn} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
         try:
-            match.start()
+            match.start(start_game=not learn)
         except Exception as ex:
             if match.running:                                 # nothing was changed if it never got that far
                 try:
@@ -386,12 +419,20 @@ class MatchWindow(object):
             self.app.log('Private Match: could not start: %s' % ex)
             messagebox.showerror(TITLE, 'The match could not start:\n%s' % ex, parent=self.d)
             return
-        self.match = match
+        self.match, self.preparing = match, learn
         self.btn_play.state(['disabled'])
         self.btn_stop.state(['!disabled'])
-        self.label = m['name']
-        self.note.set('In the game, log in as  %s  with password  %s  (tick Remember Password and you type it only once). '
-                      'Then open the server list and join "%s".' % (player, self.pm['login'], privmatch.SERVER_NAME))
+        self.label, self.playing = m['name'], self.tv.selection()[0]
+        if learn:
+            self.note.set('The bots are learning %s. You can leave this alone; the game starts when they are done. The black '
+                          'windows belong to it.' % m['name'])
+            self.watch()
+            return
+        join = 'open the server list and join "%s".' % privmatch.SERVER_NAME
+        if match.signs_in:
+            self.note.set('The game signs in by itself as %s. Then %s' % (player, join))
+        else:
+            self.note.set('In the game, sign in as  %s  with password  %s . Then %s' % (player, self.pm['login'], join))
         self.watch()
 
     def get_phoenix(self):
@@ -431,6 +472,21 @@ class MatchWindow(object):
         if not mt.alive():
             self.stop()
             return
+        if self.preparing:
+            step, pct = mt.learning()
+            if step == 'done':
+                self.known.clear()
+                self.stop()
+                self.status.set('The bots know %s now. Starting your match...' % self.label)
+                if self.tv.exists(self.playing):              # in case another map was clicked meanwhile
+                    self.tv.selection_set(self.playing)
+                self.d.after(2500, self.play)
+                return
+            self.status.set('Learning %s: %s' % (self.label, mt.phoenix_state if mt.phoenix_state.startswith('no bots') else
+                                                 {'start': 'starting...', 'check': 'step 2 of 2, about 2 minutes'}.get(
+                                                     step, 'step 1 of 2, %s%%' % pct)))
+            self.d.after(2000, self.watch)
+            return
         extra = mt.phoenix_state if mt.phoenix else (
             'moved you off the bot team' if mt.guard and mt.guard.moved else 'bots are in the map' if mt.bots else '')
         self.status.set('Running: %s%s' % (self.label, ' - ' + extra if extra else ''))
@@ -438,6 +494,8 @@ class MatchWindow(object):
 
     def stop(self):
         mt, self.match = self.match, None
+        was, self.preparing = self.preparing, False
+        self.known.clear()
         if mt:
             try:
                 mt.stop()
@@ -446,7 +504,8 @@ class MatchWindow(object):
         if self.d.winfo_exists():
             self.btn_stop.state(['disabled'])
             self.on_select()
-            self.status.set('Stopped. Your game is back as it was.')
+            self.status.set('Stopped. The bots had not finished learning.' if was else
+                            'Stopped. Your game is back as it was.')
 
     def close(self):
         if self.match:
