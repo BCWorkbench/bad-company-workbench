@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.29.0
+- **Private Match is much simpler**: one list with every map you can play. Choose a map, press **Play**. Workbench finds the servers on your PC and drives by itself (a USB drive too), picks the right one for the map, and adds the bots.
+  - No server yet? **Download It** gets the full one from its author's page (or your research archive), checks it and unpacks it.
+  - Maps your game does not have yet are grey ("needs the client pack").
+  - The server is always called **Workbench Private Match** in the game, and all maps share one login. Type your player name once: Workbench makes the account in the emulator and shows its password, so a lost password can't lock you out.
+  - **Fixed: Project Phoenix's bots never came** when Workbench could not reach the server's admin port ("no bots: the server did not start in time"). It now reads the server's own log.
+  - If Workbench is closed during a match, it puts your game's own files back the next time you open the window.
+  - Folders, server program, mode and the File Library are under **Advanced**.
+
 ## 0.28.0
 - **Bots on both teams (Project Phoenix)**: tick **Add bots to both teams** in Private Match, choose how many per team and how good they are, and Workbench adds them when the server is up. Works on normal maps, best in Conquest. Workbench downloads Project Phoenix from its author's GitHub page (it asks first) and only runs the version it knows. It needs the full Bc2emu V09 server. New, and not yet tried in many matches.
 - **File Library**: a new button in Private Match with the pages where the emulator, servers and bot maps come from. If you have a private research archive, full copies from it are listed too: download one with a click, checked against its checksum, and delete it again when you need the space.

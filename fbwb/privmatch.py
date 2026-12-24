@@ -30,6 +30,7 @@ GAME_EXE = 'BFBC2Game.exe'
 MASE_EXE = 'mase_bc2.exe'
 BACKUP = '.privatematch-backup'
 ADDED = '.privatematch-added'          # marks a hook file that had nothing in its place before the match
+SERVER_NAME = 'Workbench Private Match'
 HOOK_FILES = ('dinput8.dll', 'bfbc2.ini')
 ZAPETH_HOOK_SIZES = (37888,)            # MASE v0.8/v0.9 dinput8.dll
 ROME_HOOK_MIN = 400000                  # Project Rome / Emulator Nexus hooks are ~1 MB
@@ -85,6 +86,12 @@ NAPISAL_RUSH = {'mp_sp_003gr', 'mp_sp_001gr', 'mp_sp_004gr', 'mp_sp_008gr', 'ons
 NAPISAL_MAPS = {k for k, v in NAMES.items() if 'Napisal' in v}
 PLAIN_CONQUEST = {'mp_001', 'mp_003', 'mp_005', 'mp_007'}
 MODES = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
+
+# The full server with the normal maps, as its author publishes it; checked against this checksum after the download
+FULL_SERVER = {'name': 'Bc2emu V09', 'folder': 'Bc2emu', 'size': 437406478,
+               'sha256': 'd1b25860f23af15cbab6549d41840836056ab38a49357eb3064a7d00f6d9f04b',
+               'url': 'https://sourceforge.net/projects/battlefieldbadcompany2mase/files/Bc2emu_V09.rar/download',
+               'page': 'https://sourceforge.net/projects/battlefieldbadcompany2mase/files/', 'archive_id': 'Bc2emu_V09.rar'}
 
 # File Library: where the parts come from (the authors' own pages; nothing is included in Workbench)
 LINKS = [
@@ -199,6 +206,70 @@ def find_server(folder):
             'args': start_args(d), 'rcon': rcon_settings(inst)}
 
 
+def _places():
+    """Where people keep server folders: the desktop, downloads, documents and the top of every drive."""
+    home = os.path.expanduser('~')
+    out = [os.path.join(home, *n) for n in (('Desktop',), ('OneDrive', 'Desktop'), ('Downloads',), ('Documents',))]
+    if os.name == 'nt':
+        out += ['%s:\\' % c for c in 'CDEFGHIJKLMNOPQRSTUVWXYZ']
+    return out
+
+
+def discover(places=None, known=()):
+    """Server folders on this PC: the known ones that are still there, then what the usual places hold (their folders,
+    and one level deeper in folders whose name sounds like a server)."""
+    found, seen = [], set()
+
+    def check(d):
+        key = os.path.normcase(os.path.abspath(d))
+        if key in seen:
+            return False
+        seen.add(key)
+        if os.path.isfile(os.path.join(d, SERVER_EXE)) and _child(d, 'instance'):
+            found.append(d)
+            return True
+        return False
+
+    def subs(d):
+        try:
+            return [os.path.join(d, n) for n in sorted(os.listdir(d)) if os.path.isdir(os.path.join(d, n))]
+        except OSError:
+            return []
+    for d in known:
+        check(d)
+    for root in (_places() if places is None else places):
+        if not os.path.isdir(root):
+            continue
+        for d in subs(root):
+            if not check(d) and re.search(r'(?i)bf?bc2|bbc2|bad.?company|server|bot', os.path.basename(d)):
+                for e in subs(d):
+                    check(e)
+    return found
+
+
+def server_title(server):
+    """What a server folder's maps are, for the map list."""
+    have = {l.lower() for l in server['levels']}
+    if have & {'ons_mp_002', 'mp_napimap_001', 'mp_tankbattle_002'}:
+        return "Napisal's maps"
+    if {'mp_001', 'mp_012cq'} <= have:
+        return 'Normal maps'
+    if have and have <= {'mp_002', 'mp_005', 'mp_005gr', 'mp_008', 'mp_sp_005cq'}:
+        return "Diesel's bot maps"
+    return os.path.basename(server['dir'].rstrip('/\\'))
+
+
+def client_has(game_root, level):
+    """True if the game itself has this map (Napisal's maps need his client pack)."""
+    for sub in (('Package', 'levels'), ('Dist', 'win32', 'levels')):
+        p = game_root
+        for n in sub:
+            p = _child(p, n) if p else None
+        if p and _child(p, level):
+            return True
+    return False
+
+
 def start_args(server_dir):
     """The command-line options from the folder's start .bat, or Workbench's defaults."""
     try:
@@ -244,6 +315,43 @@ def client_slots(instance):
         return 32
 
 
+def unpackers():
+    """Programs on this PC that can unpack a .rar: [(program, arguments before the archive, how the target is given)]."""
+    out = []
+    for base in (os.environ.get('ProgramFiles'), os.environ.get('ProgramW6432'), os.environ.get('ProgramFiles(x86)')):
+        if base:
+            out.append((os.path.join(base, 'WinRAR', 'UnRAR.exe'), ['x', '-y', '-idq', '-p-'], '%s' + os.sep))
+            out.append((os.path.join(base, '7-Zip', '7z.exe'), ['x', '-y', '-bd', '-bso0'], '-o%s'))
+    out.append((os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'tar.exe'), ['-xf'], '-C%s'))
+    return [t for t in out if os.path.isfile(t[0])]
+
+
+def unpack_server(rar, base, folder):
+    """Unpacks the server download into base/folder. Works in a temporary folder, so nothing half-done stays behind."""
+    dest = os.path.join(base, folder)
+    if os.path.exists(dest):
+        raise MatchError('%s is already there. Nothing was changed.' % dest)
+    tmp = dest + '.new'
+    flags = 0x08000000 if os.name == 'nt' else 0          # no console window
+    try:
+        for prog, args, target in unpackers():
+            shutil.rmtree(tmp, ignore_errors=True)
+            os.makedirs(tmp)
+            try:
+                code = subprocess.call([prog] + args + [rar, target % tmp], creationflags=flags) if os.name == 'nt' else \
+                    subprocess.call([prog] + args + [rar, target % tmp])
+            except OSError:
+                continue
+            got = os.path.join(tmp, folder)
+            if code == 0 and os.path.isfile(os.path.join(got, SERVER_EXE)):
+                os.rename(got, dest)
+                return dest
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    raise MatchError('Nothing on this PC could unpack the .rar file. Install 7-Zip (free, https://www.7-zip.org) and '
+                     'try again; the download was kept: %s' % rar)
+
+
 def find_mase(*folders):
     for f in folders:
         if f and os.path.isdir(f):
@@ -283,6 +391,7 @@ def hook_kind(path):
 def map_info(level, ai):
     key = level.lower()
     base = re.sub(r'(cq|gr|sr|sdm|r)$', '', key) if key.startswith(('mp_0', 'bc1_', 'nam_mp_', 'mp_sp_00')) else key
+    base = base.rstrip('_')
     if key in NAMES:
         name = NAMES[key]
     else:
@@ -313,6 +422,23 @@ def write_maplist(instance, level, mode, rounds=1):
         fh.write('%s\nLevels/%s %d\n' % (mode, level.upper(), rounds))
 
 
+def set_server_name(instance, name):
+    """The name shown in the game's server list, for this match only."""
+    p = os.path.join(instance, 'ServerOptions.ini')
+    try:
+        with open(p) as fh:
+            text = fh.read()
+    except (IOError, OSError):
+        return
+    new, n = re.subn(r'(?im)^Name\s*=.*$', lambda m: 'Name=' + name, text, count=1)
+    if not n:
+        return
+    if not os.path.isfile(p + BACKUP):
+        shutil.copy2(p, p + BACKUP)
+    with open(p, 'w') as fh:
+        fh.write(new)
+
+
 def ensure_startup(instance, lines):
     """Adds settings to AdminScripts/Startup.txt (bot maps need vars.profanityFilter false)."""
     d = _child(instance, 'AdminScripts') or os.path.join(instance, 'AdminScripts')
@@ -323,8 +449,10 @@ def ensure_startup(instance, lines):
     if os.path.isfile(p):
         with open(p) as fh:
             text = fh.read()
-        if not os.path.isfile(p + BACKUP):
+        if not os.path.isfile(p + BACKUP) and not os.path.isfile(p + ADDED):
             shutil.copy2(p, p + BACKUP)
+    else:
+        open(p + ADDED, 'w').close()
     out = text.rstrip('\n') + '\n' if text else ''
     for line in lines:
         key = line.split()[0].lower()
@@ -401,7 +529,8 @@ def restore_hook(folder):
 
 
 def restore_files(instance, mase_exe=None):
-    paths = [os.path.join(instance, 'maplist.txt'), os.path.join(instance, 'AdminScripts', 'Startup.txt')]
+    paths = [os.path.join(instance, 'maplist.txt'), os.path.join(instance, 'ServerOptions.ini'),
+             os.path.join(instance, 'AdminScripts', 'Startup.txt')]
     if mase_exe:
         paths.append(os.path.join(os.path.dirname(mase_exe), 'config.ini'))
     for p in paths:
@@ -409,6 +538,75 @@ def restore_files(instance, mase_exe=None):
             if os.path.isfile(p):
                 os.remove(p)
             os.rename(p + BACKUP, p)
+        elif os.path.isfile(p + ADDED):
+            if os.path.isfile(p):
+                os.remove(p)
+            os.remove(p + ADDED)
+
+
+def _read_list(path):
+    """The emulator's .lst file: (its header of free numbers, [[column, ...]]). Columns are separated by form feeds."""
+    try:
+        with open(path) as fh:
+            text = fh.read()
+    except (IOError, OSError):
+        return '', []
+    head, sep, rest = text.partition('\n\n')
+    if not sep:
+        head, rest = '', text
+    return head, [l.split('\f') for l in rest.split('\n') if l.strip()]
+
+
+def _write_list(path, head, rows):
+    with open(path + '.new', 'w') as fh:
+        fh.write((head + '\n\n' if head else '') + ''.join('\f'.join(r) + '\n' for r in rows))
+    if os.path.isfile(path):
+        os.remove(path)
+    os.rename(path + '.new', path)
+
+
+def players(mase_exe):
+    """Player names in the emulator's list, those named like their account first."""
+    rows = _read_list(os.path.join(os.path.dirname(mase_exe), 'database', 'personas.lst'))[1]
+    return [r[1] for r in sorted((r for r in rows if len(r) > 3), key=lambda r: r[1] != r[3])]
+
+
+def valid_player(name):
+    return bool(re.match(r'^[A-Za-z0-9_-]{3,16}$', name))
+
+
+def set_account(mase_exe, name, password):
+    """Makes sure the emulator knows this account and player, with this password. It exists only on this PC. Other
+    accounts, and the player's stats if there are any, stay as they are. The emulator must not be running."""
+    if not valid_player(name):
+        raise MatchError('The player name needs 3 to 16 letters or numbers, without spaces.')
+    root = os.path.dirname(mase_exe)
+    d = os.path.join(root, 'database')
+    if not os.path.isdir(os.path.join(d, name)):
+        os.makedirs(os.path.join(d, name))
+    users, people = os.path.join(d, 'users.lst'), os.path.join(d, 'personas.lst')
+
+    def next_id(head, rows):              # 1 to 3 are the emulator's own; head: numbers it will hand out itself
+        return str(max([3] + [int(n) for n in head.split('|') + [r[0] for r in rows] if n.strip().isdigit()]) + 1)
+    head, rows = _read_list(users)
+    mine = [r for r in rows if len(r) > 2 and r[1] == name]
+    if mine:
+        mine[0][2] = password
+    else:
+        mine = [[next_id(head, rows), name, password, 'US', '1980-1-1', '0']]
+        rows += mine
+    _write_list(users, head, rows)
+    head, rows = _read_list(people)
+    if not any(len(r) > 1 and r[1] == name for r in rows):
+        rows.append([next_id(head, rows), name, mine[0][0], name, '0', '0'])
+        _write_list(people, head, rows)
+        stats = os.path.join(d, name, name + '.cfg')
+        for n in ('stats_unlocked', 'stats'):
+            src = os.path.join(root, 'templates', n)
+            if os.path.isfile(src) and not os.path.isfile(stats):
+                shutil.copyfile(src, stats)
+        if not os.path.isfile(os.path.join(d, name, name + '.dog')):
+            open(os.path.join(d, name, name + '.dog'), 'w').close()
 
 
 def leftover(game_dir):
@@ -548,23 +746,58 @@ class TeamGuard(threading.Thread):
 
 
 # ------------------------------------------------------------------ running a match
-def already_running(rcon_port):
-    """What is still running from an earlier match (its ports answer on this PC): 'emulator', 'server'."""
-    out = []
-    for name, port in (('emulator', 19021), ('server', rcon_port)):
+def _answers(port):
+    for host in ('127.0.0.1', 'localhost'):
         try:
-            socket.create_connection(('127.0.0.1', port), 0.5).close()
-            out.append(name)
+            socket.create_connection((host, port), 1.0).close()
+            return True
         except OSError:
             pass
+    return False
+
+
+def _programs():
+    """Names of the running programs, lower case (Windows)."""
+    if os.name != 'nt':
+        return ''
+    try:
+        p = subprocess.Popen(['tasklist', '/FO', 'CSV', '/NH'], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             creationflags=0x08000000)
+        return p.communicate()[0].decode('ascii', 'replace').lower()
+    except OSError:
+        return ''
+
+
+def already_running(rcon_port):
+    """What is still running from an earlier match: 'emulator', 'server'."""
+    names = _programs()
+    out = []
+    if MASE_EXE in names or _answers(19021):
+        out.append('emulator')
+    if 'frost.game.main_win32' in names or _answers(rcon_port):
+        out.append('server')
     return out
+
+
+def server_ready(instance, since):
+    """True once the server's own log says that the map is running."""
+    try:
+        logs = [os.path.join(instance, n) for n in os.listdir(instance) if n.lower().startswith('runtimelog')]
+        logs = [p for p in logs if os.path.getmtime(p) >= since - 5]
+        if not logs:
+            return False
+        with open(max(logs, key=os.path.getmtime), 'rb') as fh:
+            text = fh.read(4 << 20)
+    except (IOError, OSError):
+        return False
+    return b"' started ----" in text
 
 
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
-                 phoenix=None):
-        """phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3}."""
+                 phoenix=None, account=None):
+        """account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3}."""
         self.game_exe, self.server, self.program = game_exe, server, program
         self.mase_exe, self.hook_dll = mase_exe, hook_dll
         self.level, self.mode, self.bots, self.bot_team = level, mode, bots, bot_team
@@ -574,6 +807,7 @@ class Match(object):
         self.guard = None
         self.running = False
         self.phoenix = phoenix
+        self.account = account
         self.phoenix_proc = None
         self.phoenix_state = ''
 
@@ -588,24 +822,27 @@ class Match(object):
         sd, inst = self.server['dir'], self.server['instance']
         busy = already_running(self.server['rcon'][0])
         if busy:
-            raise MatchError('An %s from before is still running. Close its window first, then press Start again.'
+            raise MatchError('An %s from before is still running. Close its window first, then press Play again.'
                              % ' and a '.join(busy) if busy[0] == 'emulator' else
-                             'A server from before is still running. Close its window first, then press Start again.')
+                             'A server from before is still running. Close its window first, then press Play again.')
         if self.phoenix:
             self._check_phoenix()
         ini = HOOK_INI % {'instant': int(self.instant), 'ammo': int(self.ammo)}
         game_dir = os.path.dirname(self.game_exe)
         with open(self.hook_dll, 'rb') as fh:
             hook = fh.read()
+        self.running = True                         # from here on stop() has something to put back
         # 1. files
         put_hook(game_dir, hook, ini)
         if os.path.normcase(os.path.abspath(sd)) != os.path.normcase(os.path.abspath(game_dir)):
             put_hook(sd, hook, ini)
         write_maplist(inst, self.level, self.mode)
+        set_server_name(inst, SERVER_NAME)
         if self.bots:
             ensure_startup(inst, ['vars.profanityFilter false'])
         set_mase_options(self.mase_exe, self.unlock_all)
-        self.running = True
+        if self.account:
+            set_account(self.mase_exe, *self.account)
         # 2. programs
         self._start([self.mase_exe], os.path.dirname(self.mase_exe))
         self.log('Private Match: started the emulator (%s).' % self.mase_exe)
@@ -647,15 +884,13 @@ class Match(object):
     def _add_phoenix(self, server):
         """Waits until the server answers, then lets Phoenix add its bots."""
         self.phoenix_state = 'waiting for the server'
-        port = self.server['rcon'][0]
-        end = time.time() + 180
-        while self.running and server.poll() is None:
-            if 'server' in already_running(port):
+        t0 = time.time()
+        # Its log tells when the map runs. Without that: the admin port, or simply enough time (Phoenix itself waits
+        # for a level, so being early or late does no harm).
+        while self.running and server.poll() is None and time.time() - t0 < 45:
+            if server_ready(self.server['instance'], t0) or (
+                    time.time() - t0 > 10 and _answers(self.server['rcon'][0])):
                 break
-            if time.time() > end:
-                self.phoenix_state = 'no bots: the server did not start in time'
-                self.log('Private Match: ' + self.phoenix_state)
-                return
             time.sleep(1.0)
         if not self.running or server.poll() is not None:
             self.phoenix_state = 'no bots: the server closed'
