@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.2
+- **Offline matches with bots are marked as work in progress**, in the window and the readme.
+- **Private Match on small screens**: with Advanced open, the lowest options (such as sending the logs) were cut off. The map list gets shorter instead.
+- **Test scripts keep the PC awake**, so the bots can really practise all night, and the logs tick is in that window too.
+
 ## 0.33.1
 - **Joining a map from the big list works**: the map changed, but the game then waited in vain and gave an error. The game and the server knew the match under different numbers; the server is now told the right one just before you join.
 

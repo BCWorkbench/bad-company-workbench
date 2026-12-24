@@ -97,7 +97,7 @@ class MatchWindow(object):
 
         ttk.Label(f, text='Choose a map and press Play.', font=('Segoe UI', 11, 'bold')).pack(anchor='w')
         ttk.Label(f, text='An offline match on this PC. Workbench starts everything it needs, and puts your game back as it '
-                  'was when you press Stop.', style='Hint.TLabel', wraplength=660, justify='left').pack(anchor='w')
+                  'was when you press Stop. The bots are a work in progress.', style='Hint.TLabel', wraplength=660, justify='left').pack(anchor='w')
         top = ttk.Frame(f)
         top.pack(fill='x', pady=(8, 4))
         ttk.Label(top, text='Show:').pack(side='left')
@@ -108,7 +108,7 @@ class MatchWindow(object):
         self.player = tk.StringVar(value=pm.get('player', ''))
         ttk.Entry(top, textvariable=self.player, width=17).pack(side='right')
         ttk.Label(top, text='Your player name:').pack(side='right', padx=(0, 4))
-        box = self.app._scrolled_box(f)
+        self.box = box = self.app._scrolled_box(f)
         self.tv = tv = ttk.Treeview(box, columns=('mode', 'bots'), selectmode='browse', height=6)
         for c, t, w in (('#0', 'Map', 330), ('mode', 'Mode', 110), ('bots', 'Bots', 170)):
             tv.heading(c, text=t)
@@ -132,7 +132,7 @@ class MatchWindow(object):
         a = self.adv
         a.columnconfigure(1, weight=1)
         ttk.Label(a, text='Server folders:').grid(row=0, column=0, sticky='nw', pady=2)
-        self.lb = tk.Listbox(a, height=3, exportselection=False)
+        self.lb = tk.Listbox(a, height=2 if a.winfo_screenheight() < 900 else 3, exportselection=False)
         try:
             self.lb.configure(bg=self.app.logbox.cget('bg'), fg=self.app.logbox.cget('fg'))
         except Exception:
@@ -181,7 +181,7 @@ class MatchWindow(object):
         r4 = ttk.Frame(a)
         r4.grid(row=6, column=1, columnspan=2, sticky='w', padx=4)
         self.join = tk.BooleanVar(value=self.pm.get('join', False))
-        ttk.Checkbutton(r4, text='Go straight into the match (new, not tried yet)', variable=self.join).pack(side='left')
+        ttk.Checkbutton(r4, text='Go straight into the match (for a single map, not for the map lists)', variable=self.join).pack(side='left')
         self.px_orig = tk.BooleanVar(value=self.pm.get('phoenix_original', False))
         r5 = ttk.Frame(a)
         r5.grid(row=7, column=1, columnspan=2, sticky='w', padx=4)
@@ -207,7 +207,8 @@ class MatchWindow(object):
         if self.adv.winfo_ismapped():
             self.adv.pack_forget()
         else:
-            self.adv.pack(side='bottom', fill='x')
+            # before the map list, so on a small screen the list gets shorter and nothing here is cut off
+            self.adv.pack(side='bottom', fill='x', before=self.box)
 
     # -------------------------------------------------------------- finding servers
     def _clean_up(self):
@@ -719,6 +720,7 @@ class MatchWindow(object):
         if not r:
             return
         if not r.done:
+            stay_awake()
             try:
                 r.tick(time.time())
             except Exception as ex:
@@ -867,6 +869,16 @@ class MatchWindow(object):
             raise privmatch.MatchError('The download is not the file Workbench knows, so it was deleted.')
 
 
+def stay_awake():
+    """Called every second while a script plays: Windows does not go to sleep meanwhile (the screen may turn off)."""
+    if os.name == 'nt':
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(1)          # ES_SYSTEM_REQUIRED: "somebody is working here"
+        except Exception:
+            pass
+
+
 class ScriptWindow(object):
     """Write, open and play a test script (testscript.py)."""
 
@@ -909,6 +921,9 @@ class ScriptWindow(object):
         self.btn.pack(side='right')
         self.status = tk.StringVar(value='')
         ttk.Label(bottom, textvariable=self.status, wraplength=520, justify='left').pack(side='left')
+        if research.find_gh():                                # the same tick as under Advanced
+            ttk.Checkbutton(f, text='After each map, send its logs to Claude (your private archive)', variable=mw.sendlogs,
+                            command=mw.test_send).pack(side='bottom', anchor='w', pady=(6, 0))
         colors = {}
         try:
             colors = {'bg': mw.app.logbox.cget('bg'), 'fg': mw.app.logbox.cget('fg')}

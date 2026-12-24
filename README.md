@@ -36,6 +36,8 @@ See [README.txt](README.txt) for the full guide and [CHANGELOG.md](CHANGELOG.md)
 ## Credits and license
 GNU GPL v3. Archive and dbx formats as documented by Frankelstner; feature set modeled on the BFBC2 Toolkit and BFBC2 Mod Loader by Heico.
 
+**Offline matches with bots are a work in progress.** Expect rough edges, and please report problems [here](https://github.com/BCWorkbench/bad-company-workbench/issues), not to the people whose work it builds on. If you made something it uses and want it changed or taken out, open an issue and it will be done.
+
 Private Match works with programs and maps by others, downloaded from their own pages: the MASE emulator by Zapeth, bot maps by Napisal, Diesel and nemo, and [Project Phoenix](https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix) by sumemailadress-eng (PolyForm Noncommercial license). The folder `fbwb/arizona` holds Arizona, our changed copy of one Project Phoenix file; it stays under that license (noncommercial use only), not the GPL. So does the bots' map data in `packs`.
 
 A fan project, not affiliated with or endorsed by Electronic Arts or DICE. Battlefield and Bad Company are trademarks of Electronic Arts Inc.

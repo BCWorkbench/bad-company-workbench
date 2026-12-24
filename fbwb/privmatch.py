@@ -1032,7 +1032,9 @@ class Match(object):
 
     def logs(self):
         """The server's and the bots' logs of this match, for a report."""
-        out = [('Server log (end)', _server_log(self.server['instance'], self.started)[-60000:].decode('utf-8', 'replace'))]
+        out = [('This PC', '%s processor cores, %s' % (os.cpu_count() if hasattr(os, 'cpu_count') else '?',
+                                                       os.environ.get('PROCESSOR_IDENTIFIER', '?'))),
+               ('Server log (end)', _server_log(self.server['instance'], self.started)[-60000:].decode('utf-8', 'replace'))]
         if self.phoenix and self.phoenix_before is not None:
             new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before]
             if new:
