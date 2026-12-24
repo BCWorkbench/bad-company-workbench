@@ -1,5 +1,9 @@
-## Bad Company Workbench 0.30.0
+## Bad Company Workbench 0.31.0
 
+- **Extras in Private Match** (under Advanced): **unlimited ammo**, **instant respawn**, and DICE's two **health test modes** (god mode and its cousin). They may count for the bots too.
+- **Go straight into the match** (under Advanced, off by default): uses a launch option hidden in the game to skip the server list. New and not tried much yet.
+
+### Also in 0.30.0
 - **No more sign-in screen in Private Match**: the game signs in by itself with the player name you typed in Workbench. The login your game remembers for online play is put back when the match ends. (The password is under Advanced if you ever need it.)
 - **Bots go for every flag**: with small teams they now move in groups of two instead of four, so flags are no longer left alone.
 - **Private Match: the bots learn a map before you play.** While Project Phoenix's bots learn a new map, the server can't keep up and the game keeps pulling you back. Press Play on a map they don't know and Workbench offers to let them learn it first (about 4 minutes, once per map); your match then starts by itself.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0
+- **Extras in Private Match** (under Advanced): **unlimited ammo**, **instant respawn**, and DICE's two **health test modes** (god mode and its cousin). They may count for the bots too.
+- **Go straight into the match** (under Advanced, off by default): uses a launch option hidden in the game to skip the server list. New and not tried much yet.
+
 ## 0.30.0
 - **No more sign-in screen in Private Match**: the game signs in by itself with the player name you typed in Workbench. The login your game remembers for online play is put back when the match ends. (The password is under Advanced if you ever need it.)
 - **Bots go for every flag**: with small teams they now move in groups of two instead of four, so flags are no longer left alone.

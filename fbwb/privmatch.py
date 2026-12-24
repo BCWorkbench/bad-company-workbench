@@ -54,7 +54,7 @@ ranking_min_players=1
 deserting_allowed=0
 instant_spawn=%(instant)d
 unlimited_ammo=%(ammo)d
-health_mode=0
+health_mode=%(health)d
 """
 
 # names from the game, Napisal's ProCon map list ("[Ai]" = bots) and Diesel's bot server
@@ -623,7 +623,7 @@ def _unmarked_hook(game_dir):
         return False
     with open(ini) as fh:
         text = fh.read()
-    return any(text == HOOK_INI % {'instant': i, 'ammo': a} for i in (0, 1) for a in (0, 1))
+    return any(text == HOOK_INI % {'instant': i, 'ammo': a, 'health': 0} for i in (0, 1) for a in (0, 1))
 
 
 # ------------------------------------------------------------------ the server's admin connection (RCON)
@@ -797,8 +797,10 @@ def server_ready(instance, since):
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
-                 phoenix=None, account=None):
-        """account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3, 'learn': True to only learn the map}."""
+                 phoenix=None, account=None, health=0, join=False):
+        """health: 0 normal, 1 or 2: DICE's two test modes, passed on by MASE's hook. join: the game goes straight into the
+        match (the game's own -requestState option; the emulator gives its first server the number 1).
+        account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3, 'learn': True to only learn the map}."""
         self.game_exe, self.server, self.program = game_exe, server, program
         self.mase_exe, self.hook_dll = mase_exe, hook_dll
         self.level, self.mode, self.bots, self.bot_team = level, mode, bots, bot_team
@@ -810,6 +812,7 @@ class Match(object):
         self.phoenix = phoenix
         self.signs_in = False              # the game skips its sign-in screen
         self.account = account
+        self.health, self.join = health, join
         self.phoenix_proc = None
         self.phoenix_before = None
         self.phoenix_state = ''
@@ -832,7 +835,7 @@ class Match(object):
                              'A server from before is still running. Close its window first, then press Play again.')
         if self.phoenix:
             self._check_phoenix()
-        ini = HOOK_INI % {'instant': int(self.instant), 'ammo': int(self.ammo)}
+        ini = HOOK_INI % {'instant': int(self.instant), 'ammo': int(self.ammo), 'health': self.health}
         game_dir = os.path.dirname(self.game_exe)
         with open(self.hook_dll, 'rb') as fh:
             hook = fh.read()
@@ -873,7 +876,8 @@ class Match(object):
             t.start()
         if start_game:
             time.sleep(3.0)
-            self._start([self.game_exe], game_dir, console=False)
+            go = ['-requestState', 'State_ConnectToGameId', '-requestStateParams', "<data gameid='1'/>"]
+            self._start([self.game_exe] + (go if self.join and self.signs_in else []), game_dir, console=False)
             self.log('Private Match: started the game.')
 
     def _check_phoenix(self):

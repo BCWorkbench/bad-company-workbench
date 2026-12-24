@@ -20,6 +20,7 @@ except ImportError:
 from . import phoenix, privmatch, research, updater
 
 TITLE = 'Bad Company Workbench'
+HEALTH = ('Normal', 'Test mode 1', 'Test mode 2')       # DICE's god and "Jesus" modes; which is which is not known yet
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
 
@@ -41,7 +42,7 @@ class MatchWindow(object):
         d.transient(app.root)
         self._clean_up()
         self._build()
-        h = min(700, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
+        h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
         d.geometry('700x%d+%d+20' % (h, max(0, (d.winfo_screenwidth() - 700) // 2)))
         d.protocol('WM_DELETE_WINDOW', self.close)
         self.search()
@@ -157,6 +158,20 @@ class MatchWindow(object):
         ttk.Label(r2, text='Password').pack(side='left')
         ttk.Entry(r2, textvariable=self.password, width=17).pack(side='left', padx=(4, 8))
         ttk.Label(r2, text='filled in for you; only used on this PC', style='Hint.TLabel').pack(side='left')
+        ttk.Label(a, text='Extras:').grid(row=5, column=0, sticky='w', pady=2)
+        r3 = ttk.Frame(a)
+        r3.grid(row=5, column=1, columnspan=2, sticky='w', padx=4)
+        self.ammo = tk.BooleanVar(value=self.pm.get('ammo', False))
+        ttk.Checkbutton(r3, text='Unlimited ammo', variable=self.ammo).pack(side='left')
+        self.instant = tk.BooleanVar(value=self.pm.get('instant', False))
+        ttk.Checkbutton(r3, text='Instant respawn', variable=self.instant).pack(side='left', padx=(10, 0))
+        ttk.Label(r3, text='Health:').pack(side='left', padx=(10, 2))
+        self.health = tk.StringVar(value=HEALTH[self.pm.get('health', 0)])
+        ttk.Combobox(r3, textvariable=self.health, values=HEALTH, width=12, state='readonly').pack(side='left')
+        r4 = ttk.Frame(a)
+        r4.grid(row=6, column=1, columnspan=2, sticky='w', padx=4)
+        self.join = tk.BooleanVar(value=self.pm.get('join', False))
+        ttk.Checkbutton(r4, text='Go straight into the match (new, not tried yet)', variable=self.join).pack(side='left')
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
@@ -396,13 +411,16 @@ class MatchWindow(object):
         self.pm.setdefault('programs', {})[s['dir']] = program
         self.pm.update({'player': player, 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
                         'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
-                        'phoenix_difficulty': diff, 'show_all': self.show.get() == ALL,
+                        'phoenix_difficulty': diff, 'ammo': self.ammo.get(), 'instant': self.instant.get(),
+                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'show_all': self.show.get() == ALL,
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,
                                  'rcon': s['rcon'][0]}})
         self.app._save_settings()
         match = privmatch.Match(self.exe, s, program, self.mase, hook, m['level'], self.mode.get() or m['mode'],
                                 m['bots'], bot_team=int(self.team.get()), unlock_all=self.unlock.get(),
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
+                                instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
+                                health=HEALTH.index(self.health.get()), join=self.join.get(),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn} if use_px else None)
         self.status.set('Starting...')
@@ -429,7 +447,10 @@ class MatchWindow(object):
             self.watch()
             return
         join = 'open the server list and join "%s".' % privmatch.SERVER_NAME
-        if match.signs_in:
+        if match.signs_in and match.join:
+            self.note.set('The game signs in as %s and should go straight into the match. If it stays in the menu, %s'
+                          % (player, join))
+        elif match.signs_in:
             self.note.set('The game signs in by itself as %s. Then %s' % (player, join))
         else:
             self.note.set('In the game, sign in as  %s  with password  %s . Then %s' % (player, self.pm['login'], join))
