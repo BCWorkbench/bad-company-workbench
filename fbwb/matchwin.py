@@ -18,12 +18,15 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import phoenix, privmatch, research, testscript, updater
+from . import lobby, phoenix, privmatch, research, testscript, updater
 
 TITLE = 'Bad Company Workbench'
 HEALTH = ('Normal', 'Jesus mode', 'God mode')            # DICE's names. Jesus: hits hurt but never kill; god: no damage
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
+ALL_MAPS, ALL_NAM, ALL_NAPI = '*all', '*nam', '*napi'                        # the rows whose map is picked in the game
+PICK = 'Pick the map in the game'
+MODE_ORDER = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
 GAME_START = 40                                          # seconds the game needs to get from its start into a match
 
 
@@ -38,7 +41,7 @@ class MatchWindow(object):
         self.asked = set()                                    # maps already asked about (or learned just now)
         self.maps_tried = False
         self.runner = None                                    # the test script that is playing (testscript.Runner)
-        self.learn_only = self.fetching = False
+        self.learn_only = self.fetching = self.no_game = False
         self.script_error, self.resume = None, None
         self.searching = False
         self.preparing = False
@@ -185,6 +188,17 @@ class MatchWindow(object):
         ttk.Checkbutton(r5, text="Use the original Project Phoenix bots instead of Arizona", variable=self.px_orig
                         ).pack(side='left')
         ttk.Button(a, text='Test Script...', command=lambda: ScriptWindow(self)).grid(row=7, column=2, sticky='ew')
+        r6 = ttk.Frame(a)
+        r6.grid(row=8, column=1, columnspan=2, sticky='w', padx=4)
+        self.autoclose = tk.BooleanVar(value=self.pm.get('autoclose', True))
+        ttk.Checkbutton(r6, text='Close the server and emulator when I quit the game', variable=self.autoclose,
+                        command=self.keep_ticks).pack(side='left')
+        self.sendlogs = tk.BooleanVar(value=bool(self.pm.get('sendlogs', False) and research.find_gh()))
+        if research.find_gh():                                # only with an own research archive
+            r7 = ttk.Frame(a)
+            r7.grid(row=9, column=1, columnspan=2, sticky='w', padx=4)
+            ttk.Checkbutton(r7, text='After each match, send its logs to Claude (your private archive)',
+                            variable=self.sendlogs, command=self.test_send).pack(side='left')
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
@@ -321,6 +335,8 @@ class MatchWindow(object):
                 bots = 'on the other team' if own else ('both teams' if px and m['mode'] == 'CONQUEST' else
                                                         'both teams (experimental)' if px else '')
                 rows.append((m['name'].lower(), m['mode'], m, bots))
+            if s['title'] in ('Normal maps', "Napisal's maps"):
+                pick = self.fill_browser(s, last) or pick
             if not rows:
                 continue
             g = tv.insert('', 'end', text='%s (%d)' % (s['title'], len(rows)), open=True)
@@ -336,6 +352,41 @@ class MatchWindow(object):
             tv.selection_set(pick)
             tv.see(pick)
         self.on_select()
+
+    def fill_browser(self, s, last):
+        """The rows that put every map in the game's own server list."""
+        pick, napi = None, s['title'] != 'Normal maps'
+        normal = set(m['level'].lower() for x in self.servers if x['title'] == 'Normal maps' for m in x['maps'])
+        for level, start, nam, name in ((ALL_NAPI, '', False, "All of Napisal's own maps"),) if napi else (
+                (ALL_MAPS, 'mp_001', False, 'All normal maps'), (ALL_NAM, 'nam_mp_002cq', True, 'All Vietnam maps')):
+            maps = [m for m in s['maps'] if m['mode'] in MODE_ORDER and
+                    m['level'].lower().startswith('nam_mp_') == nam and
+                    (m['level'].lower() not in normal if napi else not m['bots'])]
+            total, maps = len(maps), [m for m in maps if m['client']]
+            if len(maps) < 2:
+                if napi and total > 1:
+                    i = self.tv.insert(self.browser_row(), 'end', text='%s (%d)' % (name, total), tags=('off',),
+                                       values=('all modes', 'needs the client pack'))
+                    self.rows[i] = (s, {'level': level, 'name': name, 'mode': 'CONQUEST', 'bots': False, 'bot_team': 2,
+                                        'client': False, 'maps': [], 'entries': []})
+                continue
+            maps.sort(key=lambda m: (MODE_ORDER.index(m['mode']), m['name']))
+            entries = [lobby.Entry(m['level'], m['mode'], '%s - %s' % (m['name'], lobby.MODES[m['mode']])) for m in maps]
+            m = {'level': level, 'start': start if any(x['level'].lower() == start for x in maps) else maps[0]['level'],
+                 'name': '%s (%d)' % (name, len(maps)), 'mode': 'CONQUEST', 'bots': False, 'bot_team': 2, 'client': True,
+                 'entries': entries, 'maps': maps, 'own': napi}
+            i = self.tv.insert(self.browser_row(), 'end', text=m['name'], values=(
+                'all modes', "Napisal's own" if napi else 'both teams' if self.px_on.get() else ''))
+            self.rows[i] = (s, m)
+            if (s['dir'], level) == last:
+                pick = i
+        return pick
+
+    def browser_row(self):
+        for i in self.tv.get_children():
+            if self.tv.item(i)['text'] == PICK:
+                return i
+        return self.tv.insert('', 0, text=PICK, open=True)
 
     def chosen(self):
         sel = self.tv.selection()
@@ -361,21 +412,51 @@ class MatchWindow(object):
                           "Library).")
         elif m['bots']:
             self.note.set('This map has its own bots, all on the other team. Workbench keeps you off their team.')
+        elif m.get('own'):
+            self.note.set('Press Play, then open the server list in the game: Napisal\'s own maps are in it. Join one; the server '
+                          'changes to that map first, which takes a few seconds.')
+        elif m.get('entries'):
+            n = sum(self.knows(s, x) for x in m['maps'])
+            if not phoenix.has_maps(phoenix.folder(self.tools)):
+                n = len(m['maps'])                            # they come when Play is pressed
+            self.note.set('Press Play, then open the server list in the game%s: every map and mode is in it. Join one; the '
+                          'server changes to that map first, which takes a few seconds. %s' % (
+                              ' (Vietnam menu)' if m['level'] == ALL_NAM else '',
+                              'The bots know %s of these maps; the others lag while they learn them.' % (
+                                  'all' if n == len(m['maps']) else '%d' % n) if self.px_on.get() and n < len(m['maps'])
+                              else 'To play another map, leave the match and join the next one.'))
         elif not self.px_on.get():
             self.note.set('No bots: you have the map to yourself.')
         elif m['mode'] != 'CONQUEST':
-            self.note.set('Bots by Project Phoenix. They fully support only Conquest so far.')
+            self.note.set('Bots by Arizona, our version of Project Phoenix. They are best at Conquest.')
         else:
             self.note.set('Bots by Arizona, our version of Project Phoenix. %s If the game pulls you back while you move, use fewer bots.' % (
                 'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
                 'minutes, once.'))
 
     def knows(self, s, m):
+        if m.get('entries'):                                  # no learning first: the map is picked later
+            return True
         if s['dir'] not in self.known:
             self.known[s['dir']] = phoenix.learned(phoenix.folder(self.tools), s['dir'])
         return m['level'].lower() in self.known[s['dir']]
 
     # -------------------------------------------------------------- playing
+    def test_send(self):
+        """The tick box sends a small file straight away, so it is clear whether sending works."""
+        self.keep_ticks()
+        if self.sendlogs.get():
+            self.status.set('Trying to send...')
+            self.app.send_match_logs('test', [('Test', 'Sending works.')], self.sent)
+
+    def sent(self, why):
+        if self.d.winfo_exists():
+            self.status.set('Sending logs works.' if not why else 'The logs could not be sent: %s' % why)
+
+    def keep_ticks(self):
+        self.pm.update(autoclose=self.autoclose.get(), sendlogs=self.sendlogs.get())
+        self.app._save_settings()
+
     def play_clicked(self):
         if not self.runner:
             self.play()
@@ -419,7 +500,7 @@ class MatchWindow(object):
         if not re.match(r'^[A-Za-z0-9_-]{3,16}$', self.pm['login']):
             self.tell('The password (under Advanced) needs 3 to 16 letters or numbers, no spaces.')
             return
-        use_px = (self.px_on.get() or self.learn_only) and not m['bots']
+        use_px = (self.px_on.get() or self.learn_only) and not m['bots'] and not m.get('own')
         if use_px and not phoenix.installed(self.tools):
             self.get_phoenix()                                # comes back here when it is there
             return
@@ -452,18 +533,20 @@ class MatchWindow(object):
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,
                                  'rcon': s['rcon'][0]}})
         self.app._save_settings()
-        match = privmatch.Match(self.exe, s, program, self.mase, hook, m['level'], self.mode.get() or m['mode'],
-                                m['bots'], bot_team=int(self.team.get()), unlock_all=self.unlock.get(),
+        match = privmatch.Match(self.exe, s, program, self.mase, hook, m.get('start') or m['level'],
+                                m['mode'] if m.get('entries') else self.mode.get() or m['mode'],
+                                m['bots'] or bool(m.get('own')), bot_team=int(self.team.get()), unlock_all=self.unlock.get(),
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
-                                health=HEALTH.index(self.health.get()), join=self.join.get(),
+                                health=HEALTH.index(self.health.get()), join=self.join.get() and not m.get('entries'),
+                                entries=m.get('entries'),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.px_orig.get(),
                                          'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
         try:
-            match.start(start_game=not learn)
+            match.start(start_game=not learn and not self.no_game)
         except Exception as ex:
             if match.running:                                 # nothing was changed if it never got that far
                 try:
@@ -477,7 +560,7 @@ class MatchWindow(object):
             else:
                 messagebox.showerror(TITLE, 'The match could not start:\n%s' % ex, parent=self.d)
             return
-        self.match, self.preparing = match, learn
+        self.match, self.preparing, self.gone = match, learn, 0
         self.btn_play.state(['disabled'])
         self.btn_stop.state(['!disabled'])
         self.label, self.playing = m['name'], self.tv.selection()[0]
@@ -486,7 +569,8 @@ class MatchWindow(object):
                           'windows belong to it.' % m['name'])
             self.watch()
             return
-        join = 'open the server list and join "%s".' % privmatch.SERVER_NAME
+        join = 'open the server list and join %s.' % ('any map: they are all there' if m.get('entries') else
+                                                      '"%s"' % privmatch.SERVER_NAME)
         if match.signs_in and match.join:
             self.note.set('The game signs in as %s and should go straight into the match. If it stays in the menu, %s'
                           % (player, join))
@@ -499,7 +583,7 @@ class MatchWindow(object):
     def get_phoenix(self):
         if not messagebox.askyesno(
                 TITLE, 'The bots come from Project Phoenix, a separate free program for noncommercial use. Download '
-                'version %s from its author\'s GitHub page now, with the maps the bots know already (about 8 MB)?\n\n%s\n\nIt adds bots by loading itself into '
+                'version %s from its author\'s GitHub page now, with the maps the bots know already (about 13 MB)?\n\n%s\n\nIt adds bots by loading itself into '
                 'the running server, which some antivirus programs object to. Workbench only runs the version it was '
                 'made for.\n\nWith No you can still play: untick "Bots on both teams".'
                 % (phoenix.VERSION, phoenix.PAGE), parent=self.d):
@@ -545,13 +629,13 @@ class MatchWindow(object):
                 self.app.log('Private Match: the ready-made map data did not come (%s). The bots learn the maps '
                              'themselves.' % res)
             else:
-                self.app.log('Private Match: the bots now know more maps (%d files, from Project Phoenix 3.0).' % res)
+                self.app.log('Private Match: the bots now know more maps (%d files).' % res)
             self.known.clear()
             if self.d.winfo_exists():
                 self.status.set('')
                 self.play()
         self.status.set('Getting the maps the bots know already...')
-        self.app._run('Getting map data for the bots (5 MB)...', work, done)
+        self.app._run('Getting map data for the bots (10 MB)...', work, done)
 
     def watch(self):
         mt = self.match
@@ -578,9 +662,18 @@ class MatchWindow(object):
                                                      step, 'step 1 of 2, %s%%' % pct)))
             self.d.after(2000, self.watch)
             return
+        if self.autoclose.get() and not self.runner:
+            self.gone = self.gone + 1 if mt.game_closed() else 0
+            if self.gone > 1:                                 # twice in a row: it really is closed
+                self.app.log('Private Match: you closed the game, so the server and the emulator are closed too.')
+                self.stop()
+                return
         extra = mt.phoenix_state if mt.phoenix else (
             'moved you off the bot team' if mt.guard and mt.guard.moved else 'bots are in the map' if mt.bots else '')
-        self.status.set('Running: %s%s' % (self.label, ' - ' + extra if extra else ''))
+        label = self.label
+        if mt.entries:
+            label = next((e.name for e in mt.entries if e.level.lower() == mt.level.lower()), label)
+        self.status.set('Running: %s%s' % (label, ' - ' + extra if extra else ''))
         self.d.after(2000, self.watch)
 
     def stop(self):
@@ -588,10 +681,13 @@ class MatchWindow(object):
         was, self.preparing = self.preparing, False
         self.known.clear()
         if mt:
+            logs = mt.logs() if self.sendlogs.get() and not was else None
             try:
                 mt.stop()
             except Exception as ex:
                 self.app.log('Private Match: stopping: %s' % ex)
+            if logs:
+                self.app.send_match_logs(mt.level, logs)
         if self.d.winfo_exists():
             self.btn_stop.state(['disabled'])
             self.on_select()
@@ -630,7 +726,7 @@ class MatchWindow(object):
         if not r.done:
             self.d.after(1000, lambda: self._script_tick(finished))
             return
-        self.runner, self.learn_only, self.script_error = None, False, None
+        self.runner, self.learn_only, self.script_error, self.no_game = None, False, None, False
         for v, was in self.kept:
             v.set(was)
         for k in ('level', 'server_dir', 'phoenix_default', 'phoenix_bots', 'join', 'show_all', 'tune'):
@@ -644,7 +740,7 @@ class MatchWindow(object):
 
     def _script_start(self, level, learn):
         self.script_error, self.learn_only = None, learn
-        rows = [(i, s, m) for i, (s, m) in self.rows.items() if m['level'].lower() == level.lower()]
+        rows = [(i, s, m) for i, (s, m) in self.rows.items() if m['level'].lower() == level.lower() and not m.get('entries')]
         rows.sort(key=lambda x: (not x[2]['client'], ORDER.get(x[1]['title'], 9)))
         if not rows:
             return 'none of your servers has this map'
@@ -672,6 +768,9 @@ class MatchWindow(object):
         self.px_on.set(n > 0)
         if n:
             self.px_bots.set(str(n))
+
+    def only(self, on):
+        self.no_game = on
 
     def tune(self, key, value):
         self.pm['tune'] = dict(self.pm.get('tune') or {}, **{str(key): value})
@@ -702,7 +801,7 @@ class MatchWindow(object):
         if self.preparing:
             return 'failed: ' + mt.phoenix_state if mt.phoenix_state.startswith('no bots') else 'learning'
         if not self.seen_ready:
-            if time.time() - mt.started < GAME_START or not privmatch.server_ready(mt.server['instance'], mt.started):
+            if time.time() - mt.started < (5 if self.no_game else GAME_START) or not privmatch.server_ready(mt.server['instance'], mt.started):
                 return 'starting'
             self.seen_ready = time.time()
         if mt.phoenix_state.startswith('no bots') and not self.said_bots:
@@ -712,17 +811,7 @@ class MatchWindow(object):
 
     def admin(self, *words):
         """Sends one command to the server's admin port. None, or why it did not work."""
-        port, password = self.match.server['rcon'] if self.match else (0, '')
-        try:
-            c = privmatch.Rcon('127.0.0.1', port, 2.0)
-            try:
-                c.login(password)
-                out = c.cmd(*words)
-            finally:
-                c.close()
-        except (IOError, OSError, privmatch.MatchError):
-            return "the server's admin port did not answer"
-        return None if out and out[0] == 'OK' else 'the server said %s' % (out[0] if out else 'nothing')
+        return self.match.admin(*words)[0] if self.match else 'no server is running'
 
     # -------------------------------------------------------------- the server download
     def download_server(self):
@@ -798,7 +887,8 @@ class ScriptWindow(object):
                           'test a mod. Uses the format of DICE\'s own test scripts.', wraplength=620, justify='left'
                   ).pack(anchor='w')
         self.ready = [('Example: two maps', testscript.EXAMPLE), ('Teach the bots every map', testscript.LEARN_ALL),
-                      ('Compare two bot tunings', testscript.COMPARE)]
+                      ('Compare two bot tunings', testscript.COMPARE),
+                      ('Bots practise all night', testscript.NIGHT)]
         seen = set()
         for s in mw.servers:
             for n, t in sorted(testscript.dice_scripts(os.path.join(s['dir'], 'dist', 'linux', 'config.zz')).items()):

@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.32.0'
+VERSION = '0.33.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -1357,13 +1357,7 @@ class App(object):
             parts.append(('Bots (end of their log)', tail(log, 6000)))
         text = 'Workbench %s, Python %s, %s\n' % (VERSION, sys.version.split()[0], sys.platform)
         text += ''.join('\n---- %s ----\n%s\n' % (n, t.strip()) for n, t in parts if t.strip())
-        text = re.sub(r'(?i)([\\/](?:users|home|documents and settings)[\\/])[^\\/\r\n"\']+', r'\1(you)', text)
-        pm = self.settings.get('private_match') or {}
-        for secret, name in ((pm.get('login'), '(password)'), (pm.get('player'), '(player)'),
-                             (os.environ.get('USERNAME'), '(you)'), (os.environ.get('COMPUTERNAME'), '(pc)')):
-            if secret and len(secret) > 2:
-                text = re.sub(r'(?i)(?<![\w])%s(?![\w])' % re.escape(secret), lambda m, name=name: name, text)
-        return text
+        return self._without_names(text)
 
     def report_problem(self):
         """Shows the report, copies it and opens the issues page. Nothing is sent by Workbench itself."""
@@ -1394,6 +1388,43 @@ class App(object):
             w.destroy()
         ttk.Button(row, text='Cancel', command=w.destroy).pack(side='right')
         ttk.Button(row, text='Copy and Open GitHub', command=go).pack(side='right', padx=(0, 6))
+
+    def _without_names(self, text):
+        text = re.sub(r'(?i)([\\/](?:users|home|documents and settings)[\\/])[^\\/\r\n"\']+', r'\1(you)', text)
+        pm = self.settings.get('private_match') or {}
+        for secret, name in ((pm.get('login'), '(password)'), (pm.get('player'), '(player)'),
+                             (os.environ.get('USERNAME'), '(you)'), (os.environ.get('COMPUTERNAME'), '(pc)')):
+            if secret and len(secret) > 2:
+                text = re.sub(r'(?i)(?<![\w])%s(?![\w])' % re.escape(secret), lambda m, name=name: name, text)
+        return text
+
+    def send_match_logs(self, level, logs, then=None):
+        """Puts a match's logs in the user's own research archive. Asked for with a tick box; never shows a message box."""
+        text = 'Workbench %s\n\n---- Event log (end) ----\n%s' % (VERSION, self.logbox.get('1.0', 'end')[-8000:])
+        text = self._without_names(text + ''.join('\n---- %s ----\n%s\n' % x for x in logs))
+        name = 'reports/logs/match_%s_%s.txt' % (time.strftime('%Y-%m-%d_%H-%M-%S'), re.sub(r'\W', '', level))
+
+        def work():
+            try:
+                c = research.Client(research.get_token())
+                c.put(c.ensure_repo(c.login()), name, text.encode('utf-8'), 'Match log from Workbench %s' % VERSION)
+                why = None
+                self.q.put(('log', 'Private Match: the logs were sent to Claude (%s).' % name))
+            except Exception as ex:
+                why = str(ex)
+                self.q.put(('log', 'Private Match: the logs could not be sent: %s' % ex))
+            box.append(why)
+
+        def wait():
+            if box:
+                if then:
+                    then(box[0])
+            else:
+                self.root.after(300, wait)
+        box = []
+        threading.Thread(target=work).start()            # not a daemon: closing Workbench waits for it
+        if then:
+            wait()
 
     def send_log(self):
         """Puts the event log in the research archive (reports/logs/), where Claude can read it."""

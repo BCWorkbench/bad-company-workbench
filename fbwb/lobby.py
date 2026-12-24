@@ -1,0 +1,239 @@
+"""Every map in the game's own server browser, with one server running.
+
+The game gets its server list from the emulator over a plain connection (port 18395). Workbench sits in between: the one
+real server is shown once for every map and mode. When the player joins an entry, the join waits a few seconds while the
+server changes to that map (through its admin port), then goes on as usual. Nothing in the emulator or the game changes.
+
+The emulator listens on all addresses of the PC, Workbench only on 127.0.0.1, which is the one the game uses. Windows
+gives such a connection to the more exact address; the emulator is reached on 127.0.0.2.
+"""
+import re
+import socket
+import struct
+import threading
+import time
+
+PORT = 18395
+FIRST = 1001                                  # our entries' numbers; the emulator counts its servers from 1
+MODES = {'CONQUEST': 'Conquest', 'RUSH': 'Rush', 'SQDM': 'Squad Deathmatch', 'SQRUSH': 'Squad Rush'}
+
+
+def pack(kind, flags, pairs):
+    body = ''.join('%s=%s\n' % p for p in pairs).encode('latin-1') + b'\0'
+    return kind.encode('latin-1') + struct.pack('>II', flags, 12 + len(body)) + body
+
+
+def split(buf):
+    """([(kind, flags, [(key, value), ...], raw bytes), ...], the rest of the buffer)."""
+    out = []
+    while len(buf) >= 12:
+        flags, size = struct.unpack('>II', buf[4:12])
+        if not 12 <= size <= 1 << 20:
+            raise ValueError('not a theater packet')
+        if len(buf) < size:
+            break
+        raw, buf = buf[:size], buf[size:]
+        text = raw[12:].rstrip(b'\0').decode('latin-1')
+        out.append((raw[:4].decode('latin-1'), flags, [tuple(l.split('=', 1)) for l in text.split('\n') if '=' in l], raw))
+    return out, buf
+
+
+def _set(pairs, **new):
+    new = dict((k.replace('__', '-'), v) for k, v in new.items())
+    return [(k, new.get(k, v)) for k, v in pairs]
+
+
+SLOTS = {'SQDM': 16, 'SQRUSH': 8}
+
+
+def proper(level):
+    """The level's name as the server writes it."""
+    return re.sub('^BC1_HARVEST_DAY', 'BC1_Harvest_Day', re.sub('^BC1_OASIS', 'BC1_Oasis', level.upper()))
+
+
+def shown(level):
+    """The name the server list has for a level: without the letters for the mode."""
+    name = proper(level)
+    return re.sub('R$', '', name) if re.match(r'^NAM_MP_\d+R$', name) else re.sub('_?(CQ|GR|SR|SDM)$', '', name)
+
+
+class Entry(object):
+    def __init__(self, level, mode, name, slots=32):
+        self.level, self.mode, self.name = level, mode, name
+        self.slots = min(slots, SLOTS.get(mode, slots))
+
+
+class Lobby(object):
+    def __init__(self, entries, switch, current, log, port=PORT, upstream=None):
+        """entries: [Entry]. switch(entry) changes the server's map and returns None, or why it did not work.
+        current(): the level the server is on, lower case."""
+        self.entries, self.switch, self.current, self.log = entries, switch, current, log
+        self.port, self.upstream = port, upstream or ('127.0.0.2', port)
+        self.sock, self.closed = None, False
+        self.busy = threading.Lock()                          # one map change at a time
+        self.seen = set()
+
+    def start(self):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.bind(('127.0.0.1', self.port))
+        s.listen(5)
+        self.sock = s
+        t = threading.Thread(target=self._accept)
+        t.daemon = True
+        t.start()
+
+    def stop(self):
+        self.closed = True
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+
+    def _accept(self):
+        while not self.closed:
+            try:
+                c, _a = self.sock.accept()
+            except OSError:
+                return
+            t = threading.Thread(target=self._serve, args=(c,))
+            t.daemon = True
+            t.start()
+
+    def _serve(self, game):
+        try:
+            up = socket.create_connection(self.upstream, 10, ('127.0.0.1', 0))
+            up.settimeout(None)
+        except OSError as ex:
+            self.log('Server browser: the emulator did not answer (%s).' % ex)
+            game.close()
+            return
+        link = Link(self, game, up)
+        t = threading.Thread(target=link.answers)
+        t.daemon = True
+        t.start()
+        link.requests()
+
+
+class Link(object):
+    """One connection of the game."""
+
+    def __init__(self, lobby, game, up):
+        self.lobby, self.game, self.up = lobby, game, up
+        self.real = '1'                                       # the number the emulator gave the real server
+        self.shown = None                                     # the entry the game is asking about: (number, Entry)
+
+    def close(self):
+        for s in (self.game, self.up):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            s.close()
+
+    def _pump(self, src, handle, dst):
+        buf, plain = b'', False
+        try:
+            while True:
+                data = src.recv(65536)
+                if not data:
+                    break
+                if plain:
+                    dst.sendall(data)
+                    continue
+                buf += data
+                try:
+                    packets, buf = split(buf)
+                except ValueError:                            # something unknown: pass everything on untouched from here
+                    plain = True
+                    dst.sendall(buf)
+                    buf = b''
+                    continue
+                out = b''
+                for kind, flags, pairs, raw in packets:
+                    out += handle(kind, flags, pairs, raw)
+                if out:
+                    dst.sendall(out)
+        except OSError:
+            pass
+        except Exception as ex:
+            self.lobby.log('Server browser: %s: %s' % (type(ex).__name__, ex))
+        self.close()
+
+    def requests(self):
+        self._pump(self.game, self._request, self.up)
+
+    def answers(self):
+        self._pump(self.up, self._answer, self.game)
+
+    def _entry(self, gid):
+        try:
+            i = int(gid) - FIRST
+        except (TypeError, ValueError):
+            return None
+        return self.lobby.entries[i] if 0 <= i < len(self.lobby.entries) else None
+
+    # -------------------------------------------------------------- game -> emulator
+    def _request(self, kind, flags, pairs, raw):
+        lob, gid = self.lobby, dict(pairs).get('GID')
+        if kind == 'GLST':
+            f = ' '.join('%s=%s' % p for p in pairs if p[0].startswith(('FILTER', 'FAV', 'COUNT', 'GID')))
+            if f not in lob.seen:                             # what the game asks for; helps when a list looks wrong
+                lob.seen.add(f)
+                lob.log('Server browser: the game asked for the list (%s).' % (f or 'everything'))
+        e = self._entry(gid)
+        if gid is not None and kind in ('GDAT', 'EGAM', 'ECNL', 'PENT', 'PLVT'):
+            self.shown = (gid, e) if e else None
+        if not e:
+            return raw
+        if kind == 'EGAM':
+            t0 = time.time()
+            with lob.busy:
+                if lob.current() != e.level.lower():
+                    lob.log('Server browser: you picked %s. Changing the map...' % e.name)
+                    why = lob.switch(e)
+                    lob.log('Server browser: %s' % ('%s is ready after %.1f seconds.' % (e.name, time.time() - t0) if not why
+                                                    else 'the map did not change: %s. You join the map that runs.' % why))
+        return pack(kind, flags, _set(pairs, GID=self.real))
+
+    # -------------------------------------------------------------- emulator -> game
+    def _answer(self, kind, flags, pairs, raw):
+        d = dict(pairs)
+        if kind == 'GLST' and 'NUM-GAMES' in d:
+            self.shown = None
+            if d['NUM-GAMES'] == '0':
+                return raw
+            n = str(len(self.lobby.entries) - 1 + int(d['NUM-GAMES']))
+            return pack(kind, flags, [(k, n if k in ('NUM-GAMES', 'LOBBY-NUM-GAMES') else v) for k, v in pairs])
+        gid = d.get('GID')
+        if gid is None:
+            return raw
+        if kind == 'GDAT' and self.shown is None and 'N' in d and 'F' in d:      # one line of the list (only those have F)
+            if self.lobby.entries and (gid == self.real or not hasattr(self, 'listed')):
+                self.real, self.listed = gid, True
+                return b''.join(pack(kind, flags, self._as(pairs, str(FIRST + i), e)) for i, e in enumerate(self.lobby.entries))
+            return raw
+        if self.shown and gid == self.real:
+            num, e = self.shown
+            return pack(kind, flags, self._as(pairs, num, e))
+        return raw
+
+    def _as(self, pairs, num, e):
+        """The real server's data, dressed as this entry."""
+        here = self.lobby.current() == e.level.lower()
+        out = []
+        for k, v in pairs:
+            if k == 'GID':
+                v = num
+            elif k == 'N':
+                v = ('"%s"' if v.startswith('"') else '%s') % e.name
+            elif k == 'B-U-level':
+                v = re.sub(r'[^/"]+("?)$', lambda m: shown(e.level) + m.group(1), v) if '/' in v else 'Levels/' + shown(e.level)
+            elif k == 'B-U-gamemode':
+                v = ('"%s"' if v.startswith('"') else '%s') % e.mode
+            elif k == 'MP' and not here:
+                v = str(e.slots)
+            elif k in ('AP', 'JP') and not here:
+                v = '0'
+            out.append((k, v))
+        return out

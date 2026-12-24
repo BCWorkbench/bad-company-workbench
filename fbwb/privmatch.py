@@ -24,6 +24,7 @@ import threading
 import time
 
 from . import autologin
+from . import lobby
 from . import phoenix as px
 
 SERVER_EXE = 'Frost.Game.Main_Win32_Final.exe'
@@ -38,7 +39,7 @@ ROME_HOOK_MIN = 400000                  # Project Rome / Emulator Nexus hooks ar
 
 DEFAULT_ARGS = ('-Login bfbc2_1 -Password password -Ranking -Country US -port 19567 -serverInstancePath "instance/" '
                 '-heartBeatInterval 20000 -plasmaServerLog 0 -displayAsserts 0 -crashDumpErrors 1 '
-                '-mapPack2Enabled 1 -region NA')
+                '-mapPack2Enabled 1 -region EU')
 
 HOOK_INI = """[info]
 host=127.0.0.1
@@ -283,10 +284,15 @@ def start_args(server_dir):
                 for line in fh:
                     m = re.search(r'(?i)frost\.game\.main_win32_final\.exe"?\s+(.*)$', line.strip())
                     if m and '-serverInstancePath' in m.group(1):
-                        return m.group(1).strip()
+                        return quiet(m.group(1).strip())
         except (IOError, OSError):
             pass
     return DEFAULT_ARGS
+
+
+def quiet(args):
+    """Without this the server stops at an error box for harmless things, and the match hangs."""
+    return args if '-displayasserts' in args.lower() else args + ' -displayAsserts 0'
 
 
 def rcon_settings(instance):
@@ -297,8 +303,9 @@ def rcon_settings(instance):
             for line in fh:
                 k, _s, v = line.partition('=')
                 k, v = k.strip().lower(), v.strip()
-                if k == 'remoteadminport' and v.isdigit():
-                    port = int(v)
+                m = re.search(r'(\d+)$', v)                    # 48888, or an address and a port
+                if k == 'remoteadminport' and m:
+                    port = int(m.group(1))
                 elif k == 'remoteadminpassword':
                     pw = v
     except (IOError, OSError):
@@ -423,21 +430,42 @@ def write_maplist(instance, level, mode, rounds=1):
         fh.write('%s\nLevels/%s %d\n' % (mode, level.upper(), rounds))
 
 
-def set_server_name(instance, name):
-    """The name shown in the game's server list, for this match only."""
+def set_server_options(instance, **want):
+    """Settings in ServerOptions.ini, for this match only. A setting that is not there yet is added."""
     p = os.path.join(instance, 'ServerOptions.ini')
     try:
         with open(p) as fh:
             text = fh.read()
     except (IOError, OSError):
         return
-    new, n = re.subn(r'(?im)^Name\s*=.*$', lambda m: 'Name=' + name, text, count=1)
-    if not n:
+    new = text
+    for k, v in want.items():
+        new, n = re.subn(r'(?im)^%s[ \t]*=.*$' % re.escape(k), lambda m: '%s=%s' % (k, v), new, count=1)
+        if not n:
+            new, n = re.subn(r'(?im)^(\[Options\][ \t]*)$', lambda m: '%s\n%s=%s' % (m.group(1), k, v), new, count=1)
+            if not n:
+                new = '%s=%s\n' % (k, v) + new
+    if new == text:
         return
     if not os.path.isfile(p + BACKUP):
         shutil.copy2(p, p + BACKUP)
     with open(p, 'w') as fh:
         fh.write(new)
+
+
+def prepare_server(instance, name, level):
+    """The name, an admin port that answers, and the right half of the game. Returns (admin port, password).
+
+    With only a number (or "localhost") for the admin port, the server opens it on the address that belongs to the PC's
+    name in the network, not on 127.0.0.1, so nothing on the PC itself finds it there (SocketStreamManagerTcp::listen).
+    With the address written out it does what it says. It is then also closed to the rest of the network."""
+    port, password = rcon_settings(instance)
+    want = {'Name': name, 'RemoteAdminPort': '127.0.0.1:%d' % port}
+    if not password:                                      # without a password the port stays shut
+        password = want['RemoteAdminPassword'] = 'workbench'
+    want['GameModID'] = 'VIETNAM' if level.lower().startswith('nam_mp_') else 'BC2'    # it only loads the maps of one
+    set_server_options(instance, **want)
+    return port, password
 
 
 def ensure_startup(instance, lines):
@@ -463,7 +491,7 @@ def ensure_startup(instance, lines):
         fh.write(out)
 
 
-def set_mase_options(mase_exe, unlock_all):
+def set_mase_options(mase_exe, unlock_all, local=False):
     """emulator_ip = 127.0.0.1 (if not set), and the unlock switches from its readme."""
     p = os.path.join(os.path.dirname(mase_exe), 'config.ini')
     if not os.path.isfile(p):
@@ -480,7 +508,7 @@ def set_mase_options(mase_exe, unlock_all):
     for line in lines:
         k, sep, v = line.partition('=')
         key = k.strip().lower()
-        if sep and key == 'emulator_ip' and 'replace_me' in v.lower():
+        if sep and key == 'emulator_ip' and (local or 'replace_me' in v.lower()):
             line = 'emulator_ip = 127.0.0.1'
         elif sep and key in want:
             comment = v[v.index(';'):] if ';' in v else ''
@@ -720,15 +748,14 @@ class TeamGuard(threading.Thread):
         self.moved = 0
 
     def run(self):
-        other = '1' if self.bot_team == '2' else '2'
         conn = None
         while not self.stop_event.is_set():
             try:
                 if conn is None:
                     conn = Rcon('127.0.0.1', self.port)
                     conn.login(self.password)
-                    self.log('Private Match: connected to the server; players on team %s will be moved to team %s.'
-                             % (self.bot_team, other))
+                    self.log('Private Match: connected to the server; it keeps you off the bots\' team.')
+                other = '1' if self.bot_team == '2' else '2'
                 for p in parse_players(conn.cmd('admin.listPlayers', 'all')):
                     if p.get('teamId') == self.bot_team and p.get('name'):
                         conn.cmd('admin.movePlayer', p['name'], other, '0', 'true')
@@ -780,26 +807,30 @@ def already_running(rcon_port):
     return out
 
 
-def server_ready(instance, since):
-    """True once the server's own log says that the map is running."""
+def _server_log(instance, since):
     try:
         logs = [os.path.join(instance, n) for n in os.listdir(instance) if n.lower().startswith('runtimelog')]
         logs = [p for p in logs if os.path.getmtime(p) >= since - 5]
         if not logs:
-            return False
+            return b''
         with open(max(logs, key=os.path.getmtime), 'rb') as fh:
-            text = fh.read(4 << 20)
+            return fh.read(16 << 20)
     except (IOError, OSError):
-        return False
-    return b"' started ----" in text
+        return b''
+
+
+def server_ready(instance, since):
+    """True once the server's own log says that the map is running."""
+    return b"' started ----" in _server_log(instance, since)
 
 
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
-                 phoenix=None, account=None, health=0, join=False):
+                 phoenix=None, account=None, health=0, join=False, entries=None):
         """health: 0 normal, 1 or 2: DICE's two test modes, passed on by MASE's hook. join: the game goes straight into the
         match (the game's own -requestState option; the emulator gives its first server the number 1).
+        entries: [lobby.Entry]: the game's server list shows all of these; the server changes to the one that is picked.
         account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3, 'learn': True to only learn the map}."""
         self.game_exe, self.server, self.program = game_exe, server, program
         self.mase_exe, self.hook_dll = mase_exe, hook_dll
@@ -813,6 +844,8 @@ class Match(object):
         self.signs_in = False              # the game skips its sign-in screen
         self.account = account
         self.health, self.join = health, join
+        self.entries, self.lobby = entries, None
+        self.started = 0
         self.phoenix_proc = None
         self.phoenix_before = None
         self.phoenix_state = ''
@@ -846,10 +879,10 @@ class Match(object):
         if os.path.normcase(os.path.abspath(sd)) != os.path.normcase(os.path.abspath(game_dir)):
             put_hook(sd, hook, ini)
         write_maplist(inst, self.level, self.mode)
-        set_server_name(inst, SERVER_NAME)
+        self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
         if self.bots:
             ensure_startup(inst, ['vars.profanityFilter false'])
-        set_mase_options(self.mase_exe, self.unlock_all)
+        set_mase_options(self.mase_exe, self.unlock_all, local=bool(self.entries))
         if self.account:
             set_account(self.mase_exe, *self.account)
             if start_game:
@@ -859,6 +892,15 @@ class Match(object):
                 except (autologin.LoginError, IOError, OSError, ValueError) as ex:
                     self.log('Private Match: the game will ask you to sign in (%s).' % ex)
         # 2. programs
+        if self.entries:
+            self.lobby = lobby.Lobby(self.entries, lambda e: self.switch(e.level, e.mode), lambda: self.level.lower(),
+                                     self.log)
+            try:
+                self.lobby.start()
+                self.log('Private Match: the game will list %d maps.' % len(self.entries))
+            except OSError as ex:
+                self.lobby = None
+                self.log('Private Match: the server browser could not start (%s). The game lists one map.' % ex)
         self._start([self.mase_exe], os.path.dirname(self.mase_exe))
         self.log('Private Match: started the emulator (%s).' % self.mase_exe)
         time.sleep(2.0)
@@ -940,6 +982,66 @@ class Match(object):
             self.phoenix_state = 'no bots: ' + px.EXIT.get(code, 'Phoenix ended with code %s' % code)
         self.log('Private Match: %s. Its log: %s' % (self.phoenix_state, px.newest_log(self.phoenix['dir'])))
 
+    def admin(self, *words):
+        """One command for the server's admin port: (None or why it did not work, the answer)."""
+        port, password = self.server['rcon']
+        try:
+            c = Rcon('127.0.0.1', port, 6.0)
+            try:
+                c.login(password)
+                out = c.cmd(*words)
+            finally:
+                c.close()
+        except (IOError, OSError, MatchError):
+            return "the server's admin port did not answer", []
+        return (None if out and out[0] == 'OK' else 'the server said %s' % (out[0] if out else 'nothing')), out[1:]
+
+    def switch(self, level, mode, wait=45.0):
+        """Changes the running server to another map (about 4 seconds). None, or why it did not work."""
+        size = len(_server_log(self.server['instance'], self.started))
+        for words in (('admin.setPlaylist', mode), ('mapList.clear',), ('mapList.append', 'Levels/' + level.upper(), '1'),
+                      ('mapList.nextLevelIndex', '0'), ('admin.runNextLevel',)):
+            why, _out = self.admin(*words)
+            if why:
+                if words[0] == 'mapList.append':              # never leave the server without a next map
+                    self.admin('admin.setPlaylist', self.mode)
+                    self.admin('mapList.append', 'Levels/' + self.level.upper(), '1')
+                return '%s (%s)' % (why, words[0])
+        done = ("level 'levels/%s' started ----" % level.lower()).encode('ascii')
+        end = time.time() + wait
+        while time.time() < end and self.running:
+            if done in _server_log(self.server['instance'], self.started)[size:].lower():
+                self.level, self.mode = level, mode
+                if self.guard:                                # which side the map's own bots are on, if it has any
+                    m = map_info(level, ())
+                    self.guard.bot_team = str(m['bot_team']) if m['bots'] else '0'
+                return None
+            time.sleep(0.25)
+        return 'it did not load in time'
+
+    def game_closed(self):
+        """True when the game was started and is gone (it may start itself again, so its name counts too)."""
+        if len(self.procs) < 3 or time.time() - self.started < 25 or self.procs[2].poll() is None:
+            return False
+        return GAME_EXE.lower() not in _programs()
+
+    def logs(self):
+        """The server's and the bots' logs of this match, for a report."""
+        out = [('Server log (end)', _server_log(self.server['instance'], self.started)[-60000:].decode('utf-8', 'replace'))]
+        if self.phoenix and self.phoenix_before is not None:
+            new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before]
+            if new:
+                out.insert(0, ('What the bots did', '\n'.join(px.report(self.phoenix['dir'], new[-1]))))
+                text = px._run_text(self.phoenix['dir'], new[-1])
+                key = re.search(r'nav: (?:building grid|loaded cached grid) (\S+)', text)
+                learn = os.path.join(self.server['dir'], 'PhoenixNavcache', (key.group(1) if key else '-') + '.learn')
+                if os.path.isfile(learn) and os.path.getsize(learn) < 1 << 20:
+                    with open(learn, 'rb') as fh:
+                        out.append(('What they learned: %s.learn' % key.group(1), fh.read().decode('utf-8', 'replace')))
+                out.append(('Bot log (start)', text[:15000]))
+                out.append(('Bot log (end)', text[15000:][-45000:]))
+        return out
+
     def learning(self):
         """phoenix.progress of this match's own run."""
         if self.phoenix_before is None:
@@ -959,6 +1061,8 @@ class Match(object):
 
     def stop(self):
         self.running = False
+        if self.lobby:
+            self.lobby.stop()
         if self.guard:
             self.guard.stop()
         for p in self.procs + ([self.phoenix_proc] if self.phoenix_proc else []):

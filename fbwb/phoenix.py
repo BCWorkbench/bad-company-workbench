@@ -22,11 +22,13 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '500e2edd05f8a6df6900a1f10522d4f227cb04276c8e986f74e6eaa1652c4249'
+ARIZONA_SHA256 = 'bc9a6a8c45202b2ba6680b399aedd36e2a1b26bcdf86854236e007c3fdd6ffb4'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
-# The author's 3.0 release comes with maps the bots have learned already; the source code above has only the routes
-MAPS_URL = PAGE + '/releases/download/3.0/Project-Phoenix-BC2-3.0.zip'
-MAPS_SHA256 = '63664ac5ca903ebc8068c8b2e5dd82136a44dff4068167728d5aee2b6a8c1aa2'
+# What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
+MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_1.zip'
+MAPS_SHA256 = 'dbfadc1698e80a354a923614d57f94233e3c3a1c3c94b09e1418600911b18f24'
+MAPS_MARK = 'arizona_maps.txt'
+MAPS_PACK = 'Pack 1.'
 # The one server program Phoenix works with (R34); it checks this itself too
 SERVER_SHA256 = 'ca8169fa03a29e02af1bf8db8770ab0e68f13a95b010c52eca23733068298347'
 LEARNED = re.compile(r'nav: vehicle scan (done|loaded)')
@@ -40,7 +42,7 @@ TUNE = (
     ('Equipment', 'Fighting', 'Use gadgets (rockets, medkits, mines)', 1, 0, 1, 1),
     ('UnlockAll', 'Fighting', 'Have every weapon', 1, 0, 1, 1),
     ('StationaryWeapons', 'Fighting', 'Use mounted guns', 1, 0, 1, 1),
-    ('OpeningRush', 'Teamwork', 'Opening rush: most to the nearest flag (Arizona only)', 1, 0, 1, 1),
+    ('OpeningRush', 'Teamwork', 'Opening rush: % that run to the nearest flag (Arizona only)', 90, 0, 100, 10),
     ('GuardEvery', 'Teamwork', 'Guards on flags they hold', 0, ((-1, 'None'), (0, 'As needed'), (4, '1 in 4 bots'), (2, 'Half the team'))),
     ('Revive', 'Teamwork', 'Medics revive you', 1, 0, 1, 1),
     ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 6, 1, 30, 1),
@@ -92,10 +94,11 @@ def installed(tools_dir):
 
 
 def has_maps(path):
-    """Whether the ready-made map data is there (a folder from before Workbench 0.32 has none)."""
+    """Whether the newest ready-made map data is there."""
     try:
-        return any(n.endswith('.dscan') for n in os.listdir(os.path.join(path, 'navcache')))
-    except OSError:
+        with open(os.path.join(path, 'navcache', MAPS_MARK), 'rb') as fh:
+            return MAPS_PACK in fh.read(4096).decode('utf-8', 'replace')
+    except (IOError, OSError):
         return False
 
 
@@ -140,8 +143,8 @@ def add_maps(path, download, progress=None):
             os.makedirs(dest)
         with zipfile.ZipFile(zp) as z:
             for i in z.infolist():
-                m = re.match(r'^[^/]+/navcache/(bc2v2_[a-z0-9_]+\.[a-z]+)$', i.filename.replace('\\', '/'))
-                if m and not os.path.exists(os.path.join(dest, m.group(1))):
+                m = re.match(r'^navcache/(bc2v2_[a-z0-9_]+\.[a-z]+|%s|LICENSE\.txt)$' % re.escape(MAPS_MARK), i.filename)
+                if m and (not m.group(1).startswith('bc2v2') or not os.path.exists(os.path.join(dest, m.group(1)))):
                     with open(os.path.join(dest, m.group(1)), 'wb') as fh:
                         fh.write(z.read(i))
                     n += 1

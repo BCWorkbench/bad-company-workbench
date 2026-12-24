@@ -17,7 +17,7 @@ index 190fdfe..85f6778 100755
  # Launcher (Windows GUI): paths, bot settings, Start All
  $CC -O2 -std=gnu11 -D_WIN32_WINNT=0x0601 -municode -mwindows -static runtime/launcher.c -lcomdlg32 -lshell32 -lws2_32 -ladvapi32 -o Phoenix-Classic-Launcher.exe
 diff --git a/harness/harness_main.c b/harness/harness_main.c
-index beba4e9..8155da1 100644
+index beba4e9..58a94bd 100644
 --- a/harness/harness_main.c
 +++ b/harness/harness_main.c
 @@ -30,6 +30,7 @@ int main(int argc, char **argv)
@@ -32,36 +32,44 @@ index beba4e9..8155da1 100644
      double seconds = argc > 1 ? atof(argv[1]) : 300;
      if (argc > 2) g_cfg.navBuild = atoi(argv[2]);
      if (argc > 3) rng = (uint32_t)atoi(argv[3]);
-+    g_cfg.openingRush = getenv("EVEN") == NULL;
++    g_cfg.openingRush = getenv("EVEN") ? 0 : 90;
      quiet = getenv("QUIET") != NULL;
      g_cfg.verbose = getenv("VERBOSE") != NULL;
      if (getenv("LEGACY_FOOT_JOIN")) g_cfg.verifyFootRoutes = 0;
 diff --git a/runtime/bots.c b/runtime/bots.c
-index 9e3afa0..7ea3af8 100644
+index 9e3afa0..bb301c5 100644
 --- a/runtime/bots.c
 +++ b/runtime/bots.c
-@@ -807,6 +807,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
+@@ -142,6 +142,7 @@ typedef struct Bot {
+     double heldUntil[BC2_EiaUndefined];
+     float levels[BC2_EiaUndefined];
+     int pulse[BC2_EiaUndefined];
++    float idlePos[3]; double idleAt;   /* Arizona: standing about far from the goal */
+ } Bot;
+ 
+ static Bot g_bots[MAX_BOTS];
+@@ -807,6 +808,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
  static int cp_capturable(const CapturePoint *cp) { return !cp->locked; }   /* locked = the two main bases */
  static int cp_recent_loss(int team, int f, double now) { return now - g_cpLostAt[team][f] < 120; }
  
-+/* Arizona: divide n bots over the first `groups` flags of `order`: weights 1, 1/2, 1/3, ... and at least one each.
-+   8 bots over 4 flags: 4 2 1 1; 15 over 4: 7 4 2 2; 8 over 3: 4 2 2. The shares add up to n. */
++/* Arizona: the opening rush. OpeningRush percent of the team run to the nearest flag, the rest to the next one, two at
++   most, then the one after. 8 bots, 90%: 7 1; 15: 13 2; 15 at 60%: 9 2 2 2. The shares add up to n. */
 +static void opening_shares(int n, int groups, const int *order, int *cap)
 +{
-+    float total = 0; int left = n - groups, given[MAX_CPS];
-+    for (int k = 0; k < groups; k++) { total += 1.0f / (k + 1); given[k] = 1; }
-+    while (left > 0) {   /* the next bot goes where the share is furthest behind; the nearer flag wins a tie */
-+        int best = 0; float lag = -1e30f;
-+        for (int k = 0; k < groups; k++) { float v = n / (total * (k + 1)) - given[k]; if (v > lag + 1e-4f) { lag = v; best = k; } }
-+        given[best]++; left--;
-+    }
++    int first = (int)(n * g_cfg.openingRush / 100.0f + 0.5f), given[MAX_CPS] = {0};
++    if (first > n - 1) first = n - 1;
++    if (first < 1) first = 1;
++    given[0] = first;
++    int left = n - first;
++    for (int k = 1; left > 0 && k < groups; k++) { int g = left < 2 ? left : 2; given[k] = g; left -= g; }
++    for (int k = 0; left > 0; k = (k + 1) % groups, left--) given[k]++;   /* more bots than that: round again */
 +    for (int k = 0; k < groups; k++) cap[order[k]] = given[k];
 +}
 +
  static void assign(Bot *b, int f, int role, double now)
  {
      if (b->aFlag != f || b->aRole != role) {
-@@ -986,6 +1000,13 @@ static void director_update(double now)
+@@ -986,6 +1001,13 @@ static void director_update(double now)
          int active[MAX_CPS] = {0}; for (int k = 0; k < groups; k++) active[hostile[k]] = 1;
          int counts[MAX_CPS] = {0}, guards[MAX_CPS] = {0}; unsigned char used[MAX_BOTS] = {0};
          int share = groups ? (nu + groups - 1) / groups + 1 : nu;
@@ -75,7 +83,7 @@ index 9e3afa0..7ea3af8 100644
  
          /* 1. defend owned flags that are being taken: nearest bots, about one more than the attackers */
          int defenceOrder[MAX_CPS], priority[MAX_CPS], nd=0, liveCount=0;
-@@ -1079,8 +1100,8 @@ static void director_update(double now)
+@@ -1079,8 +1101,8 @@ static void director_update(double now)
                     which BC2 leaves at 0 while a NEUTRAL flag is taken, so bots walked off half-captured flags. */
                  int capturing = cp->attacker == team || g_cpEnemyNear[team][f] > 0 || now - g_cpProgAt[f] < 15;
                  int keep = b->aArrivedAt ? (capturing || now - b->aArrivedAt < 60) : now - b->aProgressAt < 45;
@@ -86,7 +94,12 @@ index 9e3afa0..7ea3af8 100644
              } else if (!nh && b->aRole == OBJ_PATROL && cp->owner == team) {
                  if (dist2d(upos[k], cp->pos) < cp->radius + 10) { if (!b->aArrivedAt) b->aArrivedAt = now; if (now - b->aArrivedAt < 8) { used[k] = 1; counts[f]++; } }
                  else { b->aArrivedAt = 0; used[k] = 1; counts[f]++; }
-@@ -1096,10 +1117,10 @@ static void director_update(double now)
+@@ -1092,14 +1114,14 @@ static void director_update(double now)
+             if (used[k]) continue;
+             Bot *b = &g_bots[units[k]]; int prev = b->aFlag, best = -1; float score = 1e30f;
+             int candidates = nh ? groups : nf, uncovered = 0;
+-            if (nh) for (int f = 0; f < nf; f++) if (active[f] && !counts[f] && b->avoidCp != f && (candidates == 1 || f != prev)) uncovered = 1;
++            if (nh) for (int f = 0; f < nf; f++) if (active[f] && !counts[f] && cap[f] > 0 && b->avoidCp != f && (candidates == 1 || f != prev)) uncovered = 1;
              for (int f = 0; f < nf; f++) {
                  CapturePoint *cp = &g_world.cps[f];
                  if (!cp_capturable(cp)) continue;
@@ -95,11 +108,11 @@ index 9e3afa0..7ea3af8 100644
                  if (!nh && cp->owner != team) continue;
                  int retake = nh && cp_recent_loss(team, f, now);
 -                float v = dist2d(upos[k], cp->pos) + counts[f] * (retake ? 700.0f : 1400.0f);
-+                float v = dist2d(upos[k], cp->pos) + (opening ? 1400.0f * counts[f] / cap[f] : counts[f] * (retake ? 700.0f : 1400.0f));
++                float v = dist2d(upos[k], cp->pos) + (opening ? 1400.0f * counts[f] / (cap[f] > 0 ? cap[f] : 1) : counts[f] * (retake ? 700.0f : 1400.0f));
                  if (nh && g_cpEnemyNear[team][f]) v -= 350;
                  if (nh && cp->owner == 0) v -= 250;
                  if (retake) v -= 600;
-@@ -1131,6 +1152,32 @@ static void director_update(double now)
+@@ -1131,6 +1153,32 @@ static void director_update(double now)
  }
  
  #ifdef PHX_HARNESS
@@ -110,7 +123,7 @@ index 9e3afa0..7ea3af8 100644
 +    int bad = 0;
 +    for (int t = 0; t < 8; t++) for (int rush = 1; rush >= 0; rush--) {
 +        memset(g_bots, 0, sizeof g_bots); memset(g_world.cps, 0, sizeof g_world.cps);
-+        g_cfg.openingRush = rush; g_cfg.groupSize = gs[t]; g_cfg.guardEvery = 0; g_world.cpCount = nf[t];
++        g_cfg.openingRush = rush * 90; g_cfg.groupSize = gs[t]; g_cfg.guardEvery = 0; g_world.cpCount = nf[t];
 +        for (int f = 0; f < nf[t]; f++) { CapturePoint *cp = &g_world.cps[f]; cp->entity = f + 1; cp->radius = 12; cp->pos[0] = 100 + f * 80; }
 +        for (int i = 0; i < nb[t]; i++) { Bot *b = &g_bots[i]; b->used = 1; b->team = 1; b->state = BS_ALIVE; b->aFlag = -1; b->avoidCp = -1; }
 +        double now = 1000 * (t * 2 + rush + 1); int first[MAX_CPS] = {0}, later[MAX_CPS] = {0}, sum = 0, moved = 0, was[MAX_BOTS];
@@ -132,11 +145,101 @@ index 9e3afa0..7ea3af8 100644
  /* Exercise the director through ownership and attacker changes on the same flags. */
  int conquest_rotation_test(void)
  {
+@@ -1665,7 +1713,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+                     *wayDist = dist2d(b->pos, target); *moveHeading = heading_to(b->pos, target); *moving = 1;
+                     return;
+                 }
++                /* Arizona: right under (or over) the waypoint, on another floor - a route that starts on a roof the bots
++                   jumped off. The flat distance said "there", so they stood under it for minutes (Arica Harbor, RU base). */
++                if (dist2d(b->pos, wp) < 3.0f && fabsf(wp[1] - b->pos[1]) > floorTolerance) {
++                    static int fl; if (fl++ < 20 || g_cfg.verbose) rt_log("routes: %s is %.1f m %s its route's next point at (%.0f, %.0f) - leaves the route", b->name, fabsf(wp[1] - b->pos[1]), wp[1] > b->pos[1] ? "under" : "over", wp[0], wp[2]);
++                    b->rtOn = 0; b->rtPickAt = now + 60; b->pathLen = 0; b->pathPending = 0; b->pathAt = 0;
++                } else {
+                 dest = wp; dGoal = dist2d(b->pos, dest); memcpy(target, dest, 12);   /* off it and walled off: the grid way back to it */
++                }
+             }
+         }
+     } else {
+@@ -1743,6 +1798,16 @@ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0
+    mark the cells blocked and re-plan -> side-step detour -> another objective. */
+ static void stuck_check(Bot *b, double now, int moving, float moveHeading, float wayDist)
+ {
++    /* Arizona: not trying to move is not "stuck" below. A bot with nothing to do here and its goal far away starts over. */
++    if (moving || !b->haveGoal || b->holding || b->target || b->vehRole || b->atOn || b->repairVeh || b->reviveP || b->owOn ||
++        b->eqState != 0 /* EQ_IDLE */ || !navg_ready() || dist2d(b->pos, b->goal) < 15 || dist2d(b->pos, b->idlePos) > 1.5f) {
++        if (!moving || dist2d(b->pos, b->idlePos) > 1.5f || b->idleAt <= 0) { memcpy(b->idlePos, b->pos, 12); b->idleAt = now; }
++    } else if (now - b->idleAt > 6) {
++        static int il; if (il++ < 30 || g_cfg.verbose) rt_log("move: %s stood still at (%.0f, %.0f, %.0f) for no reason, %.0f m from its goal - a new route", b->name, b->pos[0], b->pos[1], b->pos[2], dist2d(b->pos, b->goal));
++        cancel_foot_entry(b); b->rtOn = 0; b->rtPickAt = now + 15; b->pathLen = 0; b->pathPending = 0; b->pathAt = 0; b->idleAt = now;
++        for (int k = 0; k < 8; k++) { float h = randr(-PI, PI), d = randr(6, 12);
++            if (ray_free(b->pos, h, d, 1.0f)) { b->detour[0] = b->pos[0] + sinf(h) * d; b->detour[1] = b->pos[1]; b->detour[2] = b->pos[2] + cosf(h) * d; b->detourUntil = now + 3; break; } }
++    }
+     if (!moving || b->knifeLeft > 0) { memcpy(b->progressPos, b->pos, 12); b->progressAt = now; b->pgAt = 0; return; }
+     if (b->pgAt == 0 || wayDist < b->pgBest - 0.8f) { b->pgBest = wayDist; b->pgAt = now; }
+     int noProgress = now - b->pgAt > 3.0;
 diff --git a/runtime/engine.c b/runtime/engine.c
-index e9d4298..2aaf238 100644
+index e9d4298..2d13df8 100644
 --- a/runtime/engine.c
 +++ b/runtime/engine.c
-@@ -381,7 +381,11 @@ static int code_write(uint32_t at, const unsigned char *b, unsigned n)
+@@ -3,6 +3,9 @@
+ #include <string.h>
+ #include <stdio.h>
+ #include <math.h>
++#ifndef STATUS_GUARD_PAGE_VIOLATION
++#define STATUS_GUARD_PAGE_VIOLATION ((DWORD)0x80000001L)
++#endif
+ 
+ #define TC __attribute__((thiscall))
+ BC2Engine g_engine;
+@@ -51,8 +54,47 @@ static const Fingerprint kPrints[] = {
+ {"entity_transform",VA_ENTITY_TRANSFORM,{0xf6,0x41,0x26,0x80,0x8b,0x41,0x28,0x74,0x0e,0x0f,0xb6,0x48,0x0e,0x8d,0x0c,0x89}},
+ };
+ 
++#if defined(__MINGW32__) && defined(__i386__)
++/* Arizona: the original reads the server's memory with ReadProcessMemory, a system call each time, many thousand times a
++   tick. This copies directly. A bad address raises an access violation inside arz_copy; read_fault sends it to
++   arz_copy_fail, so a stale pointer still only fails the read. */
++int arz_copy(void *out, const void *from, unsigned size);
++extern char arz_copy_begin[], arz_copy_end[], arz_copy_fail[];
++__asm__(
++    ".text\n.p2align 4\n.globl _arz_copy\n_arz_copy:\n"
++    "  pushl %esi\n  pushl %edi\n"
++    "  movl 12(%esp),%edi\n  movl 16(%esp),%esi\n  movl 20(%esp),%ecx\n"
++    ".globl _arz_copy_begin\n_arz_copy_begin:\n"
++    "  cmpl $4,%ecx\n  jne 1f\n  movl (%esi),%eax\n  movl %eax,(%edi)\n  jmp 2f\n"
++    "1:\n  cld\n  movl %ecx,%edx\n  shrl $2,%ecx\n  rep movsl\n  movl %edx,%ecx\n  andl $3,%ecx\n  rep movsb\n"
++    ".globl _arz_copy_end\n_arz_copy_end:\n"
++    "2:\n  movl $1,%eax\n  popl %edi\n  popl %esi\n  ret\n"
++    ".globl _arz_copy_fail\n_arz_copy_fail:\n  xorl %eax,%eax\n  popl %edi\n  popl %esi\n  ret\n");
++static LONG CALLBACK read_fault(PEXCEPTION_POINTERS info)
++{
++    DWORD code = info->ExceptionRecord->ExceptionCode, at = info->ContextRecord->Eip;
++    if ((code == EXCEPTION_ACCESS_VIOLATION || code == STATUS_GUARD_PAGE_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR) &&
++        at >= (DWORD)(uintptr_t)arz_copy_begin && at < (DWORD)(uintptr_t)arz_copy_end) {
++        info->ContextRecord->Eip = (DWORD)(uintptr_t)arz_copy_fail;
++        return EXCEPTION_CONTINUE_EXECUTION;
++    }
++    return EXCEPTION_CONTINUE_SEARCH;
++}
++int eng_read(uint32_t address, void *out, unsigned size)
++{
++    static volatile LONG ready;
++    if (!ready) {
++        static volatile LONG once;
++        if (!InterlockedExchange(&once, 1)) { if (AddVectoredExceptionHandler(1, read_fault)) InterlockedExchange(&ready, 1); }
++        if (!ready) return phx_read(GetCurrentProcess(), address, out, size);
++    }
++    if (address < 0x10000u || address > 0xffff0000u || size > 0xffff0000u - address) return 0;
++    return arz_copy(out, (const void *)(uintptr_t)address, size);
++}
++#else
+ int eng_read(uint32_t address, void *out, unsigned size)
+ { return phx_read(GetCurrentProcess(), address, out, size); }
++#endif
+ int eng_u32(uint32_t address, uint32_t *out) { return eng_read(address, out, 4); }
+ int eng_write32(uint32_t a, uint32_t v)
+ { SIZE_T n = 0; return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)a, &v, 4, &n) && n == 4; }
+@@ -381,7 +423,11 @@ static int code_write(uint32_t at, const unsigned char *b, unsigned n)
  /* The stock scoring listener sends the native HUD death event (0x18) here.
     Track its recipients during one death, including nested notifications. */
  typedef void (TC *HudSend)(void *,unsigned,void *,unsigned);
@@ -149,7 +252,7 @@ index e9d4298..2aaf238 100644
  static void TC observe_death_send(void *connection,unsigned type,void *event,unsigned immediate)
  {
 diff --git a/runtime/phoenix_module.c b/runtime/phoenix_module.c
-index 5faf253..6ec6ba1 100644
+index 5faf253..81cfe97 100644
 --- a/runtime/phoenix_module.c
 +++ b/runtime/phoenix_module.c
 @@ -12,7 +12,7 @@
@@ -157,7 +260,7 @@ index 5faf253..6ec6ba1 100644
  #include <wchar.h>
  
 -PhxConfig g_cfg = {15, 0, 6.0f, 2, 1, 2.5f, 5.0f, 1, 15, 1, 1.0f, 0, 1, 1, 1, 1, 1, 0, 0, 4, 0, 2, 30.0f, 2, 1, 1, 1.2f, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1};
-+PhxConfig g_cfg = {15, 0, 6.0f, 2, 1, 2.5f, 5.0f, 1, 15, 1, 1.0f, 0, 1, 1, 1, 1, 1, 0, 0, 4, 0, 2, 30.0f, 2, 1, 1, 1.2f, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, .openingRush = 1};
++PhxConfig g_cfg = {15, 0, 6.0f, 2, 1, 2.5f, 5.0f, 1, 15, 1, 1.0f, 0, 1, 1, 1, 1, 1, 0, 0, 4, 0, 2, 30.0f, 2, 1, 1, 1.2f, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, .openingRush = 90};
  WCHAR g_rootDir[1024];
  static HMODULE g_module;
  static HANDLE g_logFile = INVALID_HANDLE_VALUE;
@@ -165,7 +268,7 @@ index 5faf253..6ec6ba1 100644
          else if (!_stricmp(k, "FollowHuman")) g_cfg.followHuman = x != 0;
          else if (!_stricmp(k, "RealSquads")) g_cfg.realSquads = x != 0;
          else if (!_stricmp(k, "GroupSize")) g_cfg.groupSize = (int)fmaxf(1, fminf(16, x));
-+        else if (!_stricmp(k, "OpeningRush")) g_cfg.openingRush = x != 0;
++        else if (!_stricmp(k, "OpeningRush")) g_cfg.openingRush = x == 1 ? 90 : (int)fmaxf(0, fminf(100, x));   /* percent; 0 = even groups */
          else if (!_stricmp(k, "GuardEvery")) g_cfg.guardEvery = (int)fmaxf(-1, fminf(32, x));
          else if (!_stricmp(k, "Vehicles")) g_cfg.vehicles = (int)fmaxf(0, fminf(2, x));
          else if (!_stricmp(k, "Learning")) g_cfg.learn = x != 0;
@@ -178,7 +281,7 @@ index 5faf253..6ec6ba1 100644
      if (!eng_verify(why, sizeof why)) { rt_log("RESULT FAILED code fingerprint mismatch: %s", why); InterlockedExchange(&g_failed, 1); return 14; }
      rt_log("engine: %u native fingerprints verified, module base 0x%08lx", 22u, (unsigned long)g_engine.base);
 diff --git a/runtime/rt.h b/runtime/rt.h
-index 14ede42..347391f 100644
+index 14ede42..f57cee7 100644
 --- a/runtime/rt.h
 +++ b/runtime/rt.h
 @@ -4,7 +4,7 @@
@@ -186,7 +289,7 @@ index 14ede42..347391f 100644
  #include "bc2_observe.h"
  
 -#define PHX_VERSION "3.1.1"
-+#define PHX_VERSION "3.1.1-arizona1"
++#define PHX_VERSION "3.1.1-arizona3"
  #define MAX_BOTS 48
  #define MAX_CPS 16
  #define MAX_SPAWNS 64
@@ -194,7 +297,7 @@ index 14ede42..347391f 100644
      int randomRanks, botChat;
      int hardcore;
      char primaryLimits[256];
-+    int openingRush;        /* Arizona: 1 = most bots to the nearest flag while flags are neutral */
++    int openingRush;        /* Arizona: percent of a team that runs to the nearest flag while flags are neutral */
  } PhxConfig;
  extern PhxConfig g_cfg;
  

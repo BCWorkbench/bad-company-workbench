@@ -13,6 +13,7 @@ dist/linux/config.zz). The released programs no longer have the player for them,
 Our own lines:
 
     bots 8                             bots per team from here on (0: none)
+    bots.only 1                        from here on only the server and the bots, without the game (0: with it)
     bots.tune AimError 0.5             one setting of the Bot Tuner, for the matches after it
     bots.learn Levels/MP_005           the bots learn the map, without a match ("all": every map in the list)
 
@@ -30,6 +31,15 @@ sleep 60
 server.loadLevel Levels/MP_006CQ
 sleep 60
 client.exitGame
+'''
+NIGHT = '''# Bots play against each other, 15 minutes a map, round and round until you press Stop. The game does not start.
+# They learn where they get stuck and where they win; with "After each match, send its logs" ticked (Advanced), every
+# map's log goes to your private archive as soon as it ends.
+bots.only 1
+bots 12
+''' + ''.join('server.loadLevel Levels/%s\nsleep 900\n' % m for m in (
+    'MP_001', 'MP_003', 'MP_005', 'MP_006CQ', 'MP_007', 'MP_008CQ', 'MP_009CQ', 'MP_012CQ', 'MP_SP_005CQ', 'BC1_Oasis_CQ',
+    'BC1_Harvest_Day_CQ')) + '''main.playCommands
 '''
 COMPARE = '''# The same map with sloppy and with sharp bots, 5 minutes each. Compare the two reports below.
 bots.tune AimError 2
@@ -83,6 +93,10 @@ def parse(text):
             if cmd == 'bots' and v > 15:
                 raise ScriptError('Line %d: at most 15 bots per team.' % n)
             steps.append((n, {'server.endround': 'endround'}.get(cmd, cmd), v))
+        elif cmd == 'bots.only':
+            if arg not in ('0', '1'):
+                raise ScriptError('Line %d: bots.only takes 1 or 0.' % n)
+            steps.append((n, 'only', arg == '1'))
         elif cmd == 'bots.tune':
             try:
                 steps.append((n, 'tune', phoenix.tuned(*(word[1:] if len(word) == 3 else ['', '']))))
@@ -135,7 +149,7 @@ def dice_scripts(config_zz):
 class Runner(object):
     """Plays a script. It is asked every second (tick) and drives the Private Match window through `do`:
     do.load(level) / do.learn(level) -> None or why not; do.state() -> 'starting', 'learning', 'running', 'stopped' or
-    'failed: why'; do.admin(command, words) -> None or why not; do.exit(); do.bots(n); do.tune(key, value); do.notes() -> lines about the bots; do.maps() -> levels to learn."""
+    'failed: why'; do.admin(command, words) -> None or why not; do.exit(); do.bots(n); do.only(on): no game; do.tune(key, value); do.notes() -> lines about the bots; do.maps() -> levels to learn."""
 
     def __init__(self, steps, do, say):
         self.steps, self.do, self.say = [s for s in steps], do, say
@@ -156,7 +170,7 @@ class Runner(object):
         self.do.exit()
         self.wait, self.until = None, None
         # on to the next map: the lines in between belong to the one that failed
-        while self.i < len(self.steps) and self.steps[self.i][1] not in ('load', 'learn', 'again', 'bots', 'tune'):
+        while self.i < len(self.steps) and self.steps[self.i][1] not in ('load', 'learn', 'again', 'bots', 'only', 'tune'):
             self.i += 1
 
     def finish(self, why=None):
@@ -200,6 +214,8 @@ class Runner(object):
             self.until = now + v
         elif cmd == 'bots':
             self.do.bots(v)
+        elif cmd == 'only':
+            self.do.only(v)
         elif cmd == 'tune':
             self.do.tune(*v)
             self.say('Bots: %s = %s' % v)

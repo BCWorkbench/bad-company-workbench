@@ -1,5 +1,17 @@
-## Bad Company Workbench 0.32.0
+## Bad Company Workbench 0.33.0
 
+- **Every map in the game's own server browser**: choose **All normal maps** (41) or **All Vietnam maps** (20) at the top of the Private Match list, press Play, open the server list in the game and join any map in any mode. One server runs; it changes to the map you pick in a few seconds, with bots. Napisal's own maps get the same once you have the client pack.
+- **Faster bots**: Arizona needs much less of the server's time, so matches with many bots run smoother.
+- **Bots that stood still**: on Arica Harbor and other maps some bots stood in their base for minutes. Fixed. At the start of a round, nine in ten now run to the nearest flag (Bot Tuner: Opening rush).
+- **The bots know all 61 maps**, Vietnam included: no more learning first. (10 MB, downloaded once.)
+- **Vietnam maps work**: the server was started in the wrong mode for them and ran another map instead.
+- **The server's admin port answers**: map restarts and round ends in test scripts work now, and on Napisal's bot maps Workbench keeps you off the bots' team.
+- **Quit the game and the server and emulator close too** (Advanced).
+- **Send logs after each match** (Advanced, only for those with a private research archive). Ticking it sends a test file straight away.
+- **Bots practise all night**: a new test script where only the server and the bots run, map after map, until you press Stop.
+- The server no longer stops at an error box in the middle of a match.
+
+### Also in 0.32.0
 - **Meet Arizona, our own version of the bots**: the Claude/Magoo tag team version of Project Phoenix by sumemailadress-eng (where else would a phoenix live?). At the start of a round most bots run to the nearest flag, fewer to the next one, and so on, like real players. New and not yet tried in many matches; the original is one tick away under Advanced.
 - **The bots already know seven Conquest maps**: Panama Canal, Arica Harbor, Atacama Desert, Port Valdez, White Pass, Laguna Presa and Nelson Bay need no learning any more, and nine other maps are partly done. The map data comes from Project Phoenix's own 3.0 release (5 MB, downloaded once).
 - **Bot Tuner** (the **Tune...** button in Private Match): how sharp the bots aim, how hard they hit, how quickly they come back, how many guard flags, whether they drive and fly, and more. With ready-made sets such as Easygoing, Tough and On foot.
