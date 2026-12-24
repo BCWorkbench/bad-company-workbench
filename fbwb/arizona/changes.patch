@@ -1,0 +1,200 @@
+diff --git a/build.sh b/build.sh
+index 190fdfe..85f6778 100755
+--- a/build.sh
++++ b/build.sh
+@@ -3,10 +3,10 @@
+ set -e
+ mkdir -p bin
+ CC=${CC:-i686-w64-mingw32-gcc}
+-CF="-O2 -std=gnu11 -Wall -Wextra -Wno-cast-function-type -Wno-unused-parameter -Wno-missing-field-initializers -Wno-misleading-indentation -D_WIN32_WINNT=0x0601 -Isrc -Iruntime -msse2 -mfpmath=sse"
+-$CC $CF -static -shared -Wl,--kill-at runtime/phoenix_module.c runtime/engine.c runtime/world.c runtime/bots.c runtime/learn.c runtime/indoor.c runtime/turret.c runtime/navglue.c runtime/roads.c runtime/routenet.c runtime/win_common.c src/bc2_observe.c src/bc2_tick_hook.c src/nav.c -lbcrypt -lshell32 -lm -o bin/PhoenixBC2.dll
++CF="-O2 -std=gnu11 -Wall -Wextra -Wno-cast-function-type -Wno-unused-parameter -Wno-missing-field-initializers -Wno-misleading-indentation -D_WIN32_WINNT=0x0601 -Isrc -Iruntime -msse2 -mfpmath=sse -mstackrealign"
++$CC $CF -static -shared -s -Wl,--kill-at -Wl,--no-insert-timestamp runtime/phoenix_module.c runtime/engine.c runtime/world.c runtime/bots.c runtime/learn.c runtime/indoor.c runtime/turret.c runtime/navglue.c runtime/roads.c runtime/routenet.c runtime/win_common.c src/bc2_observe.c src/bc2_tick_hook.c src/nav.c -lbcrypt -lshell32 -lm -o bin/PhoenixBC2.dll
+ $CC -O2 -std=gnu11 -D_WIN32_WINNT=0x0601 -municode -static runtime/attach.c runtime/win_common.c -lbcrypt -o bin/PhoenixAttach.exe
+ # Offline harness (Linux): fake BC2 server + game simulation driving the real runtime logic
+-gcc -O2 -std=gnu11 -DPHX_HARNESS -Iharness -Isrc -Iruntime -w harness/harness_main.c harness/mock_engine.c runtime/world.c runtime/bots.c runtime/learn.c runtime/indoor.c runtime/turret.c runtime/navglue.c runtime/roads.c runtime/routenet.c src/nav.c src/bc2_observe.c -lm -o harness/phoenix_harness
++gcc -O2 -std=gnu11 -DPHX_HARNESS -D_stricmp=strcasecmp -D_strnicmp=strncasecmp -Iharness -Isrc -Iruntime -w harness/harness_main.c harness/mock_engine.c runtime/world.c runtime/bots.c runtime/learn.c runtime/indoor.c runtime/turret.c runtime/navglue.c runtime/roads.c runtime/routenet.c src/nav.c src/bc2_observe.c -lm -o harness/phoenix_harness
+ # Launcher (Windows GUI): paths, bot settings, Start All
+ $CC -O2 -std=gnu11 -D_WIN32_WINNT=0x0601 -municode -mwindows -static runtime/launcher.c -lcomdlg32 -lshell32 -lws2_32 -ladvapi32 -o Phoenix-Classic-Launcher.exe
+diff --git a/harness/harness_main.c b/harness/harness_main.c
+index beba4e9..8155da1 100644
+--- a/harness/harness_main.c
++++ b/harness/harness_main.c
+@@ -30,6 +30,7 @@ int main(int argc, char **argv)
+ {
+     if (getenv("ISSUETEST")) { extern int issue_regression(void); mock_init(); return issue_regression(); }
+     if (getenv("CONQUESTTEST")) { extern int conquest_rotation_test(void); return conquest_rotation_test(); }
++    if (getenv("RUSHTEST")) { extern int opening_rush_test(void); return opening_rush_test(); }
+     if (getenv("CONVOYTEST")) { extern int vehicle_spacing_weapons_test(void); return vehicle_spacing_weapons_test(); }
+     if (getenv("CORNERTEST")) { extern int mockCornerFixture, foot_corner_regression(void); mockCornerFixture=1; return foot_corner_regression(); }
+     if (getenv("AIMTEST")) { extern int vehicle_aim_regression(void); return vehicle_aim_regression(); }
+@@ -41,6 +42,7 @@ int main(int argc, char **argv)
+     double seconds = argc > 1 ? atof(argv[1]) : 300;
+     if (argc > 2) g_cfg.navBuild = atoi(argv[2]);
+     if (argc > 3) rng = (uint32_t)atoi(argv[3]);
++    g_cfg.openingRush = getenv("EVEN") == NULL;
+     quiet = getenv("QUIET") != NULL;
+     g_cfg.verbose = getenv("VERBOSE") != NULL;
+     if (getenv("LEGACY_FOOT_JOIN")) g_cfg.verifyFootRoutes = 0;
+diff --git a/runtime/bots.c b/runtime/bots.c
+index 9e3afa0..7ea3af8 100644
+--- a/runtime/bots.c
++++ b/runtime/bots.c
+@@ -807,6 +807,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
+ static int cp_capturable(const CapturePoint *cp) { return !cp->locked; }   /* locked = the two main bases */
+ static int cp_recent_loss(int team, int f, double now) { return now - g_cpLostAt[team][f] < 120; }
+ 
++/* Arizona: divide n bots over the first `groups` flags of `order`: weights 1, 1/2, 1/3, ... and at least one each.
++   8 bots over 4 flags: 4 2 1 1; 15 over 4: 7 4 2 2; 8 over 3: 4 2 2. The shares add up to n. */
++static void opening_shares(int n, int groups, const int *order, int *cap)
++{
++    float total = 0; int left = n - groups, given[MAX_CPS];
++    for (int k = 0; k < groups; k++) { total += 1.0f / (k + 1); given[k] = 1; }
++    while (left > 0) {   /* the next bot goes where the share is furthest behind; the nearer flag wins a tie */
++        int best = 0; float lag = -1e30f;
++        for (int k = 0; k < groups; k++) { float v = n / (total * (k + 1)) - given[k]; if (v > lag + 1e-4f) { lag = v; best = k; } }
++        given[best]++; left--;
++    }
++    for (int k = 0; k < groups; k++) cap[order[k]] = given[k];
++}
++
+ static void assign(Bot *b, int f, int role, double now)
+ {
+     if (b->aFlag != f || b->aRole != role) {
+@@ -986,6 +1000,13 @@ static void director_update(double now)
+         int active[MAX_CPS] = {0}; for (int k = 0; k < groups; k++) active[hostile[k]] = 1;
+         int counts[MAX_CPS] = {0}, guards[MAX_CPS] = {0}; unsigned char used[MAX_BOTS] = {0};
+         int share = groups ? (nu + groups - 1) / groups + 1 : nu;
++        /* Arizona: the opening rush. While two or more flags are still neutral, most of the team runs to the nearest
++           flag, fewer to the next and so on. Afterwards every active flag gets the usual even share. */
++        int cap[MAX_CPS], neutral = 0;
++        for (int f = 0; f < MAX_CPS; f++) cap[f] = share;
++        for (int k = 0; k < nh; k++) neutral += g_world.cps[hostile[k]].owner == 0 && !g_world.cps[hostile[k]].isObj;
++        int opening = g_cfg.openingRush && groups > 1 && neutral > 1;
++        if (opening) opening_shares(nu, groups, hostile, cap);
+ 
+         /* 1. defend owned flags that are being taken: nearest bots, about one more than the attackers */
+         int defenceOrder[MAX_CPS], priority[MAX_CPS], nd=0, liveCount=0;
+@@ -1079,8 +1100,8 @@ static void director_update(double now)
+                    which BC2 leaves at 0 while a NEUTRAL flag is taken, so bots walked off half-captured flags. */
+                 int capturing = cp->attacker == team || g_cpEnemyNear[team][f] > 0 || now - g_cpProgAt[f] < 15;
+                 int keep = b->aArrivedAt ? (capturing || now - b->aArrivedAt < 60) : now - b->aProgressAt < 45;
+-                if (b->aArrivedAt && counts[f] >= share && capturing) keep = 2;   /* already on it: never pulled off by the share */
+-                if ((counts[f] < share || keep == 2) && (nh == 1 || keep)) { used[k] = 1; counts[f]++; }
++                if (b->aArrivedAt && counts[f] >= cap[f] && capturing) keep = 2;   /* already on it: never pulled off by the share */
++                if ((counts[f] < cap[f] || keep == 2) && (nh == 1 || keep)) { used[k] = 1; counts[f]++; }
+             } else if (!nh && b->aRole == OBJ_PATROL && cp->owner == team) {
+                 if (dist2d(upos[k], cp->pos) < cp->radius + 10) { if (!b->aArrivedAt) b->aArrivedAt = now; if (now - b->aArrivedAt < 8) { used[k] = 1; counts[f]++; } }
+                 else { b->aArrivedAt = 0; used[k] = 1; counts[f]++; }
+@@ -1096,10 +1117,10 @@ static void director_update(double now)
+             for (int f = 0; f < nf; f++) {
+                 CapturePoint *cp = &g_world.cps[f];
+                 if (!cp_capturable(cp)) continue;
+-                if ((nh && !active[f]) || b->avoidCp == f || (candidates > 1 && f == prev && b->aRole == OBJ_ATTACK) || (uncovered && counts[f]) || (nh && counts[f] >= share)) continue;
++                if ((nh && !active[f]) || b->avoidCp == f || (candidates > 1 && f == prev && b->aRole == OBJ_ATTACK) || (uncovered && counts[f]) || (nh && counts[f] >= cap[f])) continue;
+                 if (!nh && cp->owner != team) continue;
+                 int retake = nh && cp_recent_loss(team, f, now);
+-                float v = dist2d(upos[k], cp->pos) + counts[f] * (retake ? 700.0f : 1400.0f);
++                float v = dist2d(upos[k], cp->pos) + (opening ? 1400.0f * counts[f] / cap[f] : counts[f] * (retake ? 700.0f : 1400.0f));
+                 if (nh && g_cpEnemyNear[team][f]) v -= 350;
+                 if (nh && cp->owner == 0) v -= 250;
+                 if (retake) v -= 600;
+@@ -1131,6 +1152,32 @@ static void director_update(double now)
+ }
+ 
+ #ifdef PHX_HARNESS
++/* Arizona: the opening shares, then the handover to even shares once the flags are taken. */
++int opening_rush_test(void)
++{
++    static const int nb[] = {8, 8, 15, 12, 4, 3, 16, 1}, nf[] = {4, 3, 4, 4, 3, 3, 5, 3}, gs[] = {2, 2, 4, 3, 2, 2, 4, 2};
++    int bad = 0;
++    for (int t = 0; t < 8; t++) for (int rush = 1; rush >= 0; rush--) {
++        memset(g_bots, 0, sizeof g_bots); memset(g_world.cps, 0, sizeof g_world.cps);
++        g_cfg.openingRush = rush; g_cfg.groupSize = gs[t]; g_cfg.guardEvery = 0; g_world.cpCount = nf[t];
++        for (int f = 0; f < nf[t]; f++) { CapturePoint *cp = &g_world.cps[f]; cp->entity = f + 1; cp->radius = 12; cp->pos[0] = 100 + f * 80; }
++        for (int i = 0; i < nb[t]; i++) { Bot *b = &g_bots[i]; b->used = 1; b->team = 1; b->state = BS_ALIVE; b->aFlag = -1; b->avoidCp = -1; }
++        double now = 1000 * (t * 2 + rush + 1); int first[MAX_CPS] = {0}, later[MAX_CPS] = {0}, sum = 0, moved = 0, was[MAX_BOTS];
++        director_update(now);
++        for (int i = 0; i < nb[t]; i++) { was[i] = g_bots[i].aFlag; if (was[i] >= 0) { first[was[i]]++; sum++; } }
++        for (int s = 1; s < 20; s++) director_update(now + s);   /* nobody may be shuffled around on the way */
++        for (int i = 0; i < nb[t]; i++) { moved += g_bots[i].aFlag != was[i]; }
++        g_world.cps[0].owner = 1; director_update(now + 20);
++        for (int i = 0; i < nb[t]; i++) if (g_bots[i].aFlag >= 0) later[g_bots[i].aFlag]++;
++        printf("%2d bots %d flags %s:", nb[t], nf[t], rush ? "rush" : "even");
++        for (int f = 0; f < nf[t]; f++) printf(" %d", first[f]);
++        printf("  | nearest taken:"); for (int f = 0; f < nf[t]; f++) printf(" %d", later[f]);
++        printf("  moved %d\n", moved);
++        if (sum != nb[t] || moved || later[0]) bad = 1;
++        if (rush) for (int f = 1; f < nf[t]; f++) if (first[f] > first[f-1]) bad = 1;
++    }
++    puts(bad ? "Opening rush FAILED" : "Opening rush passed."); return bad;
++}
+ /* Exercise the director through ownership and attacker changes on the same flags. */
+ int conquest_rotation_test(void)
+ {
+diff --git a/runtime/engine.c b/runtime/engine.c
+index e9d4298..2aaf238 100644
+--- a/runtime/engine.c
++++ b/runtime/engine.c
+@@ -381,7 +381,11 @@ static int code_write(uint32_t at, const unsigned char *b, unsigned n)
+ /* The stock scoring listener sends the native HUD death event (0x18) here.
+    Track its recipients during one death, including nested notifications. */
+ typedef void (TC *HudSend)(void *,unsigned,void *,unsigned);
++#if defined(__MINGW32__) && !defined(__clang__)   /* Arizona: MinGW gcc ignores the other spelling */
++static __thread PhxKillFeed *currentDeath;
++#else
+ static __declspec(thread) PhxKillFeed *currentDeath;
++#endif
+ static int killFeedInstalled;
+ static void TC observe_death_send(void *connection,unsigned type,void *event,unsigned immediate)
+ {
+diff --git a/runtime/phoenix_module.c b/runtime/phoenix_module.c
+index 5faf253..6ec6ba1 100644
+--- a/runtime/phoenix_module.c
++++ b/runtime/phoenix_module.c
+@@ -12,7 +12,7 @@
+ #include <math.h>
+ #include <wchar.h>
+ 
+-PhxConfig g_cfg = {15, 0, 6.0f, 2, 1, 2.5f, 5.0f, 1, 15, 1, 1.0f, 0, 1, 1, 1, 1, 1, 0, 0, 4, 0, 2, 30.0f, 2, 1, 1, 1.2f, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1};
++PhxConfig g_cfg = {15, 0, 6.0f, 2, 1, 2.5f, 5.0f, 1, 15, 1, 1.0f, 0, 1, 1, 1, 1, 1, 0, 0, 4, 0, 2, 30.0f, 2, 1, 1, 1.2f, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, .openingRush = 1};
+ WCHAR g_rootDir[1024];
+ static HMODULE g_module;
+ static HANDLE g_logFile = INVALID_HANDLE_VALUE;
+@@ -170,6 +170,7 @@ static void load_config(void)
+         else if (!_stricmp(k, "FollowHuman")) g_cfg.followHuman = x != 0;
+         else if (!_stricmp(k, "RealSquads")) g_cfg.realSquads = x != 0;
+         else if (!_stricmp(k, "GroupSize")) g_cfg.groupSize = (int)fmaxf(1, fminf(16, x));
++        else if (!_stricmp(k, "OpeningRush")) g_cfg.openingRush = x != 0;
+         else if (!_stricmp(k, "GuardEvery")) g_cfg.guardEvery = (int)fmaxf(-1, fminf(32, x));
+         else if (!_stricmp(k, "Vehicles")) g_cfg.vehicles = (int)fmaxf(0, fminf(2, x));
+         else if (!_stricmp(k, "Learning")) g_cfg.learn = x != 0;
+@@ -495,6 +496,7 @@ __declspec(dllexport) DWORD WINAPI PhoenixStart(void *parameter)
+     WCHAR *slash = wcsrchr(g_rootDir, L'\\'); if (slash) *slash = 0;
+     slash = wcsrchr(g_rootDir, L'\\'); if (slash) *slash = 0;
+     rt_log("Project Phoenix BC2 %s bot runtime - server executable SHA256 matched", PHX_VERSION);
++    rt_log("Arizona, the Claude/Magoo tag team version: a changed copy of Project Phoenix 3.1.1 by sumemailadress-eng, not made or supported by its author");
+     char why[64];
+     if (!eng_verify(why, sizeof why)) { rt_log("RESULT FAILED code fingerprint mismatch: %s", why); InterlockedExchange(&g_failed, 1); return 14; }
+     rt_log("engine: %u native fingerprints verified, module base 0x%08lx", 22u, (unsigned long)g_engine.base);
+diff --git a/runtime/rt.h b/runtime/rt.h
+index 14ede42..347391f 100644
+--- a/runtime/rt.h
++++ b/runtime/rt.h
+@@ -4,7 +4,7 @@
+ #include "engine.h"
+ #include "bc2_observe.h"
+ 
+-#define PHX_VERSION "3.1.1"
++#define PHX_VERSION "3.1.1-arizona1"
+ #define MAX_BOTS 48
+ #define MAX_CPS 16
+ #define MAX_SPAWNS 64
+@@ -57,6 +57,7 @@ typedef struct PhxConfig {
+     int randomRanks, botChat;
+     int hardcore;
+     char primaryLimits[256];
++    int openingRush;        /* Arizona: 1 = most bots to the nearest flag while flags are neutral */
+ } PhxConfig;
+ extern PhxConfig g_cfg;
+ 

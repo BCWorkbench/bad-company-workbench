@@ -7,6 +7,7 @@ import os
 import random
 import re
 import threading
+import time
 
 try:
     import tkinter as tk
@@ -17,12 +18,13 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import phoenix, privmatch, research, updater
+from . import phoenix, privmatch, research, testscript, updater
 
 TITLE = 'Bad Company Workbench'
-HEALTH = ('Normal', 'Test mode 1', 'Test mode 2')       # DICE's god and "Jesus" modes; which is which is not known yet
+HEALTH = ('Normal', 'Jesus mode', 'God mode')            # DICE's names. Jesus: hits hurt but never kill; god: no damage
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
+GAME_START = 40                                          # seconds the game needs to get from its start into a match
 
 
 class MatchWindow(object):
@@ -34,6 +36,10 @@ class MatchWindow(object):
         self.servers, self.rows, self.match = [], {}, None
         self.known = {}                                       # server folder: maps the bots have learned
         self.asked = set()                                    # maps already asked about (or learned just now)
+        self.maps_tried = False
+        self.runner = None                                    # the test script that is playing (testscript.Runner)
+        self.learn_only = self.fetching = False
+        self.script_error, self.resume = None, None
         self.searching = False
         self.preparing = False
         self.d = d = tk.Toplevel(app.root)
@@ -55,9 +61,9 @@ class MatchWindow(object):
         bottom = ttk.Frame(f, padding=(0, 10, 0, 0))
         bottom.pack(side='bottom', fill='x')
         self.status = tk.StringVar(value='')
-        self.btn_play = ttk.Button(bottom, text='Play', command=self.play)
+        self.btn_play = ttk.Button(bottom, text='Play', command=self.play_clicked)
         self.btn_play.pack(side='right')
-        self.btn_stop = ttk.Button(bottom, text='Stop', command=self.stop)
+        self.btn_stop = ttk.Button(bottom, text='Stop', command=self.stop_clicked)
         self.btn_stop.pack(side='right', padx=(0, 6))
         self.btn_stop.state(['disabled'])
         self.btn_adv = ttk.Button(bottom, text='Advanced...', command=self.toggle_advanced)
@@ -82,6 +88,7 @@ class MatchWindow(object):
         ttk.Label(opts, text='Skill:').pack(side='left', padx=(12, 2))
         ttk.Combobox(opts, textvariable=self.px_diff, values=phoenix.DIFFICULTY, width=8, state='readonly'
                      ).pack(side='left')
+        ttk.Button(opts, text='Tune...', width=8, command=lambda: TunerWindow(self)).pack(side='left', padx=(6, 0))
         self.unlock = tk.BooleanVar(value=pm.get('unlock_all', True))
         ttk.Checkbutton(opts, text='Unlock everything', variable=self.unlock).pack(side='left', padx=(16, 0))
 
@@ -107,7 +114,7 @@ class MatchWindow(object):
         self.app._add_scrollbars(box, tv)
         box.pack(fill='both', expand=True)
         tv.bind('<<TreeviewSelect>>', self.on_select)
-        tv.bind('<Double-1>', lambda e: self.play() if self.chosen() and tv.identify_row(e.y) == tv.selection()[0]
+        tv.bind('<Double-1>', lambda e: self.play_clicked() if self.chosen() and tv.identify_row(e.y) == tv.selection()[0]
                 else None)
         # shown only when there is no server yet
         self.setup = ttk.Frame(f, padding=(0, 8))
@@ -172,6 +179,12 @@ class MatchWindow(object):
         r4.grid(row=6, column=1, columnspan=2, sticky='w', padx=4)
         self.join = tk.BooleanVar(value=self.pm.get('join', False))
         ttk.Checkbutton(r4, text='Go straight into the match (new, not tried yet)', variable=self.join).pack(side='left')
+        self.px_orig = tk.BooleanVar(value=self.pm.get('phoenix_original', False))
+        r5 = ttk.Frame(a)
+        r5.grid(row=7, column=1, columnspan=2, sticky='w', padx=4)
+        ttk.Checkbutton(r5, text="Use the original Project Phoenix bots instead of Arizona", variable=self.px_orig
+                        ).pack(side='left')
+        ttk.Button(a, text='Test Script...', command=lambda: ScriptWindow(self)).grid(row=7, column=2, sticky='ew')
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
@@ -353,7 +366,7 @@ class MatchWindow(object):
         elif m['mode'] != 'CONQUEST':
             self.note.set('Bots by Project Phoenix. They fully support only Conquest so far.')
         else:
-            self.note.set('Bots by Project Phoenix. %s If the game pulls you back while you move, use fewer bots.' % (
+            self.note.set('Bots by Arizona, our version of Project Phoenix. %s If the game pulls you back while you move, use fewer bots.' % (
                 'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
                 'minutes, once.'))
 
@@ -363,41 +376,63 @@ class MatchWindow(object):
         return m['level'].lower() in self.known[s['dir']]
 
     # -------------------------------------------------------------- playing
+    def play_clicked(self):
+        if not self.runner:
+            self.play()
+
+    def stop_clicked(self):
+        if self.runner:
+            self.runner.finish('stopped by you')
+        else:
+            self.stop()
+
+    def tell(self, text):
+        """Why a match cannot start: a message box, or a line in the script's report."""
+        if self.runner:
+            self.script_error = text
+        else:
+            messagebox.showinfo(TITLE, text, parent=self.d)
+
     def play(self):
+        self.resume = None
         c = self.chosen()
         if not c or self.match:
             return
         s, m = c
-        if not m['client']:
-            messagebox.showinfo(TITLE, "Your game does not have this map, so it could not join. It comes with Napisal's "
-                                'client pack (Advanced, File Library).', parent=self.d)
+        if not m['client'] and not self.learn_only:
+            self.tell("Your game does not have this map, so it could not join. It comes with Napisal's "
+                                'client pack (Advanced, File Library).')
             return
         if not self.mase:
-            messagebox.showinfo(TITLE, 'The emulator (mase_bc2.exe) was not found. Get it from Advanced, File Library.',
-                                parent=self.d)
+            self.tell('The emulator (mase_bc2.exe) was not found. Get it from Advanced, File Library.')
             return
         hook = privmatch.find_zapeth_hook(os.path.dirname(self.mase), os.path.dirname(os.path.dirname(self.mase)),
                                           *[x['dir'] for x in self.servers])
         if not hook:
-            messagebox.showinfo(TITLE, 'The emulator\'s dinput8.dll (about 37 KB) was not found next to it.',
-                                parent=self.d)
+            self.tell('The emulator\'s dinput8.dll (about 37 KB) was not found next to it.')
             return
         player = self.player.get().strip()
         if not privmatch.valid_player(player):
-            messagebox.showinfo(TITLE, 'Type a player name first (top right): 3 to 16 letters or numbers, no spaces.',
-                                parent=self.d)
+            self.tell('Type a player name first (top right): 3 to 16 letters or numbers, no spaces.')
             return
         self.pm['login'] = self.password.get().strip()
         if not re.match(r'^[A-Za-z0-9_-]{3,16}$', self.pm['login']):
-            messagebox.showinfo(TITLE, 'The password (under Advanced) needs 3 to 16 letters or numbers, no spaces.',
-                                parent=self.d)
+            self.tell('The password (under Advanced) needs 3 to 16 letters or numbers, no spaces.')
             return
-        use_px = self.px_on.get() and not m['bots']
+        use_px = (self.px_on.get() or self.learn_only) and not m['bots']
         if use_px and not phoenix.installed(self.tools):
             self.get_phoenix()                                # comes back here when it is there
             return
+        if use_px and not phoenix.has_maps(phoenix.folder(self.tools)) and not self.maps_tried:
+            self.get_maps()                                   # comes back here either way
+            return
         learn = False
-        if use_px and not self.knows(s, m) and s['dir'] + m['level'] not in self.asked:
+        if self.runner:                                       # nobody is there to answer
+            learn = use_px and not self.knows(s, m)
+            if self.learn_only and not learn:
+                self.script_error = 'learned'
+                return
+        elif use_px and not self.knows(s, m) and s['dir'] + m['level'] not in self.asked:
             a = messagebox.askyesnocancel(
                 TITLE, 'The bots do not know %s yet. While they learn it, the match lags badly.\n\nLet them learn it '
                 'first? It takes about 4 minutes, only once for each map. Your match then starts by itself.\n\n'
@@ -411,7 +446,8 @@ class MatchWindow(object):
         self.pm.setdefault('programs', {})[s['dir']] = program
         self.pm.update({'player': player, 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
                         'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
-                        'phoenix_difficulty': diff, 'ammo': self.ammo.get(), 'instant': self.instant.get(),
+                        'phoenix_difficulty': diff, 'phoenix_original': self.px_orig.get(),
+                        'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'show_all': self.show.get() == ALL,
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,
                                  'rcon': s['rcon'][0]}})
@@ -422,7 +458,8 @@ class MatchWindow(object):
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
                                 health=HEALTH.index(self.health.get()), join=self.join.get(),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
-                                         'difficulty': diff, 'learn': learn} if use_px else None)
+                                         'difficulty': diff, 'learn': learn, 'original': self.px_orig.get(),
+                                         'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
         try:
@@ -435,7 +472,10 @@ class MatchWindow(object):
                     pass
             self.status.set('')
             self.app.log('Private Match: could not start: %s' % ex)
-            messagebox.showerror(TITLE, 'The match could not start:\n%s' % ex, parent=self.d)
+            if self.runner:
+                self.script_error = 'could not start: %s' % ex
+            else:
+                messagebox.showerror(TITLE, 'The match could not start:\n%s' % ex, parent=self.d)
             return
         self.match, self.preparing = match, learn
         self.btn_play.state(['disabled'])
@@ -459,7 +499,7 @@ class MatchWindow(object):
     def get_phoenix(self):
         if not messagebox.askyesno(
                 TITLE, 'The bots come from Project Phoenix, a separate free program for noncommercial use. Download '
-                'version %s (about 2 MB) from its author\'s GitHub page now?\n\n%s\n\nIt adds bots by loading itself into '
+                'version %s from its author\'s GitHub page now, with the maps the bots know already (about 8 MB)?\n\n%s\n\nIt adds bots by loading itself into '
                 'the running server, which some antivirus programs object to. Workbench only runs the version it was '
                 'made for.\n\nWith No you can still play: untick "Bots on both teams".'
                 % (phoenix.VERSION, phoenix.PAGE), parent=self.d):
@@ -467,7 +507,8 @@ class MatchWindow(object):
 
         def work():
             try:
-                return phoenix.install(self.tools, updater.download, lambda g, t: self.app._progress(g, t))
+                return phoenix.install(self.tools, updater.download, lambda g, t: self.app._progress(g, t),
+                                       log=lambda t: self.app.q.put(('log', t)))
             except Exception as ex:
                 return ex
 
@@ -481,10 +522,36 @@ class MatchWindow(object):
                                      parent=self.d if self.d.winfo_exists() else self.app.root)
                 return
             self.app.log('Private Match: Project Phoenix %s is in %s.' % (phoenix.VERSION, res))
+            self.known.clear()                                # some maps came with it
             if self.d.winfo_exists():
                 self.play()
         self.status.set('Getting the bots...')
         self.app._run('Downloading Project Phoenix...', work, done)
+
+    def get_maps(self):
+        self.maps_tried = self.fetching = True
+        path = phoenix.folder(self.tools)
+
+        def work():
+            try:
+                return phoenix.add_maps(path, updater.download, lambda g, t: self.app._progress(g, t))
+            except Exception as ex:
+                return ex
+
+        def done(res):
+            self.fetching = False
+            self.app.status_var.set('Ready')
+            if isinstance(res, Exception):
+                self.app.log('Private Match: the ready-made map data did not come (%s). The bots learn the maps '
+                             'themselves.' % res)
+            else:
+                self.app.log('Private Match: the bots now know more maps (%d files, from Project Phoenix 3.0).' % res)
+            self.known.clear()
+            if self.d.winfo_exists():
+                self.status.set('')
+                self.play()
+        self.status.set('Getting the maps the bots know already...')
+        self.app._run('Getting map data for the bots (5 MB)...', work, done)
 
     def watch(self):
         mt = self.match
@@ -498,10 +565,13 @@ class MatchWindow(object):
             if step == 'done':
                 self.known.clear()
                 self.stop()
+                if self.learn_only:
+                    self.script_error = 'learned'
+                    return
                 self.status.set('The bots know %s now. Starting your match...' % self.label)
                 if self.tv.exists(self.playing):              # in case another map was clicked meanwhile
                     self.tv.selection_set(self.playing)
-                self.d.after(2500, self.play)
+                self.resume = self.d.after(2500, self.play)
                 return
             self.status.set('Learning %s: %s' % (self.label, mt.phoenix_state if mt.phoenix_state.startswith('no bots') else
                                                  {'start': 'starting...', 'check': 'step 2 of 2, about 2 minutes'}.get(
@@ -529,12 +599,130 @@ class MatchWindow(object):
                             'Stopped. Your game is back as it was.')
 
     def close(self):
-        if self.match:
+        if self.match or self.runner:
             if not messagebox.askyesno(TITLE, 'Stop the match (server, emulator and game) and close?', parent=self.d):
                 return
+            if self.runner:
+                self.runner.finish('stopped by you')
             self.stop()
         self.app._pm_window = None
         self.d.destroy()
+
+    # -------------------------------------------------------------- test scripts (what testscript.Runner asks for)
+    def run_script(self, steps, say, finished):
+        self.kept = [(v, v.get()) for v in (self.show, self.px_on, self.px_bots, self.join)]
+        self.kept_pm = dict(self.pm)
+        self.show.set(ALL)
+        self.join.set(True)                                   # nobody has to click through the menus
+        self.fill()
+        self.runner = testscript.Runner(steps, self, say)
+        self.d.after(100, lambda: self._script_tick(finished))
+
+    def _script_tick(self, finished):
+        r = self.runner
+        if not r:
+            return
+        if not r.done:
+            try:
+                r.tick(time.time())
+            except Exception as ex:
+                r.finish('Workbench had a problem: %s' % ex)
+        if not r.done:
+            self.d.after(1000, lambda: self._script_tick(finished))
+            return
+        self.runner, self.learn_only, self.script_error = None, False, None
+        for v, was in self.kept:
+            v.set(was)
+        for k in ('level', 'server_dir', 'phoenix_default', 'phoenix_bots', 'join', 'show_all', 'tune'):
+            if k in self.kept_pm:
+                self.pm[k] = self.kept_pm[k]
+            else:
+                self.pm.pop(k, None)
+        self.app._save_settings()
+        self.fill()
+        finished(r)
+
+    def _script_start(self, level, learn):
+        self.script_error, self.learn_only = None, learn
+        rows = [(i, s, m) for i, (s, m) in self.rows.items() if m['level'].lower() == level.lower()]
+        rows.sort(key=lambda x: (not x[2]['client'], ORDER.get(x[1]['title'], 9)))
+        if not rows:
+            return 'none of your servers has this map'
+        if learn and rows[0][2]['bots']:
+            return 'this map has its own bots'
+        self.tv.selection_set(rows[0][0])
+        self.on_select()
+        self.seen_ready, self.said_bots = None, False
+        self.play()
+
+    def load(self, level):
+        return self._script_start(level, False)
+
+    def learn(self, level):
+        return self._script_start(level, True)
+
+    def exit(self):
+        if self.resume:
+            self.d.after_cancel(self.resume)
+            self.resume = None
+        if self.match:
+            self.stop()
+
+    def bots(self, n):
+        self.px_on.set(n > 0)
+        if n:
+            self.px_bots.set(str(n))
+
+    def tune(self, key, value):
+        self.pm['tune'] = dict(self.pm.get('tune') or {}, **{str(key): value})
+
+    def notes(self):
+        return self.match.bot_report() if self.match and not self.learn_only and not self.preparing else []
+
+    def maps(self):
+        """Every normal map the bots do not know yet, Conquest first."""
+        out = [m for s in self.servers if s['title'] == 'Normal maps' for m in s['maps']
+               if not m['bots'] and not self.knows(s, m)]
+        return [m['level'] for m in sorted(out, key=lambda m: (m['mode'] != 'CONQUEST', m['mode'], m['name']))]
+
+    def state(self):
+        if self.script_error:
+            return 'stopped' if self.script_error == 'learned' else 'failed: ' + self.script_error
+        mt = self.match
+        if not mt:
+            return 'starting' if self.resume or self.fetching else 'failed: the match ended by itself'
+        what = ['the emulator', 'the server', 'the game']
+        for i, p in enumerate(mt.procs[:3]):
+            code = p.poll()
+            if code is None or (i == 2 and privmatch.GAME_EXE.lower() in privmatch._programs()):
+                continue
+            after = ' after %d seconds' % (time.time() - self.seen_ready) if self.seen_ready else ' while the map was loading'
+            return 'failed: %s %s%s' % (what[i], 'closed' if code == 0 else 'crashed (code %08X)' % (code & 0xffffffff),
+                                        after)
+        if self.preparing:
+            return 'failed: ' + mt.phoenix_state if mt.phoenix_state.startswith('no bots') else 'learning'
+        if not self.seen_ready:
+            if time.time() - mt.started < GAME_START or not privmatch.server_ready(mt.server['instance'], mt.started):
+                return 'starting'
+            self.seen_ready = time.time()
+        if mt.phoenix_state.startswith('no bots') and not self.said_bots:
+            self.said_bots = True
+            self.runner.say('%s: %s' % (mt.level, mt.phoenix_state))
+        return 'running'
+
+    def admin(self, *words):
+        """Sends one command to the server's admin port. None, or why it did not work."""
+        port, password = self.match.server['rcon'] if self.match else (0, '')
+        try:
+            c = privmatch.Rcon('127.0.0.1', port, 2.0)
+            try:
+                c.login(password)
+                out = c.cmd(*words)
+            finally:
+                c.close()
+        except (IOError, OSError, privmatch.MatchError):
+            return "the server's admin port did not answer"
+        return None if out and out[0] == 'OK' else 'the server said %s' % (out[0] if out else 'nothing')
 
     # -------------------------------------------------------------- the server download
     def download_server(self):
@@ -588,3 +776,241 @@ class MatchWindow(object):
         if phoenix.sha256(rar) != full['sha256']:
             os.remove(rar)
             raise privmatch.MatchError('The download is not the file Workbench knows, so it was deleted.')
+
+
+class ScriptWindow(object):
+    """Write, open and play a test script (testscript.py)."""
+
+    def __init__(self, mw):
+        self.mw = mw
+        old = getattr(mw, 'script_window', None)
+        if old and old.d.winfo_exists():
+            old.d.lift()
+            return
+        mw.script_window = self
+        self.d = d = tk.Toplevel(mw.d)
+        d.title('Test Script - Private Match')
+        d.transient(mw.d)
+        d.geometry('660x%d' % min(640, d.winfo_screenheight() - 120))
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text='Plays maps one after another and reports whether the game or the server closed: a quick way to '
+                          'test a mod. Uses the format of DICE\'s own test scripts.', wraplength=620, justify='left'
+                  ).pack(anchor='w')
+        self.ready = [('Example: two maps', testscript.EXAMPLE), ('Teach the bots every map', testscript.LEARN_ALL),
+                      ('Compare two bot tunings', testscript.COMPARE)]
+        seen = set()
+        for s in mw.servers:
+            for n, t in sorted(testscript.dice_scripts(os.path.join(s['dir'], 'dist', 'linux', 'config.zz')).items()):
+                if n not in seen:
+                    seen.add(n)
+                    self.ready.append(('DICE: ' + n, t))
+        row = ttk.Frame(f)
+        row.pack(fill='x', pady=(8, 4))
+        ttk.Label(row, text='Script:').pack(side='left')
+        self.pick = ttk.Combobox(row, values=[n for n, _t in self.ready], state='readonly', width=30)
+        self.pick.pack(side='left', padx=4)
+        self.pick.bind('<<ComboboxSelected>>', lambda e: self.put(self.ready[self.pick.current()][1]))
+        ttk.Button(row, text='Open...', command=self.open).pack(side='left')
+        ttk.Button(row, text='Save As...', command=self.save).pack(side='left', padx=(4, 0))
+        bottom = ttk.Frame(f)
+        bottom.pack(side='bottom', fill='x', pady=(8, 0))
+        self.btn = ttk.Button(bottom, text='Run', command=self.run)
+        self.btn.pack(side='right')
+        self.status = tk.StringVar(value='')
+        ttk.Label(bottom, textvariable=self.status, wraplength=520, justify='left').pack(side='left')
+        colors = {}
+        try:
+            colors = {'bg': mw.app.logbox.cget('bg'), 'fg': mw.app.logbox.cget('fg')}
+        except Exception:
+            pass
+        self.log = tk.Text(f, height=9, wrap='word', font=('Consolas', 9), state='disabled', **colors)
+        self.log.pack(side='bottom', fill='x')
+        ttk.Label(f, text='What happened:').pack(side='bottom', anchor='w', pady=(6, 2))
+        self.text = tk.Text(f, wrap='none', undo=True, font=('Consolas', 10), insertbackground=colors.get('fg', 'black'),
+                            **colors)
+        self.text.pack(fill='both', expand=True)
+        self.pick.current(0)
+        self.put(mw.pm.get('script') or testscript.EXAMPLE)
+        if mw.pm.get('script'):
+            self.pick.set('')
+        d.protocol('WM_DELETE_WINDOW', self.close)
+
+    def put(self, text):
+        self.text.delete('1.0', 'end')
+        self.text.insert('1.0', text)
+
+    def open(self):
+        p = filedialog.askopenfilename(title='Open a test script', parent=self.d,
+                                       filetypes=[('Text files', '*.txt'), ('All files', '*.*')])
+        if p:
+            try:
+                with open(p, 'rb') as fh:
+                    self.put(fh.read(1 << 20).decode('utf-8', 'replace').replace('\r', ''))
+                self.pick.set('')
+            except (IOError, OSError) as ex:
+                messagebox.showerror(TITLE, 'The file could not be opened:\n%s' % ex, parent=self.d)
+
+    def save(self):
+        p = filedialog.asksaveasfilename(title='Save the test script', parent=self.d, defaultextension='.txt',
+                                         filetypes=[('Text files', '*.txt')])
+        if p:
+            try:
+                with open(p, 'wb') as fh:
+                    fh.write(self.text.get('1.0', 'end-1c').encode('utf-8'))
+            except (IOError, OSError) as ex:
+                messagebox.showerror(TITLE, 'The file could not be saved:\n%s' % ex, parent=self.d)
+
+    def say(self, line):
+        line = time.strftime('%H:%M:%S  ') + line
+        self.lines.append(line)
+        self.mw.app.log('Test script: ' + line[10:])
+        if self.d.winfo_exists():
+            self.log.configure(state='normal')
+            self.log.insert('end', line + '\n')
+            self.log.see('end')
+            self.log.configure(state='disabled')
+
+    def run(self):
+        mw = self.mw
+        if mw.runner:
+            mw.stop_clicked()
+            return
+        if mw.match or mw.resume or mw.fetching:
+            messagebox.showinfo(TITLE, 'Stop the match first.', parent=self.d)
+            return
+        text = self.text.get('1.0', 'end-1c')
+        try:
+            steps, notes = testscript.parse(text)
+        except testscript.ScriptError as ex:
+            messagebox.showinfo(TITLE, str(ex), parent=self.d)
+            return
+        needs = mw.px_on.get() or any(c == 'learn' or (c == 'bots' and v) for _n, c, v in steps)
+        if needs and not phoenix.installed(mw.tools):
+            messagebox.showinfo(TITLE, 'The bots are not on this PC yet. Press Play on any map once, so Workbench can get '
+                                       'them, then run the script.', parent=self.d)
+            return
+        mw.pm['script'] = text
+        self.lines = []
+        self.log.configure(state='normal')
+        self.log.delete('1.0', 'end')
+        self.log.configure(state='disabled')
+        for n in notes:
+            self.say(n)
+        n = sum(1 for _n, c, _v in steps if c == 'load')
+        if n:
+            self.say('%d map%s, at least %d minutes.' % (n, '' if n == 1 else 's', (testscript.seconds(steps) + 45 * n) // 60 + 1))
+        self.btn.configure(text='Stop')
+        self.status.set('Running. The game opens and closes by itself; leave it alone, or press Stop.')
+        mw.run_script(steps, self.say, self.finished)
+
+    def finished(self, runner):
+        self.say(runner.summary())
+        d = os.path.join(os.path.dirname(self.mw.tools), 'test reports')
+        p = os.path.join(d, time.strftime('%Y-%m-%d %H%M%S') + '.txt')
+        try:
+            if not os.path.isdir(d):
+                os.makedirs(d)
+            with open(p, 'wb') as fh:
+                fh.write('\r\n'.join(self.lines).replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8'))
+        except (IOError, OSError) as ex:
+            self.mw.app.log('Test script: the report could not be saved: %s' % ex)
+            p = None
+        if self.d.winfo_exists():
+            self.btn.configure(text='Run')
+            self.status.set('Done.' + (' Report: %s' % p if p else ''))
+
+    def close(self):
+        if self.mw.runner:
+            messagebox.showinfo(TITLE, 'The script is still running. Press Stop first.', parent=self.d)
+            return
+        self.d.destroy()
+
+
+class TunerWindow(object):
+    """The Bot Tuner: the bots' own settings (phoenix.TUNE), used from the next match on."""
+
+    def __init__(self, mw):
+        self.mw = mw
+        old = getattr(mw, 'tuner_window', None)
+        if old and old.d.winfo_exists():
+            old.d.lift()
+            return
+        mw.tuner_window = self
+        self.d = d = tk.Toplevel(mw.d)
+        d.title('Bot Tuner - Private Match')
+        d.transient(mw.d)
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        row = ttk.Frame(f)
+        row.pack(fill='x')
+        ttk.Label(row, text='Start from:').pack(side='left')
+        for name, values in phoenix.PRESETS:
+            ttk.Button(row, text=name, command=lambda v=values: self.show(phoenix.tuning(v))).pack(side='left', padx=(4, 0))
+        self.vars, groups = {}, {}
+        for t in phoenix.TUNE:
+            key, group, text = t[:3]
+            if group not in groups:
+                groups[group] = g = ttk.LabelFrame(f, text=group, padding=8)
+                g.pack(fill='x', pady=(8, 0))
+                g.columnconfigure(1, weight=1)
+            g = groups[group]
+            n = g.grid_size()[1]
+            if isinstance(t[4], tuple):
+                v = tk.StringVar()
+                ttk.Label(g, text=text).grid(row=n, column=0, sticky='w', pady=1)
+                ttk.Combobox(g, textvariable=v, values=[c[1] for c in t[4]], state='readonly', width=20
+                             ).grid(row=n, column=1, sticky='e')
+            elif t[5] == 1:
+                v = tk.BooleanVar()
+                ttk.Checkbutton(g, text=text, variable=v).grid(row=n, column=0, columnspan=2, sticky='w')
+            else:
+                v = tk.DoubleVar()
+                shown = tk.StringVar()
+                ttk.Label(g, text=text).grid(row=n, column=0, sticky='w', pady=1)
+                right = ttk.Frame(g)
+                right.grid(row=n, column=1, sticky='e')
+                ttk.Scale(right, variable=v, from_=t[4], to=t[5], length=170).pack(side='left')
+                ttk.Label(right, textvariable=shown, width=5, anchor='e').pack(side='left')
+                v.trace('w', lambda *_a, v=v, shown=shown, t=t: shown.set(self.fmt(t, v.get())))
+            self.vars[key] = v
+        ttk.Label(f, text='How good they are overall is "Skill" in the Private Match window.', style='Hint.TLabel'
+                  ).pack(anchor='w', pady=(8, 0))
+        bottom = ttk.Frame(f)
+        bottom.pack(fill='x', pady=(8, 0))
+        ttk.Button(bottom, text='Cancel', command=d.destroy).pack(side='right')
+        ttk.Button(bottom, text='Save', command=self.save).pack(side='right', padx=(0, 6))
+        self.show(phoenix.tuning(mw.pm.get('tune')))
+
+    @staticmethod
+    def snap(t, x):
+        x = round((x - t[4]) / t[6]) * t[6] + t[4]
+        return round(x, 2) if isinstance(t[3], float) else int(round(x))
+
+    def fmt(self, t, x):
+        return ('%.1f' if isinstance(t[3], float) else '%d') % self.snap(t, x)
+
+    def show(self, values):
+        for t in phoenix.TUNE:
+            v = values[t[0]]
+            self.vars[t[0]].set(dict(t[4])[v] if isinstance(t[4], tuple) else v)
+
+    def values(self):
+        out = {}
+        for t in phoenix.TUNE:
+            x = self.vars[t[0]].get()
+            out[t[0]] = [c[0] for c in t[4] if c[1] == x][0] if isinstance(t[4], tuple) else \
+                int(bool(x)) if t[5] == 1 else self.snap(t, x)
+        return out
+
+    def save(self):
+        if self.mw.runner:
+            messagebox.showinfo(TITLE, 'A test script is running. Stop it first.', parent=self.d)
+            return
+        usual, now = phoenix.tuning(None), self.values()
+        self.mw.pm['tune'] = dict((k, v) for k, v in now.items() if v != usual[k])
+        self.mw.app._save_settings()
+        self.mw.status.set('The bots are tuned. It counts from the next match on.' if self.mw.match else
+                           'The bots are tuned.' if self.mw.pm['tune'] else 'The bots are back to their usual settings.')
+        self.d.destroy()

@@ -40,6 +40,7 @@ jobs:
           New-Item -ItemType Directory -Force "pyzip/$py/fbwb" | Out-Null
           Copy-Item BCWorkbench.pyw, README.txt, CHANGELOG.md, FEATURES.md, LICENSE "pyzip/$py/"
           Copy-Item fbwb/*.py, fbwb/icon.ico "pyzip/$py/fbwb/"
+          Copy-Item -Recurse fbwb/arizona "pyzip/$py/fbwb/arizona"
           Compress-Archive -Force -Path "pyzip/$py" -DestinationPath "dist/Bad_Company_Workbench_${ver}.zip"
           "PYZIP=Bad_Company_Workbench_${ver}.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Check the publish script

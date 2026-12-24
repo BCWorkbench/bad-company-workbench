@@ -1,9 +1,10 @@
 """Project Phoenix bots for Private Match: named bots on both teams, on a normal Bad Company 2 server.
 
-Phoenix (by sumemailadress-eng, PolyForm Noncommercial licence) is its own program. Workbench does not contain any
-of it: it is downloaded from the author's GitHub page when the user asks for it, one tested version, and its two
-program files are compared with known checksums every time before they are started. PhoenixAttach.exe loads the
-bots into the running server; no game file is changed.
+Phoenix (by sumemailadress-eng, PolyForm Noncommercial licence) is its own program, downloaded from the author's GitHub
+page when the user asks for it, one tested version. The folder arizona holds "Arizona", our changed copy of its PhoenixBC2.dll
+(see README.txt there; same licence), which is used instead of the original unless the user prefers that one. The two
+program files are compared with known checksums every time before they are started. PhoenixAttach.exe loads the bots
+into the running server; no game file is changed.
 """
 import hashlib
 import os
@@ -18,12 +19,42 @@ COMMIT = '448d09892cda85f621e6edece56b6c8789bb2bf5'
 PAGE = 'https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix'
 URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zip/' + COMMIT
 # The programs Workbench starts must be exactly these
-FILES = {'PhoenixAttach.exe': 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e',
-         'PhoenixBC2.dll': '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'}
+ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
+ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
+ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
+ARIZONA_SHA256 = '500e2edd05f8a6df6900a1f10522d4f227cb04276c8e986f74e6eaa1652c4249'
+ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
+# The author's 3.0 release comes with maps the bots have learned already; the source code above has only the routes
+MAPS_URL = PAGE + '/releases/download/3.0/Project-Phoenix-BC2-3.0.zip'
+MAPS_SHA256 = '63664ac5ca903ebc8068c8b2e5dd82136a44dff4068167728d5aee2b6a8c1aa2'
 # The one server program Phoenix works with (R34); it checks this itself too
 SERVER_SHA256 = 'ca8169fa03a29e02af1bf8db8770ab0e68f13a95b010c52eca23733068298347'
 LEARNED = re.compile(r'nav: vehicle scan (done|loaded)')
 DIFFICULTY = ('Easy', 'Normal', 'Hard')
+# What the Bot Tuner changes in phoenix.ini: (key, group, text, usual value, lowest, highest, step). With a tuple instead
+# of the range: the choices, (value, text). The ranges are Phoenix's own or narrower.
+TUNE = (
+    ('AimError', 'Fighting', 'Aim: how far they miss (lower = sharper)', 1.0, 0.3, 3.0, 0.1),
+    ('BotDamage', 'Fighting', 'Damage they do to you (1 = like a player)', 1.2, 0.5, 3.0, 0.1),
+    ('Grenades', 'Fighting', 'Throw grenades', 1, 0, 1, 1),
+    ('Equipment', 'Fighting', 'Use gadgets (rockets, medkits, mines)', 1, 0, 1, 1),
+    ('UnlockAll', 'Fighting', 'Have every weapon', 1, 0, 1, 1),
+    ('StationaryWeapons', 'Fighting', 'Use mounted guns', 1, 0, 1, 1),
+    ('OpeningRush', 'Teamwork', 'Opening rush: most to the nearest flag (Arizona only)', 1, 0, 1, 1),
+    ('GuardEvery', 'Teamwork', 'Guards on flags they hold', 0, ((-1, 'None'), (0, 'As needed'), (4, '1 in 4 bots'), (2, 'Half the team'))),
+    ('Revive', 'Teamwork', 'Medics revive you', 1, 0, 1, 1),
+    ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 6, 1, 30, 1),
+    ('FrozenRespawn', 'Teamwork', 'Seconds until a stuck bot is sent back', 30, 10, 120, 5),
+    ('BotChat', 'Teamwork', 'Chat', 1, ((0, 'Off'), (1, 'Callouts and thanks'), (2, 'Banter too'))),
+    ('Vehicles', 'Vehicles', 'Tanks and cars', 2, ((0, 'Never'), (1, 'Passengers only'), (2, 'Drive too'))),
+    ('Helicopters', 'Vehicles', 'Fly helicopters', 1, 0, 1, 1),
+    ('Boats', 'Vehicles', 'Drive boats', 1, 0, 1, 1),
+)
+PRESETS = (('Usual', {}),
+           ('Easygoing', {'AimError': 2.0, 'BotDamage': 0.8, 'RespawnDelay': 12}),
+           ('Tough', {'AimError': 0.6, 'BotDamage': 1.5, 'RespawnDelay': 3}),
+           ('On foot', {'Vehicles': 0, 'Helicopters': 0, 'Boats': 0}),
+           ('Last stand', {'GuardEvery': 2, 'RespawnDelay': 3, 'OpeningRush': 0}))
 EXIT = {4: 'the server program was not found', 5: 'the server runs as administrator, so Workbench must too',
         6: 'it could not be loaded into the server', 7: 'the bots could not be removed',
         8: 'it refused to start', 31: 'the server closed', 32: 'its start-up check failed'}
@@ -47,17 +78,77 @@ def folder(tools_dir):
 
 def problem(path):
     """None if Phoenix in this folder is complete and unchanged, else what is wrong."""
-    for n in sorted(FILES):
+    for n, known in ((ATTACH, (ATTACH_SHA256,)), (DLL, (ORIGINAL_SHA256, ARIZONA_SHA256))):
         p = os.path.join(path, 'bin', n)
         if not os.path.isfile(p):
             return '%s is missing (an antivirus may have removed it).' % n
-        if sha256(p) != FILES[n]:
+        if sha256(p) not in known:
             return '%s is not the file Workbench knows, so it was not started.' % n
     return None
 
 
 def installed(tools_dir):
-    return os.path.isfile(os.path.join(folder(tools_dir), 'bin', 'PhoenixAttach.exe'))
+    return os.path.isfile(os.path.join(folder(tools_dir), 'bin', ATTACH))
+
+
+def has_maps(path):
+    """Whether the ready-made map data is there (a folder from before Workbench 0.32 has none)."""
+    try:
+        return any(n.endswith('.dscan') for n in os.listdir(os.path.join(path, 'navcache')))
+    except OSError:
+        return False
+
+
+def choose(path, original=False):
+    """Puts Arizona's or the author's PhoenixBC2.dll in place. The original is kept in bin\\original."""
+    dll, kept = os.path.join(path, 'bin', DLL), os.path.join(path, 'bin', 'original', DLL)
+    now = sha256(dll) if os.path.isfile(dll) else None
+    if now == ORIGINAL_SHA256 and not os.path.isfile(kept):
+        if not os.path.isdir(os.path.dirname(kept)):
+            os.makedirs(os.path.dirname(kept))
+        shutil.copyfile(dll, kept)
+    want = ORIGINAL_SHA256 if original else ARIZONA_SHA256
+    if now == want:
+        return
+    try:
+        if original:
+            with open(kept, 'rb') as fh:
+                data = fh.read()
+        else:
+            with zipfile.ZipFile(os.path.join(ARIZONA, 'PhoenixBC2.zip')) as z:
+                data = z.read(DLL)
+    except (IOError, OSError, KeyError, zipfile.BadZipfile) as ex:
+        raise PhoenixError('The bots\' program file could not be read: %s' % ex)
+    if hashlib.sha256(data).hexdigest() != want:
+        raise PhoenixError('The bots\' program file is not the one Workbench knows.')
+    try:
+        with open(dll, 'wb') as fh:
+            fh.write(data)
+    except (IOError, OSError) as ex:
+        raise PhoenixError('The bots could not be put in place. Is a server from before still running? (%s)' % ex)
+
+
+def add_maps(path, download, progress=None):
+    """Gets the maps the bots know already. Files that are there stay. Returns how many files came."""
+    zp, n = path + '.maps', 0
+    try:
+        download(MAPS_URL, zp, progress)
+        if sha256(zp) != MAPS_SHA256:
+            raise PhoenixError('The map data is not the file Workbench knows.')
+        dest = os.path.join(path, 'navcache')
+        if not os.path.isdir(dest):
+            os.makedirs(dest)
+        with zipfile.ZipFile(zp) as z:
+            for i in z.infolist():
+                m = re.match(r'^[^/]+/navcache/(bc2v2_[a-z0-9_]+\.[a-z]+)$', i.filename.replace('\\', '/'))
+                if m and not os.path.exists(os.path.join(dest, m.group(1))):
+                    with open(os.path.join(dest, m.group(1)), 'wb') as fh:
+                        fh.write(z.read(i))
+                    n += 1
+    finally:
+        if os.path.isfile(zp):
+            os.remove(zp)
+    return n
 
 
 def unpack(zip_path, dest):
@@ -76,8 +167,8 @@ def unpack(zip_path, dest):
                 shutil.copyfileobj(src, dst)
 
 
-def install(tools_dir, download, progress=None):
-    """download(url, dest, progress) fetches the zip. Returns the folder."""
+def install(tools_dir, download, progress=None, log=None):
+    """download(url, dest, progress) fetches the zips. Returns the folder."""
     if not os.path.isdir(tools_dir):
         os.makedirs(tools_dir)
     dest = folder(tools_dir)
@@ -89,6 +180,11 @@ def install(tools_dir, download, progress=None):
         bad = problem(tmp)
         if bad:
             raise PhoenixError(bad)
+        try:
+            add_maps(tmp, download, progress)
+        except Exception as ex:                 # the bots can still learn every map themselves
+            if log:
+                log('Private Match: the ready-made map data did not come (%s). The bots learn the maps themselves.' % ex)
         shutil.rmtree(dest, ignore_errors=True)
         os.rename(tmp, dest)
     finally:
@@ -105,10 +201,42 @@ def set_options(path, **values):
         text = fh.read().decode('utf-8', 'replace')
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
-        if not n:
+        if not n and k == 'OpeningRush':        # ours, so the author's file does not have it
+            text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + 'OpeningRush=%s%s' % (
+                v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
+        elif not n:
             raise PhoenixError('phoenix.ini has no %s setting.' % k)
     with open(p, 'wb') as fh:
         fh.write(text.encode('utf-8'))
+
+
+def tuned(key, value):
+    """The value as phoenix.ini wants it, or PhoenixError."""
+    for t in TUNE:
+        if t[0].lower() == key.lower():
+            try:
+                v = float(value)
+            except (TypeError, ValueError):
+                raise PhoenixError('%s needs a number.' % t[0])
+            if isinstance(t[4], tuple):
+                if v not in [c[0] for c in t[4]]:
+                    raise PhoenixError('%s can be %s.' % (t[0], ', '.join(str(c[0]) for c in t[4])))
+            elif not t[4] <= v <= t[5]:
+                raise PhoenixError('%s goes from %s to %s.' % (t[0], t[4], t[5]))
+            return t[0], (round(v, 2) if isinstance(t[3], float) else int(round(v)))
+    raise PhoenixError('The bots have no setting called %s.' % key)
+
+
+def tuning(chosen):
+    """Every tuner setting with its value: the usual one unless chosen has a valid other one."""
+    out = dict((t[0], t[3]) for t in TUNE)
+    for k, v in (chosen or {}).items():
+        try:
+            k, v = tuned(k, v)
+        except PhoenixError:
+            continue
+        out[k] = v
+    return out
 
 
 def fit(per_team, slots):
@@ -158,17 +286,47 @@ def progress(path, run):
     return ('grid', int(pct[-1])) if pct else ('start', None)
 
 
+def report(path, run):
+    """What the bots did in this run, for a test script's report: a list of short lines."""
+    text = _run_text(path, run)
+    out = []
+    for team in ('1', '2'):
+        m = re.search(r'director: team %s (.*:(?:attack|defend|guard|patrol) .*)' % team, text)
+        if m:
+            split = [(n.strip(), c) for n, c in re.findall(r'(.+?):(?:attack|defend|guard|patrol) (\d+)\+?', m.group(1))]
+            out.append('team %s ran for: %s' % (team, ', '.join('%s %s' % x for x in split)))
+    if not out:
+        return out
+    ups = re.findall(r"flags: .* is now team (\d)'s", text)
+    out.append('flags taken: team 1 %d, team 2 %d; bots stuck and sent back: %d' % (
+        ups.count('1'), ups.count('2'), text.count('redeploying it')))
+    if re.search(r'status: .*humans [1-9]', text):
+        out.append('you were in the match')
+    elif 'status: ' in text:
+        out.append('you were not in the match (yet)')
+    return out
+
+
 def learned(path, server_dir):
-    """Maps (level names, lower case) the bots have finished learning, if what they learned is still next to the
-    server."""
+    """Maps (level names, lower case) the bots know: learned next to the server, or in the data that comes with Phoenix
+    (which it copies there itself). A map is known when its finished vehicle check (.dscan) is there; the .objectives
+    file of the same name says which map it is."""
     out = set()
-    for run in runs(path):
-        text = _run_text(path, run)
-        level = re.search(r'level: Levels/(\S+)', text)
-        key = re.search(r'nav: (?:building grid|loaded cached grid) (\S+)', text)
-        if level and key and LEARNED.search(text) and os.path.isfile(
-                os.path.join(server_dir, 'PhoenixNavcache', key.group(1) + '.dscan')):
-            out.add(level.group(1).lower())
+    for d in (os.path.join(server_dir, 'PhoenixNavcache'), os.path.join(path, 'navcache')):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith('.dscan') or n[:-6] + '.nav' not in names:
+                continue
+            try:
+                with open(os.path.join(d, n[:-6] + '.objectives'), 'rb') as fh:
+                    level = re.search(r'(?m)^level Levels/(\S+)', fh.read(4096).decode('utf-8', 'replace'))
+            except (IOError, OSError):
+                continue
+            if level:
+                out.add(level.group(1).lower())
     return out
 
 

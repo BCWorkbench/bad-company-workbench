@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.31.0'
+VERSION = '0.32.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -608,7 +608,9 @@ class App(object):
         self.logbox.configure(yscrollcommand=ls.set)
         lbtn = ttk.Frame(lf)
         lbtn.pack(side='bottom', fill='x')
-        ttk.Button(lbtn, text='Send Log to Claude', command=self.send_log).pack(side='left', pady=(2, 0))
+        ttk.Button(lbtn, text='Report a Problem...', command=self.report_problem).pack(side='left', pady=(2, 0))
+        if research.find_gh():                     # goes to the user's own research archive (needs the GitHub CLI)
+            ttk.Button(lbtn, text='Send Log to Claude', command=self.send_log).pack(side='left', padx=(4, 0), pady=(2, 0))
         ttk.Button(lbtn, text='Save Log...', command=self.save_log).pack(side='left', padx=(4, 0), pady=(2, 0))
         ttk.Button(lbtn, text='Copy Log', command=lambda: (self._to_clipboard(self.logbox.get('1.0', 'end')),
                                                            self.log('Event log copied to the clipboard.'))).pack(side='left', padx=(4, 0), pady=(2, 0))
@@ -1332,6 +1334,66 @@ class App(object):
             arc, name, typ, size = self._result_rows[iid]
             lines.append('%s\t%s\t%s\t%d' % (name, arc, typ, size))
         return '\n'.join(lines) + '\n'
+
+    def _report_text(self):
+        """What a problem report contains, without the Windows user name, player name and match password."""
+        def tail(path, size):
+            try:
+                with open(path, 'rb') as fh:
+                    fh.seek(max(0, os.path.getsize(path) - size))
+                    return fh.read().decode('utf-8', 'replace').replace('\r', '')
+            except (IOError, OSError):
+                return ''
+        parts = [('Event log', self.logbox.get('1.0', 'end')[-12000:])]
+        crash = tail(_crash_file() or '', 6000)
+        if 'Traceback' in crash or 'rror' in crash:
+            parts.append(('crash.txt', crash))
+        d = os.path.join(settings_dir(), 'test reports')
+        reports = sorted(os.listdir(d)) if os.path.isdir(d) else []
+        if reports:
+            parts.append(('Last test script', tail(os.path.join(d, reports[-1]), 4000)))
+        log = phoenix.newest_log(phoenix.folder(os.path.join(settings_dir(), 'tools')))
+        if log:
+            parts.append(('Bots (end of their log)', tail(log, 6000)))
+        text = 'Workbench %s, Python %s, %s\n' % (VERSION, sys.version.split()[0], sys.platform)
+        text += ''.join('\n---- %s ----\n%s\n' % (n, t.strip()) for n, t in parts if t.strip())
+        text = re.sub(r'(?i)([\\/](?:users|home|documents and settings)[\\/])[^\\/\r\n"\']+', r'\1(you)', text)
+        pm = self.settings.get('private_match') or {}
+        for secret, name in ((pm.get('login'), '(password)'), (pm.get('player'), '(player)'),
+                             (os.environ.get('USERNAME'), '(you)'), (os.environ.get('COMPUTERNAME'), '(pc)')):
+            if secret and len(secret) > 2:
+                text = re.sub(r'(?i)(?<![\w])%s(?![\w])' % re.escape(secret), lambda m, name=name: name, text)
+        return text
+
+    def report_problem(self):
+        """Shows the report, copies it and opens the issues page. Nothing is sent by Workbench itself."""
+        w = tk.Toplevel(self.root)
+        w.title('Report a Problem')
+        w.transient(self.root)
+        f = ttk.Frame(w, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text='This is what goes in the report. Everyone can read it on GitHub, so look it over and delete what '
+                          'you do not want to share. Your Windows name, player name and match password are taken out '
+                          'already.', wraplength=620, justify='left').pack(anchor='w')
+        row = ttk.Frame(f)
+        row.pack(side='bottom', fill='x', pady=(8, 0))
+        t = tk.Text(f, width=84, height=24, wrap='word', font=('Consolas', 9), undo=True, bg=self.logbox.cget('bg'),
+                    fg=self.logbox.cget('fg'), insertbackground=self.logbox.cget('fg'))
+        t.pack(fill='both', expand=True, pady=(8, 0))
+        t.insert('1.0', 'What went wrong:\n\nWhat I did just before:\n\n\n' + self._report_text())
+        t.focus_set()
+        t.mark_set('insert', '2.0')
+        self._add_edit_menu(t)
+
+        def go():
+            self._to_clipboard(t.get('1.0', 'end-1c'))
+            webbrowser.open('https://github.com/%s/issues/new' % UPDATE_REPO)
+            self.log('Problem report copied. Paste it (Ctrl+V) into the page that opened, give it a title and submit it.')
+            messagebox.showinfo(APP_NAME, 'The report is copied. On the page that opens (it needs a free GitHub account), '
+                                          'press Ctrl+V in the big box, add a title and submit it.', parent=w)
+            w.destroy()
+        ttk.Button(row, text='Cancel', command=w.destroy).pack(side='right')
+        ttk.Button(row, text='Copy and Open GitHub', command=go).pack(side='right', padx=(0, 6))
 
     def send_log(self):
         """Puts the event log in the research archive (reports/logs/), where Claude can read it."""

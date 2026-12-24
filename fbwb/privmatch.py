@@ -840,6 +840,7 @@ class Match(object):
         with open(self.hook_dll, 'rb') as fh:
             hook = fh.read()
         self.running = True                         # from here on stop() has something to put back
+        self.started = time.time()
         # 1. files
         put_hook(game_dir, hook, ini)
         if os.path.normcase(os.path.abspath(sd)) != os.path.normcase(os.path.abspath(game_dir)):
@@ -887,16 +888,24 @@ class Match(object):
         if px.sha256(os.path.join(self.server['dir'], self.program)) != px.SERVER_SHA256:
             raise MatchError('Project Phoenix only works with one server program (R34), and this folder has another '
                              'one. Choose %s in Bc2emu V09.' % SERVER_EXE)
-        bad = px.problem(self.phoenix['dir'])
+        try:
+            px.choose(self.phoenix['dir'], self.phoenix.get('original', False))
+            bad = px.problem(self.phoenix['dir'])
+        except px.PhoenixError as ex:
+            bad = str(ex)
         if bad:
             raise MatchError('Project Phoenix: ' + bad)
+        self.log('Private Match: bots by %s.' % (
+            'Project Phoenix' if self.phoenix.get('original') else 'Arizona (our version of Project Phoenix)'))
         slots = client_slots(self.server['instance'])
         n = px.fit(self.phoenix['bots'], slots)
         if n < self.phoenix['bots']:
             self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
         px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'],
                        GroupSize=px.group_size(n),
-                       NavBuildMsPerTick=20 if self.phoenix.get('learn') else 5)      # nobody plays: learn faster
+                       NavBuildMsPerTick=20 if self.phoenix.get('learn') else 5,
+                       # while they learn, everything is on: without vehicles they would not check the roads
+                       **px.tuning({} if self.phoenix.get('learn') else self.phoenix.get('tune')))      # nobody plays: learn faster
 
     def _add_phoenix(self, server):
         """Waits until the server answers, then lets Phoenix add its bots."""
@@ -937,6 +946,13 @@ class Match(object):
             return 'start', None
         new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before]
         return px.progress(self.phoenix['dir'], new[-1]) if new else ('start', None)
+
+    def bot_report(self):
+        """phoenix.report of this match's own run."""
+        if self.phoenix_before is None:
+            return []
+        new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before]
+        return px.report(self.phoenix['dir'], new[-1]) if new else []
 
     def alive(self):
         return [p for p in self.procs if p.poll() is None]

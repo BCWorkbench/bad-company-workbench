@@ -1,7 +1,15 @@
 # Changelog
 
+## 0.32.0
+- **Meet Arizona, our own version of the bots**: the Claude/Magoo tag team version of Project Phoenix by sumemailadress-eng (where else would a phoenix live?). At the start of a round most bots run to the nearest flag, fewer to the next one, and so on, like real players. New and not yet tried in many matches; the original is one tick away under Advanced.
+- **The bots already know seven Conquest maps**: Panama Canal, Arica Harbor, Atacama Desert, Port Valdez, White Pass, Laguna Presa and Nelson Bay need no learning any more, and nine other maps are partly done. The map data comes from Project Phoenix's own 3.0 release (5 MB, downloaded once).
+- **Bot Tuner** (the **Tune...** button in Private Match): how sharp the bots aim, how hard they hit, how quickly they come back, how many guard flags, whether they drive and fly, and more. With ready-made sets such as Easygoing, Tough and On foot.
+- **Test scripts** (under Advanced): Workbench plays maps one after another by itself and reports whether the game or the server crashed, a quick way to test a mod offline. It uses the text format of DICE's own test scripts, and lists the multiplayer one that is in your server's files. (Their single-player scripts can't work: the released game has no way in for them.) The report also says what the bots did: where they ran first, flags taken, how many got stuck.
+- **Teach the bots every map**: a ready-made script that lets them learn all maps unattended.
+- **Report a Problem** (next to the event log): shows what a report would contain, with your Windows name, player name and match password taken out, copies it and opens the GitHub issues page. Workbench itself sends nothing.
+
 ## 0.31.0
-- **Extras in Private Match** (under Advanced): **unlimited ammo**, **instant respawn**, and DICE's two **health test modes** (god mode and its cousin). They may count for the bots too.
+- **Extras in Private Match** (under Advanced): **unlimited ammo**, **instant respawn**, and DICE's **god mode** (no damage) and **Jesus mode** (hits hurt but never kill). They may count for the bots too.
 - **Go straight into the match** (under Advanced, off by default): uses a launch option hidden in the game to skip the server list. New and not tried much yet.
 
 ## 0.30.0
