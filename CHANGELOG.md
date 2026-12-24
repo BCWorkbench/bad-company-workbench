@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.0
+- **Bots crouch** (Arizona, so the GitHub download). They never did: the server only keeps a soldier down while the button is held, and the bots tapped it. They crouch now for longer shots, behind cover and under low beams.
+- **They use cover**: badly hurt or out of ammo, they get down behind something low close by, come up to shoot over it and go down again.
+- **They shoot back**: a bot that gets hit turns to the one who fired, and tells the teammates near it. Now and then they keep firing where an enemy ducked away.
+- **You can't duck under their fire any more**: they aimed 1.3 meters above your feet even when you crouched, so over your head. They aim at what they see now.
+- **Claude in your squad** (new, please test): a medic who joins your squad if there is room, stays behind you and rides along. Tell him in the chat: "claude follow me", "claude stay here", "claude go", "claude attack A". He can be switched off in the Bot Tuner.
+- **Mikael Hedberg, the best bot** (new, please test): named after one of the AI programmers of Bad Company 1 and 2, as a tribute. He plays in about one match in three, on either side, in the upgraded soldier's outfit if the map has it. The Bot Tuner sets how often.
+
 ## 0.33.9
 - **Bots find the stairs** (Arizona, so the GitHub download): a flight of stairs with a landing, or with room under it, was not seen as a way up, so upper floors could not be reached and the bots piled up at the foot of the stairs (White Pass Rush: crate A). 35 to 55 staircases were missing on each map we checked.
 - **No more walking into slits**: a gap beside a wall or window counted as a doorway when one thin line went through. It has to take the shoulders now.

@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona8)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona9)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -34,7 +34,16 @@ What we changed
   five seconds anew. While there is no danger two stay with an M-COM, the others spread 12 to 30 m around it.
 - Stairs: a flight that ends on a landing, or that has a floor under it, is found now and gets a link of its own. Doorways
   beside the middle of a cell have to take a soldier's shoulders, not just one thin line.
+- Crouching: the server wants the button held, not tapped. The stance and the eye height are read from the soldier (character
+  physics +0x60 and +0x74), for looking and aiming too: shots went over the head of everybody who crouched.
+- Fighting: cover that hides a crouched soldier, best if he can shoot over it standing up; the one who shoots at a bot comes
+  first and the mates close by are told; fire at the spot where an enemy ducked away. The numbers started from what DICE gave
+  its own AI soldiers and were changed where matches showed that bots lost with them ("duels:" and "fighting:" in the log).
+- SquadClaude=1: a medic called Claude in the squad of the first human, follows him and listens to the chat. BestBot=33: in so
+  many percent of the matches one bot is the best one, Mikael Hedberg.
+- DiceTeam=1 or 2, for testing on maps that bring DICE's own AI soldiers: that team is theirs, plus Hedberg.
 - Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
+  3 or 4: team 1 or 2 with this version's fighting against the version before.
 - Some bots are named after people who made Bad Company 1 and 2, from the games' credits. A tribute: DICE and those
   people have nothing to do with this.
 - Small changes so that it builds with MinGW.

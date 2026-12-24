@@ -22,7 +22,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = 'efe6475d99aca6a09dcdaef4008efe697c1ac4e338f83a8060b681808db8aece'
+ARIZONA_SHA256 = '99881446a6ddeae84f487063979b00c30d44ac053a5bd862577bb1e39fb571ca'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_1.zip'
@@ -43,6 +43,8 @@ TUNE = (
     ('UnlockAll', 'Fighting', 'Have every weapon', 1, 0, 1, 1),
     ('StationaryWeapons', 'Fighting', 'Use mounted guns', 1, 0, 1, 1),
     ('OpeningRush', 'Teamwork', 'Opening rush: % that run to the nearest flag (Arizona only)', 90, 0, 100, 10),
+    ('SquadClaude', 'Teamwork', 'A medic called Claude in your squad (Arizona only)', 1, 0, 1, 1),
+    ('BestBot', 'Teamwork', 'Best bot, Mikael Hedberg: % of matches (Arizona only)', 33, 0, 100, 1),
     ('GuardEvery', 'Teamwork', 'Guards on flags they hold', 0, ((-1, 'None'), (0, 'As needed'), (4, '1 in 4 bots'), (2, 'Half the team'))),
     ('Revive', 'Teamwork', 'Medics revive you', 1, 0, 1, 1),
     ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 6, 1, 30, 1),
@@ -209,7 +211,7 @@ def set_options(path, **values):
         text = fh.read().decode('utf-8', 'replace')
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
-        if not n and k in ('OpeningRush', 'Versus'):   # ours, so the author's file does not have them
+        if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:
