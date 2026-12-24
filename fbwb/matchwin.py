@@ -163,6 +163,7 @@ class MatchWindow(object):
         ttk.Label(r, text='Mode').pack(side='left')
         ttk.Combobox(r, textvariable=self.mode, values=privmatch.MODES, width=11, state='readonly'
                      ).pack(side='left', padx=(4, 12))
+        ttk.Button(a, text='Match Rules...', command=lambda: RulesWindow(self)).grid(row=3, column=2, sticky='ew')
         ttk.Label(a, text='Sign-in:').grid(row=4, column=0, sticky='w', pady=2)
         r2 = ttk.Frame(a)
         r2.grid(row=4, column=1, columnspan=2, sticky='w', padx=4)
@@ -571,7 +572,7 @@ class MatchWindow(object):
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
                                 health=HEALTH.index(self.health.get()), join=self.join.get() and not m.get('entries'),
-                                entries=m.get('entries'),
+                                entries=m.get('entries'), rules=self.pm.get('rules'),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.px_orig.get(),
                                          'tune': self.pm.get('tune')} if use_px else None)
@@ -1102,6 +1103,59 @@ class ScriptWindow(object):
         if self.mw.runner:
             messagebox.showinfo(TITLE, 'The script is still running. Press Stop first.', parent=self.d)
             return
+        self.d.destroy()
+
+
+class RulesWindow(object):
+    """The server's rules (privmatch.RULES): friendly fire, crosshair, minimap... In a running match they change at once."""
+
+    def __init__(self, mw):
+        self.mw = mw
+        old = getattr(mw, 'rules_window', None)
+        if old and old.d.winfo_exists():
+            old.d.lift()
+            return
+        mw.rules_window = self
+        self.d = d = tk.Toplevel(mw.d)
+        d.title('Match Rules - Private Match')
+        d.transient(mw.d)
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        row = ttk.Frame(f)
+        row.pack(fill='x', pady=(0, 8))
+        ttk.Label(row, text='Start from:').pack(side='left')
+        for name, changed in privmatch.RULE_SETS:
+            ttk.Button(row, text=name, command=lambda c=changed: self.show(c)).pack(side='left', padx=(4, 0))
+        self.vars = {}
+        for key, text, _usual in privmatch.RULES:
+            self.vars[key] = tk.BooleanVar()
+            ttk.Checkbutton(f, text=text, variable=self.vars[key]).pack(anchor='w', pady=1)
+        ttk.Label(f, text='In a running match they change at once; some show after your next spawn or the next round.',
+                  style='Hint.TLabel', wraplength=400, justify='left').pack(anchor='w', pady=(8, 0))
+        bottom = ttk.Frame(f)
+        bottom.pack(fill='x', pady=(8, 0))
+        ttk.Button(bottom, text='Cancel', command=d.destroy).pack(side='right')
+        ttk.Button(bottom, text='Save', command=self.save).pack(side='right', padx=(0, 6))
+        self.show(mw.pm.get('rules'))
+
+    def show(self, changed):
+        for k, v in privmatch.rules(changed).items():
+            self.vars[k].set(v)
+
+    def save(self):
+        usual = privmatch.rules(None)
+        changed = dict((k, bool(v.get())) for k, v in self.vars.items() if bool(v.get()) != usual[k])
+        self.mw.pm['rules'] = changed
+        self.mw.app._save_settings()
+        text = 'The rules are saved.' if changed else 'The usual rules are back.'
+        if self.mw.match:
+            try:
+                bad = self.mw.match.set_rules(changed)
+                text = 'The rules changed.' if not bad else 'The server did not take: %s.' % ', '.join(bad)
+            except Exception as ex:
+                text = 'The rules count from the next match (the server did not answer: %s).' % ex
+        self.mw.status.set(text)
         self.d.destroy()
 
 

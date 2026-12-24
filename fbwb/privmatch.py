@@ -469,6 +469,34 @@ def prepare_server(instance, name, level):
     return port, password
 
 
+# The server's own rules: (name in "vars.", text, usual value). DICE's names, the same ones Project Rome's servers use.
+RULES = (
+    ('friendlyFire', 'Friendly fire: you and your team can hurt each other', False),
+    ('hardCore', 'Hardcore: less health, and most of the screen display is gone', False),
+    ('crossHair', 'Crosshair', True),
+    ('miniMap', 'Minimap', True),
+    ('miniMapSpotting', 'Spotted enemies show on the minimap', True),
+    ('3dSpotting', 'Spotted enemies get a marker over their head', True),
+    ('killCam', 'Kill cam', True),
+    ('thirdPersonVehicleCameras', 'Outside view in vehicles', True),
+)
+RULE_SETS = (
+    ('Usual', {}),
+    ('Clean screen', {'crossHair': False, 'miniMap': False, 'miniMapSpotting': False, '3dSpotting': False, 'killCam': False}),
+    ('Hardcore', {'friendlyFire': True, 'hardCore': True, 'crossHair': False, 'miniMap': False, 'miniMapSpotting': False,
+                  '3dSpotting': False, 'killCam': False, 'thirdPersonVehicleCameras': False}),
+)
+
+
+def rules(changed):
+    """Every rule with its value: the usual ones, and what the player changed."""
+    return dict((k, bool((changed or {}).get(k, usual))) for k, _t, usual in RULES)
+
+
+def rule_lines(changed):
+    return ['vars.%s %s' % (k, 'true' if rules(changed)[k] else 'false') for k, _t, _u in RULES]
+
+
 def ensure_startup(instance, lines):
     """Adds settings to AdminScripts/Startup.txt (bot maps need vars.profanityFilter false)."""
     d = _child(instance, 'AdminScripts') or os.path.join(instance, 'AdminScripts')
@@ -828,8 +856,8 @@ def server_ready(instance, since):
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
-                 phoenix=None, account=None, health=0, join=False, entries=None):
-        """health: 0 normal, 1 or 2: DICE's two test modes, passed on by MASE's hook. join: the game goes straight into the
+                 phoenix=None, account=None, health=0, join=False, entries=None, rules=None):
+        """rules: {name: bool} that differ from RULES. health: 0 normal, 1 or 2: DICE's two test modes, passed on by MASE's hook. join: the game goes straight into the
         match (the game's own -requestState option; the emulator gives its first server the number 1).
         entries: [lobby.Entry]: the game's server list shows all of these; the server changes to the one that is picked.
         account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3, 'learn': True to only learn the map}."""
@@ -845,6 +873,7 @@ class Match(object):
         self.signs_in = False              # the game skips its sign-in screen
         self.account = account
         self.health, self.join = health, join
+        self.rules = dict(rules or {})
         self.entries, self.lobby = entries, None
         self.started = 0
         self.phoenix_proc = None
@@ -885,8 +914,10 @@ class Match(object):
             put_hook(sd, hook, ini)
         write_maplist(inst, self.level, self.mode)
         self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
-        if self.bots:
-            ensure_startup(inst, ['vars.profanityFilter false'])
+        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots else []) + rule_lines(self.rules))
+        if self.rules:
+            self.log('Private Match: rules changed: %s.' % ', '.join(
+                '%s %s' % (k, 'on' if v else 'off') for k, v in sorted(self.rules.items())))
         set_mase_options(self.mase_exe, self.unlock_all, local=bool(self.entries))
         if self.account:
             set_account(self.mase_exe, *self.account)
@@ -931,6 +962,20 @@ class Match(object):
             go = ['-requestState', 'State_ConnectToGameId', '-requestStateParams', "<data gameid='1'/>"]
             self._start([self.game_exe] + (go if self.join and self.signs_in else []), game_dir, console=False)
             self.log('Private Match: started the game.')
+
+    def set_rules(self, changed):
+        """New rules for the running server. Returns the ones it did not take."""
+        port, pw = self.server['rcon']
+        bad, c = [], Rcon('127.0.0.1', port, 6.0)
+        try:
+            c.login(pw)
+            for k, v in rules(changed).items():
+                if v != rules(self.rules)[k] and c.cmd('vars.' + k, 'true' if v else 'false')[0] != 'OK':
+                    bad.append(k)
+        finally:
+            c.close()
+        self.rules = dict(changed)
+        return bad
 
     def _check_phoenix(self):
         """Everything that can go wrong with Phoenix is found before any file is changed."""

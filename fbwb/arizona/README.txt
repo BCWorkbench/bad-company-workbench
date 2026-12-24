@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona5)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona6)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -14,6 +14,14 @@ What we changed
   time, so matches with many bots run smoother and a map is learned in well under a minute. They also write it directly
   (once or more per walking bot and tick), look at the ground ahead less often while a bot walks freely, and do less in
   the background while the server is busy.
+- A crash fixed: after a map change the bots could use a list of the map before (navg_main_area kept its labels for 60 s and
+  told maps apart by a memory address). It read past the end of the list and the server crashed.
+- Routes come fast: soldiers waited 3 to 7 seconds for each route, behind the vehicles and behind searches for places nobody
+  can walk to (a flag marker in the air), and ran in circles meanwhile. Soldiers and vehicles have a search each, a goal
+  that cannot be reached is moved to the nearest spot that can, and bots without a route go first. About 0.1 s now.
+- Fences and doors: the bots know by its material what a knife opens (thin wood, wire), plan routes through it, cut it and
+  walk on. The crossings of a map are saved (<map>.cuts) for the next matches.
+- A flag that is as good as taken, with no enemy near: two or three stay, the others go on to the next.
 - Some bots are named after people who made Bad Company 1 and 2, from the games' credits. A tribute: DICE and those
   people have nothing to do with this.
 - Small changes so that it builds with MinGW.

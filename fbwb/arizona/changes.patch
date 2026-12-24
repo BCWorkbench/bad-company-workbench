@@ -36,19 +36,32 @@ index beba4e9..58a94bd 100644
      quiet = getenv("QUIET") != NULL;
      g_cfg.verbose = getenv("VERBOSE") != NULL;
      if (getenv("LEGACY_FOOT_JOIN")) g_cfg.verifyFootRoutes = 0;
+diff --git a/harness/mock_engine.c b/harness/mock_engine.c
+index c331302..1935c8b 100644
+--- a/harness/mock_engine.c
++++ b/harness/mock_engine.c
+@@ -932,3 +932,7 @@ int eng_send_chat(uint32_t recipient, const char *speaker, const char *line, uns
+ void eng_release_bot_score(PhxPlayerScore *score) { memset(score, 0, sizeof *score); }
+ int eng_set_online_id(uint32_t p, uint32_t lo, uint32_t hi, const char *n) { (void)p; (void)lo; (void)hi; (void)n; return 1; }
+ void eng_describe_online_id(uint32_t p, char *o, unsigned n) { (void)p; snprintf(o, n, "mock"); }
++
++/* Arizona 6: nothing in the pretend world can be cut */
++int eng_hit_cuttable(void) { return 0; }
++void eng_hit_forget(void) {}
 diff --git a/runtime/bots.c b/runtime/bots.c
-index 9e3afa0..67c5ef5 100644
+index 9e3afa0..9eda0c9 100644
 --- a/runtime/bots.c
 +++ b/runtime/bots.c
-@@ -67,6 +67,7 @@ typedef struct Bot {
+@@ -67,6 +67,8 @@ typedef struct Bot {
      float path[MAX_PATH_PTS * 3]; int pathLen, pathIdx; float pathGoal[3]; double pathAt; int pathPending;
      float progressPos[3]; double progressAt; int stuckCount; double recoverUntil; float recoverStrafe; int recoverBack;
      double steerAt; float steerYaw; int steerJump; double jumpAt;
++    double waitSince; double cutAt, cutCheckAt; float knifePitch, cutPos[3], cutFrom[3]; int cutOn, cutTries;   /* Arizona 6: a fence or door to cut */
 +    float steerWish, steerFrom[3]; double steerFullAt;   /* Arizona: the last full look around, see steer() */
      double lookCheckAt, wallSideUntil;
      float lookHeading, wallSide;
      double rearCheckAt;
-@@ -142,6 +143,7 @@ typedef struct Bot {
+@@ -142,6 +144,7 @@ typedef struct Bot {
      double heldUntil[BC2_EiaUndefined];
      float levels[BC2_EiaUndefined];
      int pulse[BC2_EiaUndefined];
@@ -56,7 +69,7 @@ index 9e3afa0..67c5ef5 100644
  } Bot;
  
  static Bot g_bots[MAX_BOTS];
-@@ -156,39 +158,41 @@ static const char *kNames[] = {
+@@ -156,39 +159,41 @@ static const char *kNames[] = {
      "Rosa","Mark","Julia","Sam","Olga","Ben","Maria","Alex","Zoe","Nick","Ivy","Pete","Lena","Frank","Hannah","Ivan",
      "Grace","Leo","Mia","Owen","Tara","Hank","Vera","Carl","Dana","Gus","Elena","Ray","Fiona","Kyle","Irina","Max"};
  
@@ -114,7 +127,7 @@ index 9e3afa0..67c5ef5 100644
      {"Grace Hill", "Polina Baranova"},
      {"Leo Rivera", "Lev Krylov"},
      {"Mia Price", "Mila Semenova"},
-@@ -682,6 +686,9 @@ static uint32_t choose_spawn(Bot *b)
+@@ -682,6 +687,9 @@ static uint32_t choose_spawn(Bot *b)
  }
  
  /* ---------------------------------------------------------------- perception & combat */
@@ -124,7 +137,7 @@ index 9e3afa0..67c5ef5 100644
  static int los_clear(const float *eye, const float *target, float targetRadius)
  {
      float dir[3] = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
-@@ -807,6 +814,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
+@@ -807,6 +815,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
  static int cp_capturable(const CapturePoint *cp) { return !cp->locked; }   /* locked = the two main bases */
  static int cp_recent_loss(int team, int f, double now) { return now - g_cpLostAt[team][f] < 120; }
  
@@ -145,7 +158,7 @@ index 9e3afa0..67c5ef5 100644
  static void assign(Bot *b, int f, int role, double now)
  {
      if (b->aFlag != f || b->aRole != role) {
-@@ -986,6 +1007,13 @@ static void director_update(double now)
+@@ -986,6 +1008,25 @@ static void director_update(double now)
          int active[MAX_CPS] = {0}; for (int k = 0; k < groups; k++) active[hostile[k]] = 1;
          int counts[MAX_CPS] = {0}, guards[MAX_CPS] = {0}; unsigned char used[MAX_BOTS] = {0};
          int share = groups ? (nu + groups - 1) / groups + 1 : nu;
@@ -156,21 +169,33 @@ index 9e3afa0..67c5ef5 100644
 +        for (int k = 0; k < nh; k++) neutral += g_world.cps[hostile[k]].owner == 0 && !g_world.cps[hostile[k]].isObj;
 +        int opening = g_cfg.openingRush && groups > 1 && neutral > 1;
 +        if (opening) opening_shares(nu, groups, hostile, cap);
++        /* Arizona 6: a flag as good as taken (the bar moves for us, no enemy near for a few seconds, enough of us on it):
++           two or three stay until it falls, everyone else is already on the way to the next one. */
++        int stay[MAX_CPS] = {0}, settled = 0;
++        for (int f = 0; f < nf && nh > 1; f++) {
++            CapturePoint *cp = &g_world.cps[f]; static double quietAt[3][MAX_CPS];
++            int on = 0;
++            for (int k = 0; k < nu; k++) if (alive[k] && dist2d(upos[k], cp->pos) < cp->radius + 20) on++;   /* the real capture zone is wider than the flag's number */
++            if (!cp_capturable(cp) || cp->isObj || cp->owner == team || on < 2 || g_cpEnemyNear[team][f] || now - g_cpProgAt[f] > 2.2) { if (on >= 2 && cp_capturable(cp) && cp->owner != team && g_cfg.verbose) rt_log("director: %d of team %d at %s, enemies %d, bar moved %.1f s ago", on, team, cp->name, g_cpEnemyNear[team][f], now - g_cpProgAt[f]); quietAt[team][f] = now; continue; }
++            stay[f] = on >= 7 ? 3 : 2; settled++;
++            static int sl; if (now - quietAt[team][f] < 1.6 && (sl++ < 20 || g_cfg.verbose)) rt_log("director: flag %s is as good as team %d's - %d stay, the others move on early", cp->name, team, stay[f]);
++        }
++        if (settled) for (int k = 0; k < nh; k++) { int f = hostile[k]; cap[f] = stay[f] ? stay[f] : share > cap[f] ? share : cap[f]; }
  
          /* 1. defend owned flags that are being taken: nearest bots, about one more than the attackers */
          int defenceOrder[MAX_CPS], priority[MAX_CPS], nd=0, liveCount=0;
-@@ -1079,8 +1107,8 @@ static void director_update(double now)
+@@ -1079,8 +1120,8 @@ static void director_update(double now)
                     which BC2 leaves at 0 while a NEUTRAL flag is taken, so bots walked off half-captured flags. */
                  int capturing = cp->attacker == team || g_cpEnemyNear[team][f] > 0 || now - g_cpProgAt[f] < 15;
                  int keep = b->aArrivedAt ? (capturing || now - b->aArrivedAt < 60) : now - b->aProgressAt < 45;
 -                if (b->aArrivedAt && counts[f] >= share && capturing) keep = 2;   /* already on it: never pulled off by the share */
 -                if ((counts[f] < share || keep == 2) && (nh == 1 || keep)) { used[k] = 1; counts[f]++; }
-+                if (b->aArrivedAt && counts[f] >= cap[f] && capturing) keep = 2;   /* already on it: never pulled off by the share */
++                if (b->aArrivedAt && counts[f] >= cap[f] && capturing && !stay[f]) keep = 2;   /* already on it: never pulled off by the share */
 +                if ((counts[f] < cap[f] || keep == 2) && (nh == 1 || keep)) { used[k] = 1; counts[f]++; }
              } else if (!nh && b->aRole == OBJ_PATROL && cp->owner == team) {
                  if (dist2d(upos[k], cp->pos) < cp->radius + 10) { if (!b->aArrivedAt) b->aArrivedAt = now; if (now - b->aArrivedAt < 8) { used[k] = 1; counts[f]++; } }
                  else { b->aArrivedAt = 0; used[k] = 1; counts[f]++; }
-@@ -1092,14 +1120,14 @@ static void director_update(double now)
+@@ -1092,21 +1133,21 @@ static void director_update(double now)
              if (used[k]) continue;
              Bot *b = &g_bots[units[k]]; int prev = b->aFlag, best = -1; float score = 1e30f;
              int candidates = nh ? groups : nf, uncovered = 0;
@@ -188,7 +213,15 @@ index 9e3afa0..67c5ef5 100644
                  if (nh && g_cpEnemyNear[team][f]) v -= 350;
                  if (nh && cp->owner == 0) v -= 250;
                  if (retake) v -= 600;
-@@ -1131,6 +1159,32 @@ static void director_update(double now)
+                 if (!nh && f == prev) v += 2000;   /* patrol: move on to another flag */
+                 if (v < score) { score = v; best = f; }
+             }
+-            if (best < 0 && nh) for (int h = 0; h < nh; h++) if (b->avoidCp != hostile[h]) { best = hostile[h]; break; }   /* never idle */
++            if (best < 0 && nh) for (int h = 0; h < nh; h++) if (b->avoidCp != hostile[h] && !stay[hostile[h]]) { best = hostile[h]; break; }   /* never idle */
+             if (best < 0) for (int f = 0; f < nf; f++) if (g_world.cps[f].owner == team && cp_capturable(&g_world.cps[f]) && b->avoidCp != f) {
+                 float v = dist2d(upos[k], g_world.cps[f].pos) + counts[f] * 1400.0f; if (v < score) { score = v; best = f; } }
+             assign(b, best, best < 0 ? OBJ_NONE : g_world.cps[best].owner != team ? OBJ_ATTACK : OBJ_PATROL, now);
+@@ -1131,6 +1172,32 @@ static void director_update(double now)
  }
  
  #ifdef PHX_HARNESS
@@ -221,7 +254,7 @@ index 9e3afa0..67c5ef5 100644
  /* Exercise the director through ownership and attacker changes on the same flags. */
  int conquest_rotation_test(void)
  {
-@@ -1407,9 +1461,16 @@ static float steer(Bot *b, double now, float wish, int *action)
+@@ -1407,9 +1474,16 @@ static float steer(Bot *b, double now, float wish, int *action)
  {
      *action = STEER_FREE;
      if (now < b->steerAt) { *action = b->steerJump; return b->steerYaw; }
@@ -239,7 +272,7 @@ index 9e3afa0..67c5ef5 100644
      if ((prof & 0x07) && !(prof & 0x30) && vault_face(b->pos,wish,prof)) {
          found=1; *action=STEER_VAULT;
      } else if (walk_heading(b->pos,wish,1.8f)) found=1;
-@@ -1429,6 +1490,8 @@ static float steer(Bot *b, double now, float wish, int *action)
+@@ -1429,6 +1503,8 @@ static float steer(Bot *b, double now, float wish, int *action)
          }
      }
      if (!found && vault_face(b->pos,wish,prof)) *action = STEER_VAULT;   /* boxed in by low stuff: try jumping it */
@@ -248,7 +281,7 @@ index 9e3afa0..67c5ef5 100644
      b->steerYaw = best; b->steerJump = *action;
      return best;
  }
-@@ -1665,7 +1728,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+@@ -1665,7 +1741,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
                      *wayDist = dist2d(b->pos, target); *moveHeading = heading_to(b->pos, target); *moving = 1;
                      return;
                  }
@@ -263,10 +296,54 @@ index 9e3afa0..67c5ef5 100644
              }
          }
      } else {
-@@ -1743,6 +1813,16 @@ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0
+@@ -1704,9 +1787,11 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+         if (needNew || b->pathPending) {
+             float out[MAX_PATH_PTS * 3]; int deferred = 0;
+             if (!b->pathPending || dist2d(b->pathFrom, b->pos) > 25) memcpy(b->pathFrom, b->pos, 12);   /* (a request restarts when its start moves) */
++            nav_set_path_urgent(!b->pathLen);
+             int n = navg_path((int)(b - g_bots), b->pathFrom, dest, out, MAX_PATH_PTS, &deferred);
++            nav_set_path_urgent(0);
+             if (n > 0) { memcpy(b->path, out, (size_t)n * 12); b->pathLen = n; b->pathIdx = path_nearest(b->path, n, b->pos); memcpy(b->pathGoal, dest, 12); b->pathAt = now; b->pathPending = 0; b->pgAt = 0; }
+-            else if (deferred) b->pathPending = 1;
++            else if (deferred) { if (!b->pathPending) b->waitSince = now; b->pathPending = 1; }
+             else { b->pathPending = 0; b->pathLen = 0; b->pathAt = now; memcpy(b->pathGoal, dest, 12);
+                 if (dGoal < 45) indoor_request(dest, "no grid route to it");   /* 1.6.3 */
+                 /* 1.6.9: no route because the bot stands on an island of the grid (rubble, a ledge, a roof, a bank the map
+@@ -1733,16 +1818,47 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+     *wayDist = dist2d(b->pos, target);
+     if (*wayDist < 1.2f && dGoal < 2.0f) return;
+     *moveHeading = heading_to(b->pos, target);
++    /* Arizona 6: no route yet - wait a moment for it (it takes well under a second) instead of running at a wall */
++    if (b->pathPending && !b->pathLen && now >= b->detourUntil && dGoal > 12 && now - b->waitSince < 2.0 && !b->target) return;
+     *moving = 1;
+ }
+ 
++static unsigned g_cutsOpen;
++void navg_cut_done(const float *pos);
+ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0.45f) || !ray_free(b->pos, h, 1.7f, 1.1f); }
+ 
+ /* Stuck = no progress towards the current waypoint. Jitter or recovery strafing does not reset it.
+    Escalation: knife the obstacle (fences and other destructible cover break) -> strafe/back off and jump ->
     mark the cells blocked and re-plan -> side-step detour -> another objective. */
++unsigned g_milN, g_milBad, g_milStart, g_milStartBad;   /* the meter: 10 s stretches with a goal far off and nobody to fight; how many went nowhere */
++static float g_trav[MAX_BOTS], g_travP[MAX_BOTS][3];
++static void mill_meter(Bot *b, double now)
++{
++    { int j = (int)(b - g_bots); g_trav[j] += dist2d(b->pos, g_travP[j]) < 3 ? dist2d(b->pos, g_travP[j]) : 0; memcpy(g_travP[j], b->pos, 12); }
++    static struct { uint32_t life; double at; float pos[3]; int clean; } m[MAX_BOTS]; int i = (int)(b - g_bots);
++    int busy = b->target || b->vehRole || b->atOn || b->reviveP || b->repairVeh || b->owOn || b->holding || !b->haveGoal || dist2d(b->pos, b->goal) < 20 || !navg_ready();
++    if (m[i].life != b->soldier || busy) { m[i].life = b->soldier; m[i].at = now; memcpy(m[i].pos, b->pos, 12); g_trav[i] = 0; return; }
++    if (now - m[i].at < 10) return;
++    int bad = dist2d(b->pos, m[i].pos) < 5; g_milN++; g_milBad += bad;
++    static int ml; if (bad && (ml++ < 80 || g_cfg.verbose)) rt_log("mill: %s at %.0f %.0f %.0f goal %.0f %.0f %.0f d %.0f | path %d/%d pend %d rt %d %d/%d in %d | stuck %d give %d knife %d detour %d recover %d cut %d crouch %d st %d | trav %.0f", b->name, b->pos[0], b->pos[1], b->pos[2],
++        b->goal[0], b->goal[1], b->goal[2], dist2d(b->pos, b->goal), b->pathIdx, b->pathLen, b->pathPending, b->rtOn, b->rtIdx, b->rtN, b->inOn, b->stuckCount, b->giveUps, b->knifeLeft,
++        now < b->detourUntil, now < b->recoverUntil, b->cutOn, b->crouched, b->soldier ? eng_character_state(b->soldier) : -1, g_trav[i]);
++    g_trav[i] = 0;
++    m[i].at = now; memcpy(m[i].pos, b->pos, 12);
++}
  static void stuck_check(Bot *b, double now, int moving, float moveHeading, float wayDist)
  {
++    mill_meter(b, now);
 +    /* Arizona: not trying to move is not "stuck" below. A bot with nothing to do here and its goal far away starts over. */
 +    if (moving || !b->haveGoal || b->holding || b->target || b->vehRole || b->atOn || b->repairVeh || b->reviveP || b->owOn ||
 +        b->eqState != 0 /* EQ_IDLE */ || !navg_ready() || dist2d(b->pos, b->goal) < 15 || dist2d(b->pos, b->idlePos) > 1.5f) {
@@ -280,8 +357,82 @@ index 9e3afa0..67c5ef5 100644
      if (!moving || b->knifeLeft > 0) { memcpy(b->progressPos, b->pos, 12); b->progressAt = now; b->pgAt = 0; return; }
      if (b->pgAt == 0 || wayDist < b->pgBest - 0.8f) { b->pgBest = wayDist; b->pgAt = now; }
      int noProgress = now - b->pgAt > 3.0;
+@@ -1766,6 +1882,7 @@ static void stuck_check(Bot *b, double now, int moving, float moveHeading, float
+             press(b,BC2_EiaJump); b->vaultAt=now; b->lastAct=LA_JUMP;
+         }
+     }
++    if (b->stuckCount == 3 && b->rtOn) { b->rtOn = 0; b->rtPickAt = now + 20; b->pathLen = 0; b->pathAt = 0; }   /* Arizona 6: off the saved route here - a fresh one from this spot takes a tenth of a second */
+     if (b->stuckCount == 2) navg_reprobe(b->pos, 6.0f);   /* look again: a wall blown open, rubble, a wreck */
+     if (b->stuckCount >= 3) {
+         /* AltBotMod V18: never block links where a soldier is in the way (a teammate in a doorway) or on stairs -
+@@ -5234,8 +5351,41 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+             if(moving) moveHeading=heading_to(b->pos,b->coverPoint);
+         }
+     }
++    /* Arizona 6: a fence, a door or a window in the way of the route: walk straight at it and cut it. One strike does it;
++       the server counts the knife's reach as 1.6 m. */
++    if (now > b->cutAt + 0.3) b->cutOn = 0;
++    if (moving && now > b->cutAt && b->knifeLeft <= 0 && b->cutCheckAt <= 0 && now > b->vaultUntil && b->eqState == EQ_IDLE && !b->vehRole) {
++        b->cutAt = now + 0.25; b->cutOn = 0;
++        float reach = 2.8f,   /* also past the next route point: a door's point is in front of it, and steering would turn away from the door */
++               fx = sinf(moveHeading), fz = cosf(moveHeading), hh[3], nn[3];
++        for (int k = 0; k < 3 && reach > 0.5f; k++) {
++            float up = k == 0 ? 1.1f : k == 1 ? 0.6f : 0.35f, a[3] = {b->pos[0], b->pos[1] + up, b->pos[2]}, c[3] = {a[0] + fx * reach, a[1], a[2] + fz * reach};
++            if (!eng_ray(a, c, hh, nn)) continue;
++            int kind = eng_hit_cuttable(); if (!kind) break;
++            float d = dist2d(b->pos, hh); int mate = 0;
++            for (int i = 0; i < g_world.obs.count && !mate; i++) { const BC2ObservedPlayer *p = &g_world.obs.players[i];
++                if (p->pointer != b->player && (int)p->team == b->team && p->soldierValid && p->transformValid && p->health > 0 && dist2d(p->position, b->pos) < 2.2f &&
++                    fabsf(wrap_pi(heading_to(b->pos, p->position) - moveHeading)) < 0.6f) mate = 1; }
++            if (mate) break;   /* a teammate in front: he does it, and the knife is no place to be */
++            b->cutOn = 1; memcpy(b->cutPos, hh, 12);
++            if (d < 1.25f && (d < wayDist + 0.4f || wayDist < 0.8f)) {
++                if (b->cutTries >= 3 && dist2d(b->pos, b->cutFrom) < 1.5f) { b->cutOn = 0; b->cutAt = now + 12; b->cutTries = 0; break; }   /* does not give way: treat it as a wall again */
++                if (dist2d(b->pos, b->cutFrom) > 1.5f) b->cutTries = 0;
++                b->cutTries++; memcpy(b->cutFrom, b->pos, 12);
++                b->knifeLeft = 1; b->knifeAt = now - 0.35; b->knifeHeading = heading_to(b->pos, hh); b->knifePitch = atan2f(hh[1] - (b->pos[1] + 1.6f), d > 0.4f ? d : 0.4f); b->cutCheckAt = now + 1.1; b->lastAct = LA_KNIFE; moving = 0;
++                static int cl; if (cl++ < 40 || g_cfg.verbose) rt_log("move: %s cuts a %s at (%.0f, %.0f, %.0f), try %d", b->name, kind == 1 ? "window" : "fence or door", hh[0], hh[1], hh[2], b->cutTries);
++            }
++            break;
++        }
++    }
++    if (b->cutCheckAt > 0 && now > b->cutCheckAt) {   /* did it give way? */
++        b->cutCheckAt = 0; b->cutAt = 0;
++        float a[3] = {b->cutFrom[0], b->cutFrom[1] + 1.1f, b->cutFrom[2]}, c[3] = {a[0] + sinf(b->knifeHeading) * 1.8f, a[1], a[2] + cosf(b->knifeHeading) * 1.8f}, hh[3], nn[3];
++        if (!eng_ray(a, c, hh, nn) || !eng_hit_cuttable()) { navg_cut_done(b->cutPos); g_cutsOpen++; b->stuckCount = 0;
++            static int ol; if (ol++ < 20 || g_cfg.verbose) rt_log("move: %s cut the way open at (%.0f, %.0f, %.0f)", b->name, b->cutPos[0], b->cutPos[1], b->cutPos[2]); }
++    }
+     int steerAct = STEER_FREE; float steerHeading = moveHeading;
+-    if (moving && !b->inOn) steerHeading = steer(b, now, moveHeading, &steerAct);   /* (on a surveyed way in: walk it as surveyed - steps read as obstacles) */
++    if (moving && !b->inOn && !b->cutOn) steerHeading = steer(b, now, moveHeading, &steerAct);   /* (on a surveyed way in: walk it as surveyed - steps read as obstacles) */
+     /* vault: jump and keep pushing straight for a second (AltBotMod: 30 frames) */
+     if (moving && steerAct == STEER_VAULT && now - b->vaultAt > 1.4 && now > b->vaultUntil) {
+         b->vaultAt = now; b->vaultUntil = now + 1.0; b->vaultHeading = steerHeading; press(b, BC2_EiaJump); if (b->lspot >= 0) b->lastAct = LA_JUMP;
+@@ -5412,10 +5562,10 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+         wantYaw = yaw_from_heading(h); wantPitch = (atan2f(b->atPt[1] - eyeA[1], horiz) + drop) * (float)g_cfg.pitchSign;
+     }
+     if (b->knifeLeft > 0) {   /* knife the obstacle in front */
+-        wantYaw = yaw_from_heading(b->knifeHeading); wantPitch = -0.15f * (float)g_cfg.pitchSign;
+-        if (now - b->knifeAt > 0.6) {
++        wantYaw = yaw_from_heading(b->knifeHeading); wantPitch = (b->knifePitch < 0 ? fmaxf(b->knifePitch, -1.0f) : -0.15f) * (float)g_cfg.pitchSign;
++        if (now - b->knifeAt > 0.6 && (fabsf(wrap_pi(wantYaw - b->yaw)) < 0.2f || now - b->knifeAt > 1.6)) {   /* Arizona 6: look at it first */
+             b->knifeAt = now; b->knifeLeft--; press(b, BC2_EiaMeleeAttack);
+-            if (b->knifeLeft == 0) { b->recoverUntil = now + 0.8; b->recoverStrafe = 0; b->recoverBack = 0; }
++            if (b->knifeLeft == 0) { b->knifePitch = 0; b->recoverUntil = now + 0.8; b->recoverStrafe = 0; b->recoverBack = 0; }
+         }
+     }
+     int reviving=b->canRevive && !b->supplyKind && b->eqExpectedSlot==2 &&
+@@ -6207,6 +6357,8 @@ void bots_status(void)
+     for (int c = 0; c < g_world.cpCount && used < 180; c++)
+         used += snprintf(flags + used, sizeof flags - used, " %c:%d%s", 'A' + c, g_world.cps[c].owner, g_world.cps[c].attacker ? "*" : "");
+     char nav[96]; navg_status(nav, sizeof nav);
++    { unsigned ok, no; double avg, worst; nav_path_stats(&ok, &no, &avg, &worst); rt_log("planner: %u route(s) found, %u not | waited %.0f ms on average, %.0f at most | %d waiting", ok, no, avg, worst, nav_pending_paths()); }
++    rt_log("meter: %u of %u stretches went nowhere (%.1f%%)", g_milBad, g_milN, g_milN ? 100.0f * g_milBad / g_milN : 0);
+     rt_log("status: team1 bots %d alive/%d deploying/%d waiting, humans %d | team2 bots %d/%d/%d, humans %d | flags%s | %s | rays %u",
+            st[1][BS_ALIVE], st[1][BS_DEPLOYING], st[1][BS_WAIT], g_world.humans[1], st[2][BS_ALIVE], st[2][BS_DEPLOYING], st[2][BS_WAIT], g_world.humans[2],
+            g_world.cpCount ? flags : " none found", nav, eng_ray_count());
 diff --git a/runtime/engine.c b/runtime/engine.c
-index e9d4298..522fa1c 100644
+index e9d4298..168b5f2 100644
 --- a/runtime/engine.c
 +++ b/runtime/engine.c
 @@ -3,6 +3,9 @@
@@ -419,21 +570,251 @@ index e9d4298..522fa1c 100644
  static int killFeedInstalled;
  static void TC observe_death_send(void *connection,unsigned type,void *event,unsigned immediate)
  {
+@@ -724,6 +783,8 @@ typedef struct __attribute__((aligned(16))) RayHit {
+ } RayHit;
+ static uint32_t g_rayMasks[4] = {0x38, 0x7e}; static int g_rayMaskCount = 2;
+ static unsigned g_rays;
++static EngHit g_hit, g_hitOne;
++const EngHit *eng_last_hit(void) { return &g_hit; }
+ void eng_ray_set_mask(uint32_t mask) { g_rayMasks[0] = mask; g_rayMaskCount = 1; }
+ void eng_ray_set_masks(const uint32_t *m, int n) { if (n < 1) return; if (n > 4) n = 4; for (int i = 0; i < n; i++) g_rayMasks[i] = m[i]; g_rayMaskCount = n; }
+ uint32_t eng_ray_mask(void) { return g_rayMasks[0]; }
+@@ -760,9 +821,27 @@ int eng_ray_masked(uint32_t mask, const float from[3], const float to[3], float
+     if (best < 0) return 0;
+     if (hit) { hit[0] = hits[best].pos[0]; hit[1] = hits[best].pos[1]; hit[2] = hits[best].pos[2]; }
+     if (normal) { normal[0] = hits[best].normal[0]; normal[1] = hits[best].normal[1]; normal[2] = hits[best].normal[2]; }
++    g_hitOne.material = hits[best].entity; g_hitOne.a20 = hits[best].a20; g_hitOne.a24 = hits[best].a24; g_hitOne.a28 = hits[best].a28;
+     return 1;
+ }
+ 
++/* Arizona 6: a hit carries the material of what was hit; every map numbers its materials differently, but the name can be
++   read. In the game's data (MaterialRelationDamageData) the knife (MeleeDestruction, 120 damage) hurts exactly these,
++   and fences and doors have 25-100 health: one strike. 1 = glass, 2 = fence, door or thin wood, 0 = anything else. */
++static struct { uint32_t data; int kind; } g_matSeen[96]; static int g_matN;
++void eng_hit_forget(void) { g_matN = 0; }   /* another level: other addresses */
++int eng_hit_cuttable(void)
++{
++    uint32_t data = 0;
++    if (!g_hit.material || !eng_u32(g_hit.material + 4, &data) || !eng_ptr(data)) return 0;
++    char name[40] = "";
++    for (int i = 0; i < g_matN; i++) if (g_matSeen[i].data == data) return g_matSeen[i].kind;
++    if (!eng_string(data + 0x24, name, sizeof name)) return 0;
++    int kind = !strncmp(name, "ChickenWire", 11) || !strcmp(name, "Wood_Fragile") || !strcmp(name, "Wood_Seethrough") ? 2
++             : !strcmp(name, "Glass_breakable") || !strcmp(name, "Glass_NoPenetrate") ? 1 : 0;
++    if (g_matN < 96) { g_matSeen[g_matN].data = data; g_matSeen[g_matN].kind = kind; g_matN++; }
++    return kind;
++}
+ /* Every configured collision filter is tried and the nearest hit wins: on BC2 maps filter 0x38 sees
+    buildings, decks and props, filter 0x7E mostly the terrain. */
+ int eng_ray(const float from[3], const float to[3], float hit[3], float normal[3])
+@@ -771,7 +850,7 @@ int eng_ray(const float from[3], const float to[3], float hit[3], float normal[3
+     for (int i = 0; i < g_rayMaskCount; i++) {
+         if (!eng_ray_masked(g_rayMasks[i], from, to, h, n)) continue;
+         float dx = h[0]-from[0], dy = h[1]-from[1], dz = h[2]-from[2], d = dx*dx+dy*dy+dz*dz;
+-        if (d < bestD) { bestD = d; memcpy(bh, h, 12); memcpy(bn, n, 12); any = 1; }
++        if (d < bestD) { bestD = d; memcpy(bh, h, 12); memcpy(bn, n, 12); any = 1; g_hit = g_hitOne; }
+     }
+     if (!any) return 0;
+     if (hit) memcpy(hit, bh, 12);
+diff --git a/runtime/engine.h b/runtime/engine.h
+index 7ff4e37..5b3a673 100644
+--- a/runtime/engine.h
++++ b/runtime/engine.h
+@@ -231,6 +231,10 @@ int  eng_exit_vehicle(uint32_t player);
+ uint32_t eng_player_controlled(uint32_t player);
+ 
+ /* Physics line query. Returns 1 on a hit and fills the nearest hit position/normal. */
++typedef struct EngHit { uint32_t material, a20, a24, a28; } EngHit;   /* Arizona 6: what the last eng_ray that hit something hit */
++const EngHit *eng_last_hit(void);
++int eng_hit_cuttable(void);   /* after a hit: does a knife cut it? 1 = glass, 2 = fence, door, thin wood */
++void eng_hit_forget(void);
+ int  eng_ray(const float from[3], const float to[3], float hit[3], float normal[3]);
+ void eng_ray_set_mask(uint32_t mask);
+ void eng_ray_set_masks(const uint32_t *masks, int count);   /* rays test each mask and keep the nearest hit */
 diff --git a/runtime/navglue.c b/runtime/navglue.c
-index 4b94a96..2dd078b 100644
+index 4b94a96..0bc341d 100644
 --- a/runtime/navglue.c
 +++ b/runtime/navglue.c
-@@ -540,8 +540,9 @@ int navg_overwatch(const float *target, float rmin, float rmax, int upperOnly, f
+@@ -45,8 +45,116 @@ static int nav_ray(const float *from, const float *to, float *hit, float *normal
+     return r;
+ }
+ 
++void navg_reprobe(const float *pos, float radius);
++static int nav_class(void) { return eng_hit_cuttable() == 2 ? NAV_HIT_FENCE : 0; }
++
++/* ---- Arizona 6: fences and doors. The grid took them for walls, so routes went round them or nowhere. The knife cuts
++   some materials with one strike (eng_hit_cuttable); one pass over the mapped grid finds where only such a thing is in the
++   way. Saved per map (PhoenixNavcache\<map>.cuts, plain text), with how often each one was cut: they stand again in the
++   next match, and the bots know the way. */
++#define MAX_CUTS 6000
++void rn_replan_auto(void);
++static int g_cut[MAX_CUTS], g_cutUsed[MAX_CUTS], g_cutN, g_cutCursor, g_cutState, g_cutDirty; static float (*g_cutPos)[3];
++static const NavGrid *g_cutFor; static double g_cutSaveAt; static float g_cutMs;
++static void cuts_path(char *out, unsigned size) { rt_nav_cache_path(g_key, out, size); char *dot = strrchr(out, '.'); if (dot) snprintf(dot, size - (unsigned)(dot - out), ".cuts"); }
++static void cuts_save(void)
++{
++    char p[1200]; cuts_path(p, sizeof p); FILE *f = fopen(p, "w"); if (!f) return;
++    fprintf(f, "# Arizona: fences and doors a knife opens on %s (%s), grid %d %d %.2f - cut <crossing> <times cut> x y z\n", g_world.levelName, g_key, g_grid->w, g_grid->h, g_grid->cell);
++    for (int i = 0; i < g_cutN; i++) fprintf(f, "cut %d %d %.1f %.1f %.1f\n", g_cut[i], g_cutUsed[i], g_cutPos[i][0], g_cutPos[i][1], g_cutPos[i][2]);
++    fclose(f); g_cutDirty = 0;
++}
++static int cuts_load(void)
++{
++    char p[1200], line[200]; cuts_path(p, sizeof p); FILE *f = fopen(p, "r"); if (!f) return 0;
++    int w = 0, h = 0, ok = 0; g_cutN = 0;
++    while (fgets(line, sizeof line, f)) {
++        char *g = strstr(line, ", grid "); if (line[0] == '#' && g) { ok = sscanf(g, ", grid %d %d", &w, &h) == 2 && w == g_grid->w && h == g_grid->h; if (!ok) break; }
++        int c, u; if (ok && g_cutN < MAX_CUTS && sscanf(line, "cut %d %d", &c, &u) == 2) { g_cut[g_cutN] = c; g_cutUsed[g_cutN++] = u; }
++    }
++    fclose(f); return ok;
++}
++static void cuts_step(double now)
++{
++    if (g_cutFor != g_grid) {
++        g_cutFor = g_grid; g_cutN = g_cutCursor = g_cutState = g_cutDirty = 0; g_cutMs = 0; eng_hit_forget();
++        if (!g_cutPos) g_cutPos = calloc(MAX_CUTS, sizeof *g_cutPos);
++        if (!g_cutPos) { g_cutState = 2; return; }
++        nav_set_hit_classifier(nav_class);
++        if (cuts_load()) { for (int i = 0; i < g_cutN; i++) nav_cut_apply(g_grid, g_cut[i], g_cutPos[i]);
++            g_cutState = 2; rt_log("nav: %d fence(s) and door(s) to cut through on this map, from an earlier match", g_cutN); return; }
++        g_cutN = 0;
++    }
++    if (g_cutState == 2) { if (g_cutDirty && now > g_cutSaveAt) { cuts_save(); g_cutSaveAt = now + 30; } return; }
++    double t0 = rt_now(); int done = 0;
++    while (!done && rt_now() - t0 < 0.002) done = nav_cut_scan(g_grid, nav_ray, &g_cutCursor, 4, g_cut, MAX_CUTS, &g_cutN);
++    g_cutMs += (float)((rt_now() - t0) * 1000);
++    if (!done) return;
++    for (int i = 0; i < g_cutN; i++) { nav_cut_apply(g_grid, g_cut[i], g_cutPos[i]); g_cutUsed[i] = 0; }
++    g_cutState = 2; cuts_save();
++    rt_log("nav: looked the map over for fences and doors in %.1f s of work - %d crossing(s) a knife opens, saved for the next matches", g_cutMs / 1000, g_cutN);
++    if (g_cutN) rn_replan_auto();
++}
++/* ---- Arizona 6: where can a soldier get to? Filled from every spawn once the map is ready, again every 2 minutes (walls
++   fall). A goal off it - a flag whose marker hangs on a roof with no way up - made the planner search the whole map in
++   vain, again and again; now the route goes to the nearest spot that can be reached. */
++static unsigned char *g_reach, *g_reachNew; static int *g_reachQ, g_reachHead, g_reachTail, g_reachOn; static const NavGrid *g_reachFor; static double g_reachAt; static unsigned g_reachSnaps, g_reachSerial;
++static void reach_step(double now)
++{
++    int n = g_grid->w * g_grid->h * NAV_LAYERS;
++    if (g_reachFor != g_grid) { free(g_reach); free(g_reachNew); free(g_reachQ); g_reach = NULL; g_reachNew = calloc((size_t)n, 1); g_reachQ = malloc((size_t)n * sizeof(int)); g_reachFor = g_grid; g_reachOn = 0; g_reachAt = 0; }
++    if (!g_reachNew || !g_reachQ || g_cutState != 2) return;
++    if (!g_reachOn) {
++        if (now < g_reachAt) return;
++        memset(g_reachNew, 0, (size_t)n); g_reachHead = g_reachTail = 0;
++        /* from where soldiers stand: they got there from a spawn (the spawn points of some levels give no position) */
++        int teams = 0;
++        for (int i = 0; i < g_world.obs.count; i++) { const BC2ObservedPlayer *p = &g_world.obs.players[i];
++            if (!p->soldierValid || !p->transformValid || p->health <= 0 || p->entry) continue;
++            int nd = nav_node_at(g_grid, p->position); if (nd < 0 || fabsf(g_grid->height[nd] - p->position[1]) > 1.2f) continue;
++            teams |= 1 << (p->team & 7); if (!g_reachNew[nd]) { g_reachNew[nd] = 1; g_reachQ[g_reachTail++] = nd; } }
++        if (g_reachTail < 3 || !(teams & (teams - 1))) { g_reachAt = now + 1; return; }   /* some of both teams first */
++        g_reachOn = 1;
++    }
++    if (!nav_reach_step(g_grid, g_reachNew, g_reachQ, &g_reachHead, &g_reachTail, 3000)) return;
++    g_reachOn = 0; g_reachAt = now + 120;
++    int total = 0, first = !g_reach; for (int i = 0; i < n; i++) total += (g_grid->flags[i] & NAV_WALKABLE) != 0;
++    if (g_reachTail < 2000 && g_reachTail < total / 4) { if (first) rt_log("nav: they reach only %d of %d spots - not used", g_reachTail, total); return; }   /* a spawn in a box: no judge of the map */
++    g_reachSerial++;
++    unsigned char *old = g_reach ? g_reach : calloc((size_t)n, 1); g_reach = g_reachNew; g_reachNew = old;
++    if (first) rt_log("nav: soldiers can get to %d of %d mapped spots from where they start", g_reachTail, total);
++}
++/* the goal itself, or the nearest spot a soldier can get to */
++static void reach_goal(const float *to, float *out)
++{
++    memcpy(out, to, 12); if (!g_reach || g_reachFor != g_grid) return;
++    int nd = nav_node_at(g_grid, to); if (nd >= 0 && g_reach[nd]) return;
++    static struct { int cell; float y, out[3]; unsigned map; } memo[64]; static int mi;
++    int c = nav_cell_index(g_grid, to[0], to[2]); if (c < 0) return;
++    for (int i = 0; i < 64; i++) if (memo[i].map == g_reachSerial && memo[i].cell == c && fabsf(memo[i].y - to[1]) < 1) { memcpy(out, memo[i].out, 12); return; }
++    int cx = c % g_grid->w, cz = c / g_grid->w, R = (int)(30 / g_grid->cell), found = 0; float best = 1e30f;
++    for (int dz = -R; dz <= R; dz++) for (int dx = -R; dx <= R; dx++) { int x = cx + dx, z = cz + dz; if (x < 0 || z < 0 || x >= g_grid->w || z >= g_grid->h) continue;
++        float d = hypotf((float)dx, (float)dz) * g_grid->cell; if (d >= best || d > 30) continue;
++        for (int l = 0; l < NAV_LAYERS; l++) { int k = (z * g_grid->w + x) * NAV_LAYERS + l; if (!(g_grid->flags[k] & NAV_WALKABLE) || !g_reach[k]) continue;
++            float s = d + 0.4f * fabsf(g_grid->height[k] - to[1]); if (s < best) { best = s; out[0] = g_grid->x0 + x * g_grid->cell; out[1] = g_grid->height[k]; out[2] = g_grid->z0 + z * g_grid->cell; found = 1; } } }
++    if (!found) memcpy(out, to, 12);
++    memo[mi].cell = c; memo[mi].y = to[1]; memo[mi].map = g_reachSerial; memcpy(memo[mi].out, out, 12); mi = (mi + 1) % 64;
++    if (found && g_reachSnaps++ < 6) rt_log("nav: no way to (%.0f, %.0f, %.0f) - routes go to (%.0f, %.0f, %.0f) instead", to[0], to[1], to[2], out[0], out[1], out[2]);
++}
++
++/* a bot cut something here: remembered, and the grid looks again (the way is open for the rest of the match) */
++void navg_cut_done(const float *pos)
++{
++    int best = -1; float bd = 3.0f;
++    for (int i = 0; i < g_cutN && g_cutState == 2; i++) { float d = hypotf(g_cutPos[i][0] - pos[0], g_cutPos[i][2] - pos[2]); if (d < bd && fabsf(g_cutPos[i][1] - pos[1]) < 2.5f) { bd = d; best = i; } }
++    if (best >= 0) { g_cutUsed[best]++; g_cutDirty = 1; }
++    navg_reprobe(pos, 4.0f);
++}
++
+ void navg_reset(void)
+ {
++    if (g_cutDirty && g_grid && g_cutFor == g_grid) cuts_save();
++    g_cutFor = NULL; free(g_reach); free(g_reachNew); free(g_reachQ); g_reach = g_reachNew = NULL; g_reachQ = NULL; g_reachFor = NULL; g_reachOn = 0;
+     learn_reset();   /* saves what was learned on the old map; its danger mask belongs to the old grid */
+     nav_cancel_paths();
+     nav_set_path_mask(NULL);
+@@ -103,17 +211,18 @@ static void navg_maintain(double now)
+         }
+         return;
+     }
++    cuts_step(now); reach_step(now);
+     if (now > g_unblockAt) {
+         g_unblockAt = now + 1.0;
+         int back = nav_unblock_expired(g_grid, 0);
+         if (back && g_cfg.verbose) rt_log("nav: %d link(s) blocked at stuck spots are open again", back);
+     }
+     /* 1.6.10: one re-probe at a time, at most 1.5 ms a tick (it used to be done in one go: 120-130 ms ticks) */
+-    static NavReprobe rp; static const NavGrid *rpGrid;
+-    if (rp.active && rpGrid != g_grid) rp.active = 0;
++    static NavReprobe rp; static unsigned rpGrid;
++    if (rp.active && rpGrid != g_grid->serial) rp.active = 0;
+     if (!rp.active && g_reprobeN && now > g_reprobeAt) {
+         float *q = g_reprobeQ[--g_reprobeN];
+-        if (nav_reprobe_begin(g_grid, q[0] - q[3], q[2] - q[3], q[0] + q[3], q[2] + q[3], q[1] + 3.0f, &rp)) rpGrid = g_grid;
++        if (nav_reprobe_begin(g_grid, q[0] - q[3], q[2] - q[3], q[0] + q[3], q[2] + q[3], q[1] + 3.0f, &rp)) rpGrid = g_grid->serial;
+     }
+     if (rp.active && nav_reprobe_run(g_grid, nav_ray, &rp, 1.5)) {
+         g_reprobeAt = now + 0.35; g_reprobes++; g_reprobeAdded += (unsigned)rp.added;
+@@ -540,8 +649,9 @@ int navg_overwatch(const float *target, float rmin, float rmax, int upperOnly, f
  void navg_tick(double now)
  {
      if (!g_cfg.navBuild) return;
-+    extern float load_factor(void); float lf = g_cfg.scanMode ? 0 : load_factor();   /* Arizona: less in the background while the server is busy */
-     nav_process_paths(1.5);
+-    nav_process_paths(1.5);
 -    if (g_cfg.vehicles && g_gridDone && g_stairsDone) dscan_step(g_cfg.scanMode ? 8000 : 600);
++    extern float load_factor(void); float lf = g_cfg.scanMode ? 0 : load_factor();   /* Arizona: less in the background while the server is busy */
++    nav_process_paths(3.0f - 1.5f * lf);
 +    if (g_cfg.vehicles && g_gridDone && g_stairsDone) dscan_step(g_cfg.scanMode ? 8000 : 600 - (int)(450 * lf));
      if (g_failed) return;
      if (!g_grid) {
          /* wait until the level is settled and its layout is known */
+@@ -591,7 +701,8 @@ int navg_path(int owner, const float *from, const float *to, float *out, int max
+     if (deferred) *deferred = 0;
+     if (!navg_ready()) return 0;
+     nav_set_path_owner(owner);
+-    int n = nav_find_path(g_grid, nav_ray, from[0], from[1], from[2], to[0], to[1], to[2], out, maxPts);
++    float goal[3]; reach_goal(to, goal);
++    int n = nav_find_path(g_grid, nav_ray, from[0], from[1], from[2], goal[0], goal[1], goal[2], out, maxPts);
+     if (!n && nav_last_deferred() && deferred) *deferred = 1;
+     nav_set_path_owner(-1);
+     return n;
+@@ -618,11 +729,15 @@ void navg_status(char *out, unsigned size)
+ int navg_main_area(const float *pos)
+ {
+     if (!navg_ready()) return 0;
+-    static int *lab, *size, nlab; static const NavGrid *labFor; static double labAt;
++    /* Arizona 6: the reach map answers this without the list below, which was made anew every minute in one go (a freeze
++       of 0.1 to 0.5 s on big maps). And the list was told apart by the grid's address: a new map can get the old one's
++       address, the old map's shorter list was read past its end, and the server crashed (Nelson Bay, then Oasis Rush). */
++    if (g_reach && g_reachFor == g_grid) { int nd = nav_node_at(g_grid, pos); return nd >= 0 && g_reach[nd]; }
++    static int *lab, *size, nlab; static unsigned labFor; static double labAt;
+     double now = rt_now();
+-    if (!lab || labFor != g_grid || now - labAt > 60) {
++    if (!lab || labFor != g_grid->serial || now - labAt > 600) {
+         if (lab) nav_mask_free((unsigned char *)lab); free(size); lab = NULL; size = NULL; nlab = 0;
+-        lab = nav_land_labels(g_grid); labFor = g_grid; labAt = now;
++        lab = nav_land_labels(g_grid); labFor = g_grid->serial; labAt = now;
+         if (!lab) return 0;
+         int n = g_grid->w * g_grid->h * NAV_LAYERS;
+         for (int i = 0; i < n; i++) if (lab[i] > nlab) nlab = lab[i];
 diff --git a/runtime/phoenix_module.c b/runtime/phoenix_module.c
 index 5faf253..fdf8b51 100644
 --- a/runtime/phoenix_module.c
@@ -471,8 +852,27 @@ index 5faf253..fdf8b51 100644
      char why[64];
      if (!eng_verify(why, sizeof why)) { rt_log("RESULT FAILED code fingerprint mismatch: %s", why); InterlockedExchange(&g_failed, 1); return 14; }
      rt_log("engine: %u native fingerprints verified, module base 0x%08lx", 22u, (unsigned long)g_engine.base);
+diff --git a/runtime/routenet.c b/runtime/routenet.c
+index 79b4a23..0fb8671 100644
+--- a/runtime/routenet.c
++++ b/runtime/routenet.c
+@@ -552,6 +552,14 @@ void rn_foot_failed(int id)
+         g_f[id] = g_f[--g_fn]; g_fDirty = 1; g_saveAt = rt_now() + 10;
+     }
+ }
++/* Arizona 6: the map has crossings the planner did not know (fences, doors): plan its own routes again, keep drawn ones */
++void rn_replan_auto(void)
++{
++    int gone = 0;
++    for (int i = 0; i < g_fn; ) if (!strncmp(g_f[i].from, "p-", 2)) { g_f[i] = g_f[--g_fn]; gone++; } else i++;
++    memset(g_pairFailed, 0, sizeof g_pairFailed);
++    if (gone) { g_fDirty = 1; g_saveAt = rt_now() + 60; rt_log("routes: %d planned foot route(s) are planned again, now through fences and doors", gone); }
++}
+ #ifdef PHX_HARNESS
+ /* harness: load a key's vehicle routes directly (rntest) */
+ int rn_test_load(const char *key) { snprintf(g_key, sizeof g_key, "%s", key); load_vroutes(); build_graph(); return g_vn; }
 diff --git a/runtime/rt.h b/runtime/rt.h
-index 14ede42..d87da1c 100644
+index 14ede42..663c146 100644
 --- a/runtime/rt.h
 +++ b/runtime/rt.h
 @@ -4,7 +4,7 @@
@@ -480,7 +880,7 @@ index 14ede42..d87da1c 100644
  #include "bc2_observe.h"
  
 -#define PHX_VERSION "3.1.1"
-+#define PHX_VERSION "3.1.1-arizona5"
++#define PHX_VERSION "3.1.1-arizona6"
  #define MAX_BOTS 48
  #define MAX_CPS 16
  #define MAX_SPAWNS 64
@@ -492,3 +892,244 @@ index 14ede42..d87da1c 100644
  } PhxConfig;
  extern PhxConfig g_cfg;
  
+diff --git a/src/nav.c b/src/nav.c
+index d8a9c6b..1e382a1 100644
+--- a/src/nav.c
++++ b/src/nav.c
+@@ -24,7 +24,7 @@ void nav_set_probe_range(float top, float bottom) { if (top > bottom + 10) { g_p
+ #define CHEST_HEIGHT     1.4f
+ #define NAV_FILE_MAGIC   0x3556414e  // "NAV5" (NAV4 + water flags, fence crossings, top 2 + bottom 4 surfaces)
+ #define NAV_FILE_MAGIC4  0x3456414e  // "NAV4" (still loads: no fences / water)
+-#define FENCE_COST       40.0f       // m of walking a knifed fence crossing is worth: go round short fences, cut long ones
++#define FENCE_COST       8.0f       // m of walking a knifed fence crossing is worth: go round short fences, cut long ones
+ #define WATER_COST_MUL   12.0f       // swimming (1.5.2: 4 sent Valparaiso's defenders across the bay - they could not climb out)
+ #define L                NAV_LAYERS
+ 
+@@ -297,6 +297,7 @@ static int pair_clear(NavRayFn ray, float ax, float ha, float az, float bx, floa
+     }
+     return 1;
+ }
++static int cut_line(NavRayFn ray, const float *pa, const float *pb, float off);
+ static const float kDoorOffsets[4] = {0.5f, -0.5f, 0.9f, -0.9f};
+ 
+ // Layer of neighbour cell `nc` that node (c, l) can drop down to when there is no step: the highest walkable surface
+@@ -1730,7 +1731,8 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
+                     float pa[3], pb[3], off = 0;
+                     node_pos(g, a, pa); node_pos(g, b, pb);
+                     for (int k = 0; k < 4 && ray; k++)
+-                        if (pair_clear(ray, pa[0], pa[1], pa[2], pb[0], pb[1], pb[2], kDoorOffsets[k])) { off = kDoorOffsets[k]; break; }
++                        if (pair_clear(ray, pa[0], pa[1], pa[2], pb[0], pb[1], pb[2], kDoorOffsets[k]) ||
++                            (g_classify && cut_line(ray, pa, pb, kDoorOffsets[k]))) { off = kDoorOffsets[k]; break; }   /* Arizona 6: a closed door */
+                     float dx = pb[0] - pa[0], dz = pb[2] - pa[2], ln = sqrtf(dx * dx + dz * dz);
+                     float *o = &out[count * 3];
+                     o[0] = (pa[0] + pb[0]) * 0.5f - dz / ln * off;
+@@ -1767,4 +1769,71 @@ int nav_find_path_sync(const NavGrid *g, NavRayFn ray, float sx, float sy, float
+     return count;
+ }
+ 
++/* Arizona 6: crossings that only a fence or a door closes, on a grid that is mapped already. Same rays as the mapping
++   itself, once per map, a few ms at a time; the caller keeps the list. Returns 1 when done. */
++static int cut_line(NavRayFn ray, const float *pa, const float *pb, float off)   /* 0 = a wall, 1 = free, 2 = cut it */
++{
++    float dx = pb[0] - pa[0], dz = pb[2] - pa[2], ln = sqrtf(dx * dx + dz * dz), px = -dz / ln * off, pz = dx / ln * off;
++    const float heights[2] = {KNEE_HEIGHT, CHEST_HEIGHT}; int res = 1;
++    for (int k = 0; k < 2; k++) {
++        float a[3] = {pa[0] + px, pa[1] + heights[k], pa[2] + pz}, b[3] = {pb[0] + px, pb[1] + heights[k], pb[2] + pz};
++        if (!ray(a, b, NULL, NULL)) continue;
++        if (g_classify() != NAV_HIT_FENCE) return 0;
++        if (ray(b, a, NULL, NULL) && g_classify() != NAV_HIT_FENCE) return 0;   /* something solid behind it */
++        res = 2;
++    }
++    return res;
++}
++int nav_cut_scan(NavGrid *g, NavRayFn ray, int *cursor, int edges, int *found, int maxFound, int *n)
++{
++    int cells = g->w * g->h;
++    while (*cursor < cells * L) {
++        int node = (*cursor)++;
++        if (!(g->flags[node] & NAV_WALKABLE)) continue;
++        int c = node / L, l = node % L, tried = 0;
++        for (int d = 0; d < 4; d += 2) {
++            if (g->edges[node] & (1 << d)) continue;
++            int nx = c % g->w + kDir[d][0], nz = c / g->w + kDir[d][1];
++            if (nx < 0 || nz < 0 || nx >= g->w || nz >= g->h) continue;
++            int nc = nz * g->w + nx, nl = neighbour_layer(g, c, l, nc, 0);
++            if (nl < 0) continue;
++            float pa[3], pb[3]; node_pos(g, node, pa); node_pos(g, nc * L + nl, pb); tried = 1;
++            int r = cut_line(ray, pa, pb, 0), door = 0;
++            for (int k = 0; k < 4 && !r; k++) { r = cut_line(ray, pa, pb, kDoorOffsets[k]); door = r != 0; }
++            if (r == 2 && *n < maxFound) found[(*n)++] = node * 16 + d + (door ? 8 : 0);
++        }
++        if (tried && --edges <= 0) break;
++    }
++    return *cursor >= cells * L;
++}
++/* one entry of that list: both cells learn of the crossing. out: its middle */
++void nav_cut_apply(NavGrid *g, int code, float *out)
++{
++    int node = code / 16, d = code & 7, door = code & 8, c = node / L;
++    if (node < 0 || node >= g->w * g->h * L) return;
++    int nx = c % g->w + kDir[d][0], nz = c / g->w + kDir[d][1]; if (nx < 0 || nz < 0 || nx >= g->w || nz >= g->h) return;
++    int nc = nz * g->w + nx, nl = neighbour_layer(g, c, node % L, nc, 0); if (nl < 0) return;
++    g->fences[node] |= (unsigned char)(1 << d); g->fences[nc * L + nl] |= (unsigned char)(1 << (d + 4));
++    if (door) { g->fences[node] |= (unsigned char)(1 << (d + 1)); g->fences[nc * L + nl] |= (unsigned char)(1 << (d + 5)); }
++    if (out) { float a[3], b[3]; node_pos(g, node, a); node_pos(g, nc * L + nl, b); for (int i = 0; i < 3; i++) out[i] = (a[i] + b[i]) * 0.5f; }
++}
++
++/* Arizona 6: where a soldier can walk to at all (steps, drops, ladders, fences to cut), from a set of starting nodes. A
++   flood fill in pieces: call until it returns 1. seen: one byte per node, queue: one int per node. */
++int nav_reach_step(const NavGrid *g, unsigned char *seen, int *queue, int *head, int *tail, int nodes)
++{
++    #define REACH(v) do { int v_ = (v); if (v_ >= 0 && !seen[v_]) { seen[v_] = 1; queue[(*tail)++] = v_; } } while (0)
++    while (*head < *tail && nodes-- > 0) {
++        int u = queue[(*head)++], c = u / L;
++        for (int d = 0; d < 8; d++) REACH(step_node(g, u, d));
++        for (int d = 0; d < 8; d += 2) if (g->fences[u] & (1 << d)) {
++            int nx = c % g->w + kDir[d][0], nz = c / g->w + kDir[d][1]; if (nx < 0 || nz < 0 || nx >= g->w || nz >= g->h) continue;
++            int nc = nz * g->w + nx, nl = neighbour_layer(g, c, u % L, nc, 0); if (nl >= 0) REACH(nc * L + nl); }
++        for (int k = 0; k < g_linkCount; k++) if (g_links[k].g == g && g_links[k].from == u) REACH(g_links[k].to);
++    }
++    #undef REACH
++    return *head >= *tail;
++}
++int nav_node_at(const NavGrid *g, const float *pos) { return nearest_node(g, pos[0], pos[1], pos[2]); }
++
+ #include "nav_async.inc"
+diff --git a/src/nav.h b/src/nav.h
+index 9be7f99..10ebd87 100644
+--- a/src/nav.h
++++ b/src/nav.h
+@@ -14,6 +14,10 @@ typedef int (*NavRayFn)(const float *from, const float *to, float *hitPos, float
+ #define NAV_HIT_FENCE 2
+ typedef int (*NavHitClassFn)(void);
+ void nav_set_hit_classifier(NavHitClassFn fn);
++struct NavGrid; int nav_cut_scan(struct NavGrid *g, int (*ray)(const float *, const float *, float *, float *), int *cursor, int edges, int *found, int maxFound, int *n);
++int nav_reach_step(const struct NavGrid *g, unsigned char *seen, int *queue, int *head, int *tail, int nodes);
++int nav_node_at(const struct NavGrid *g, const float *pos);
++void nav_cut_apply(struct NavGrid *g, int code, float *out);
+ 
+ typedef struct NavGrid {
+     char level[32];
+@@ -109,6 +113,8 @@ int nav_cut_towards(NavGrid *g, float x, float y, float z, float tx, float tz);
+ void nav_set_vehicle_avoid(const float *position,float radius);
+ void nav_set_vehicle_width(float halfWidth);
+ int nav_active_path_owner(void);
++void nav_set_path_urgent(int on);
++void nav_path_stats(unsigned *done, unsigned *fail, double *avg, double *worst);
+ int nav_drive_near(const NavGrid *g, const unsigned char *mask, float x, float y, float z, float maxDist, float *out);
+ // Per node: distance to the nearest tree trunk in decimetres (255 = none within 2.5 m), or NULL. Soldiers' paths keep
+ // off nodes within 1.2 m of one (dear, and no straight short cut past it).
+diff --git a/src/nav_async.inc b/src/nav_async.inc
+index fd9587d..92037dd 100644
+--- a/src/nav_async.inc
++++ b/src/nav_async.inc
+@@ -15,6 +15,7 @@ typedef struct NavRequest {
+     unsigned serial;
+     const unsigned char *mask;
+     NavRayFn ray;
++    int urgent; double born;
+     int longLegs, state, phase, maxPts, start, goal, closed, popped;
+     int rescueAttempts, rescueCursor, prefix, n, partial, routeRestarts, bestNode;
+     float bestDistance;
+@@ -37,6 +38,25 @@ static int *g_searchParent;
+ static unsigned *g_searchStamp, g_searchGeneration;
+ static HeapItem *g_searchHeap;
+ static int g_lastPartial, g_lastDeferred;
++/* Arizona 6: soldiers and vehicles shared this one search, and vehicles went first. On Oasis two vehicle routes took
++   0.8 s of planning while 23 soldiers waited 3 to 80 s for theirs, walking in circles meanwhile. Each has its own now. */
++typedef struct SearchBuf { int size,heapCap,heapN,active,next; float *cost; int *parent; unsigned *stamp,gen; HeapItem *heap; } SearchBuf;
++static SearchBuf g_bufs[2]={{.active=-1},{.active=-1}}; static int g_buf;   /* 0 = soldiers, 1 = vehicles; g_buf is in the variables above */
++static void search_buf(int k)
++{
++    if(k==g_buf)return;
++    g_bufs[g_buf]=(SearchBuf){g_searchSize,g_searchHeapCap,g_searchHeapN,g_activeRequest,g_nextRequest,g_searchCost,g_searchParent,g_searchStamp,g_searchGeneration,g_searchHeap};
++    SearchBuf *b=&g_bufs[k];g_buf=k;
++    g_searchSize=b->size;g_searchHeapCap=b->heapCap;g_searchHeapN=b->heapN;g_activeRequest=b->active;g_nextRequest=b->next;
++    g_searchCost=b->cost;g_searchParent=b->parent;g_searchStamp=b->stamp;g_searchGeneration=b->gen;g_searchHeap=b->heap;
++}
++static int g_urgent; void nav_set_path_urgent(int on) { g_urgent=on; }   /* the next request is for a bot with no route at all */
++static unsigned g_statDone,g_statFail; static double g_statWait,g_statWorst;
++void nav_path_stats(unsigned *done,unsigned *fail,double *avg,double *worst)
++{
++    unsigned n=g_statDone+g_statFail;*done=g_statDone;*fail=g_statFail;*avg=n?g_statWait/n:0;*worst=g_statWorst;
++    g_statDone=g_statFail=0;g_statWait=g_statWorst=0;
++}
+ 
+ void nav_set_path_owner(int owner) { g_requestOwner=owner; }
+ int nav_active_path_owner(void) { return g_activeRequest>=0 ? g_activeRequest : g_requestOwner; }
+@@ -99,6 +119,7 @@ static void request_clear(int owner)
+     nav_release(g_requests[owner].ncost);
+     memset(&g_requests[owner],0,sizeof g_requests[owner]);
+     if(g_activeRequest==owner)g_activeRequest=-1;
++    if(g_bufs[!g_buf].active==owner)g_bufs[!g_buf].active=-1;
+ }
+ void nav_cancel_path(int owner) { if(owner>=0 && owner<NAV_PATH_OWNERS)request_clear(owner); }
+ static void cancel_requests_on_mask(const unsigned char *mask) { for(int k=0;k<NAV_PATH_OWNERS;k++)if(g_requests[k].state && g_requests[k].mask==mask)request_clear(k); }
+@@ -115,6 +136,7 @@ void nav_cancel_paths(void)
+ static void request_finish(NavRequest *q,int success,const char *reason)
+ {
+     if(!success)q->n=0;
++    if(!q->mask){double w=now_ms()-q->born;if(success)g_statDone++;else {g_statFail++; extern void rt_log(const char *,...); static int fl; if(fl++<12)rt_log("nofind: owner %d %s | from %.0f %.0f %.0f to %.0f %.0f %.0f start %d goal %d",(int)(q-g_requests),reason,q->source[0],q->source[1],q->source[2],q->target[0],q->target[1],q->target[2],q->start,q->goal);}g_statWait+=w;if(w>g_statWorst)g_statWorst=w;}
+     snprintf(q->error,sizeof q->error,"%s after %d nodes",reason,q->closed);
+     nav_release(q->nodes);q->nodes=NULL;nav_release(q->ncost);q->ncost=NULL;q->state=3;q->lastUsed=now_ms();
+ }
+@@ -365,26 +387,21 @@ static void request_advance(NavRequest *q,double deadline)
+     }
+     if(q->phase==2){q->partial=q->partial || q->anchor<q->len-1;request_finish(q,1,q->partial?"ok (waypoint continuation)":"ok");}
+ }
+-void nav_process_paths(double maxMs)
++static void process_kind(int vehicles,double maxMs)
+ {
+-    double begin=now_ms(),deadline=begin+fmax(0.05,fmin(8.0,maxMs));
+-    for(int k=0;k<NAV_PATH_OWNERS;k++)if(g_requests[k].state && begin-g_requests[k].lastUsed>5000.0)request_clear(k);
++    search_buf(vehicles);
++    double begin=now_ms(),deadline=begin+maxMs;
+     while(now_ms()<deadline){
+         if(g_activeRequest<0){
+-            /* 1.6.10: vehicle routes first - a driver sits still until it has one, and behind 30 soldiers' requests at
+-               1.5 ms a tick it often waited longer than its 25 s (11 of 18 drives in one Panama Canal round) */
+-            for(int k=0;k<NAV_PATH_OWNERS && g_activeRequest<0;k++){
+-                int owner=(g_nextRequest+k)%NAV_PATH_OWNERS;
+-                if(g_requests[owner].state==1 && g_requests[owner].mask){g_activeRequest=owner;g_requests[owner].state=2;}
+-            }
+-            for(int k=0;k<NAV_PATH_OWNERS && g_activeRequest<0;k++){
+-                int owner=(g_nextRequest+k)%NAV_PATH_OWNERS;
+-                if(g_requests[owner].state==1){g_activeRequest=owner;g_nextRequest=(owner+1)%NAV_PATH_OWNERS;g_requests[owner].state=2;}
++            for(int pass=0;pass<2 && g_activeRequest<0;pass++)for(int k=0;k<NAV_PATH_OWNERS;k++){
++                int owner=(g_nextRequest+k)%NAV_PATH_OWNERS;NavRequest *c=&g_requests[owner];
++                if(c->state!=1 || (c->mask!=NULL)!=vehicles || (!pass && !c->urgent))continue;
++                g_activeRequest=owner;g_nextRequest=(owner+1)%NAV_PATH_OWNERS;c->state=2;break;
+             }
+             if(g_activeRequest<0)break;
+         }
+         NavRequest *q=&g_requests[g_activeRequest];
+-        if(q->mask && deadline<begin+2.0)deadline=begin+2.0;   /* and 2 ms a tick while one runs (3 ms left the server no spare time) */
++        if(q->state!=2 || (q->mask!=NULL)!=vehicles){g_activeRequest=-1;continue;}
+         if(q->serial!=q->grid->serial){request_clear(g_activeRequest);continue;}
+         const unsigned char *saved=g_pathMask;int longSaved=g_longLegs;float widthSaved=g_vehicleWidth,avoidSaved[4];memcpy(avoidSaved,g_vehicleAvoid,sizeof avoidSaved);
+         g_pathMask=q->mask;g_longLegs=q->longLegs;g_vehicleWidth=q->vehicleWidth;memcpy(g_vehicleAvoid,q->vehicleAvoid,sizeof g_vehicleAvoid);
+@@ -393,6 +410,13 @@ void nav_process_paths(double maxMs)
+         if(q->state==3)g_activeRequest=-1;else break;
+     }
+ }
++void nav_process_paths(double maxMs)
++{
++    double begin=now_ms();maxMs=fmax(0.05,fmin(8.0,maxMs));
++    for(int k=0;k<NAV_PATH_OWNERS;k++)if(g_requests[k].state && begin-g_requests[k].lastUsed>5000.0)request_clear(k);
++    process_kind(1,fmin(1.5,maxMs));
++    process_kind(0,maxMs);   /* leaves the soldiers' search in the variables: everything outside sees that one */
++}
+ static int same_coordinate(float a,float b) { return (isnan(a)&&isnan(b)) || fabsf(a-b)<0.001f; }
+ int nav_find_path(const NavGrid *g,NavRayFn ray,float sx,float sy,float sz,float tx,float ty,float tz,float *out,int maxPts)
+ {
+@@ -413,8 +437,9 @@ int nav_find_path(const NavGrid *g,NavRayFn ray,float sx,float sy,float sz,float
+        q->ray!=ray || !same_coordinate(tx,q->target[0]) || !same_coordinate(ty,q->target[1]) ||
+        !same_coordinate(tz,q->target[2]) || dx*dx+dz*dz>16.0f ||
+        (!isnan(sy) && !isnan(q->source[1]) && fabsf(sy-q->source[1])>3.0f)))request_clear(owner);
+-    q->lastUsed=now_ms();
++    q->lastUsed=now_ms();q->urgent=g_urgent;
+     if(!q->state){
++        q->born=now_ms();
+         q->grid=g;q->serial=g->serial;q->ray=ray;q->mask=g_pathMask;q->longLegs=g_longLegs;q->state=1;
+         q->vehicleWidth=g_vehicleWidth;memcpy(q->vehicleAvoid,g_vehicleAvoid,sizeof g_vehicleAvoid);
+         q->source[0]=sx;q->source[1]=sy;q->source[2]=sz;q->target[0]=tx;q->target[1]=ty;q->target[2]=tz;

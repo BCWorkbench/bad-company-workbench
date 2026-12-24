@@ -1,5 +1,12 @@
-## Bad Company Workbench 0.33.6
+## Bad Company Workbench 0.33.7
 
+- **A server crash after changing maps is fixed.** When you picked another map in the game's server list, the bots could use a list of the map before; the server crashed and the game hung.
+- **Bots find their way much faster** (Arizona, so the GitHub download). They waited 3 to 7 seconds for every route and ran in circles meanwhile, because vehicles went first and many routes were to places nobody can reach. It takes about a tenth of a second now.
+- **Bots cut through fences and doors** with the knife instead of taking them for walls, and remember where on each map.
+- **Bots leave a flag that is as good as taken**: two or three stay, the others go on to the next.
+- **Match Rules** (Private Match, Advanced): friendly fire, hardcore, crosshair, minimap, spotting, kill cam and the outside view in vehicles, with ready-made sets. They can change during a match.
+
+### Also in 0.33.6
 - **Your mods count in offline matches by default.** The option (Private Match, Advanced) was easy to miss, and nothing told you it was off. The event log now says which guns the server got new values for, or that your mods don't count. View-distance settings are no longer handed over; the server has no use for them.
 - **Some bots are named after people who made Bad Company 1 and 2** (Arizona, so the GitHub download): a small tribute, on both teams.
 
