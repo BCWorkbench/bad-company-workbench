@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.33.0
+## Bad Company Workbench 0.33.1
 
+- **Joining a map from the big list works**: the map changed, but the game then waited in vain and gave an error. The game and the server knew the match under different numbers; the server is now told the right one just before you join.
+
+### Also in 0.33.0
 - **Every map in the game's own server browser**: choose **All normal maps** (41) or **All Vietnam maps** (20) at the top of the Private Match list, press Play, open the server list in the game and join any map in any mode. One server runs; it changes to the map you pick in a few seconds, with bots. Napisal's own maps get the same once you have the client pack.
 - **Faster bots**: Arizona needs much less of the server's time, so matches with many bots run smoother.
 - **Bots that stood still**: on Arica Harbor and other maps some bots stood in their base for minutes. Fixed. At the start of a round, nine in ten now run to the nearest flag (Bot Tuner: Opening rush).

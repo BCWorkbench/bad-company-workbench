@@ -2,7 +2,8 @@
 
 The game gets its server list from the emulator over a plain connection (port 18395). Workbench sits in between: the one
 real server is shown once for every map and mode. When the player joins an entry, the join waits a few seconds while the
-server changes to that map (through its admin port), then goes on as usual. Nothing in the emulator or the game changes.
+server changes to that map (through its admin port), then goes on as usual. The server is also told which number the game
+knows the match by (serverid.py). Nothing in the emulator or the game changes.
 
 The emulator listens on all addresses of the PC, Workbench only on 127.0.0.1, which is the one the game uses. Windows
 gives such a connection to the more exact address; the emulator is reached on 127.0.0.2.
@@ -64,9 +65,11 @@ class Entry(object):
 
 
 class Lobby(object):
-    def __init__(self, entries, switch, current, log, port=PORT, upstream=None):
+    def __init__(self, entries, switch, current, log, port=PORT, upstream=None, number=None):
         """entries: [Entry]. switch(entry) changes the server's map and returns None, or why it did not work.
-        current(): the level the server is on, lower case."""
+        current(): the level the server is on, lower case.
+        number(n): makes the server use this match number for the join (see serverid.py); None, or why it did not work."""
+        self.number = number or (lambda n: None)
         self.entries, self.switch, self.current, self.log = entries, switch, current, log
         self.port, self.upstream = port, upstream or ('127.0.0.2', port)
         self.sock, self.closed = None, False
@@ -194,6 +197,9 @@ class Link(object):
                     why = lob.switch(e)
                     lob.log('Server browser: %s' % ('%s is ready after %.1f seconds.' % (e.name, time.time() - t0) if not why
                                                     else 'the map did not change: %s. You join the map that runs.' % why))
+                why = lob.number(int(gid))
+                lob.log('Server browser: %s' % ('joining %s.' % e.name if not why else
+                                                'the server could not be prepared for you: %s. The join will fail.' % why))
         return pack(kind, flags, _set(pairs, GID=self.real))
 
     # -------------------------------------------------------------- emulator -> game

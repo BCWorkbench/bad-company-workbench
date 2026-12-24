@@ -26,6 +26,7 @@ import time
 from . import autologin
 from . import lobby
 from . import phoenix as px
+from . import serverid
 
 SERVER_EXE = 'Frost.Game.Main_Win32_Final.exe'
 GAME_EXE = 'BFBC2Game.exe'
@@ -892,9 +893,12 @@ class Match(object):
                 except (autologin.LoginError, IOError, OSError, ValueError) as ex:
                     self.log('Private Match: the game will ask you to sign in (%s).' % ex)
         # 2. programs
-        if self.entries:
+        places = serverid.spots(os.path.join(sd, self.program)) if self.entries else []
+        if self.entries and not places:
+            self.log('Private Match: this server program is not one Workbench knows, so the game lists one map.')
+        elif self.entries:
             self.lobby = lobby.Lobby(self.entries, lambda e: self.switch(e.level, e.mode), lambda: self.level.lower(),
-                                     self.log)
+                                     self.log, number=lambda n: serverid.set_number(self.server_pid, places, n))
             try:
                 self.lobby.start()
                 self.log('Private Match: the game will list %d maps.' % len(self.entries))
@@ -908,6 +912,7 @@ class Match(object):
         cmd = '"%s" %s' % (os.path.join(sd, self.program), args) if os.name == 'nt' else \
             [os.path.join(sd, self.program)] + args.split()
         server = self._start(cmd, sd, first=True)
+        self.server_pid = server.pid
         self.log('Private Match: started the server %s on %s (%s).' % (self.program, self.level, self.mode))
         if self.bots:
             port, pw = self.server['rcon']

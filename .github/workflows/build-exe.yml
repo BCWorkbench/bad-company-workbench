@@ -43,6 +43,9 @@ jobs:
           Copy-Item -Recurse fbwb/arizona "pyzip/$py/fbwb/arizona"
           Compress-Archive -Force -Path "pyzip/$py" -DestinationPath "dist/Bad_Company_Workbench_${ver}.zip"
           "PYZIP=Bad_Company_Workbench_${ver}.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Check the server browser's join (changes a running program's memory, on real Windows)
+        shell: pwsh
+        run: python publish/check_join.py
       - name: Check the publish script
         shell: powershell
         run: |
