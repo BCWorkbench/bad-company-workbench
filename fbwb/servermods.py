@@ -16,7 +16,7 @@ from . import dbx, dbxedit, fbrb
 KEPT = '.workbench-original'                                   # added to the name of the server's own archive
 MARK = 'workbench_mods.json'                                   # in the server folder: what was put in
 FIELD = re.compile(r'^(\s*<field name="([^"]+)">)([^<]*)(</field>\s*)$')
-LOOKS = re.compile(r'^(Crosshair|Render|Fov|Zoom.*Fov|Visual)')     # only drawn: nothing the server has to know
+LOOKS = re.compile(r'^(Crosshair|Render|Fov|Zoom.*Fov|Visual|Lod|MinScreenArea)')     # only drawn: nothing the server has to know
 MP_LEVEL = re.compile(r'(?i)(?:^|/)levels/((?!sp_)[^/]+)/level-00\.fbrb$')
 
 
@@ -87,7 +87,7 @@ def collect(manager, cache_path=None):
         if m and os.path.isfile(old):
             rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
     rels.sort()                                               # Package after Dist: the game takes that one
-    key = [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]
+    key = [LOOKS.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
     if cache_path:
         try:
             with open(cache_path) as fh:

@@ -201,8 +201,8 @@ class MatchWindow(object):
         self.autoclose = tk.BooleanVar(value=self.pm.get('autoclose', True))
         ttk.Checkbutton(r6, text='Close the server and emulator when I quit', variable=self.autoclose,
                         command=self.keep_ticks).pack(side='left')
-        self.mods_on = tk.BooleanVar(value=self.pm.get('mods', False))
-        ttk.Checkbutton(r6, text='My mods count in matches (new)', variable=self.mods_on).pack(side='left', padx=(12, 0))
+        self.mods_on = tk.BooleanVar(value=self.pm.get('mods_count', True))
+        ttk.Checkbutton(r6, text='My mods count in matches', variable=self.mods_on).pack(side='left', padx=(12, 0))
         self.sendlogs = tk.BooleanVar(value=bool(self.pm.get('sendlogs', False) and research.find_gh()))
         if research.find_gh():                                # only with an own research archive
             r7 = ttk.Frame(a)
@@ -479,7 +479,7 @@ class MatchWindow(object):
                         'phoenix_difficulty': phoenix.DIFFICULTY.index(self.px_diff.get()) + 1,
                         'phoenix_original': self.px_orig.get() and phoenix.has_arizona(), 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
-                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods': self.mods_on.get()})
+                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get()})
         self.app._save_settings()
         self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
 
@@ -675,6 +675,8 @@ class MatchWindow(object):
         if manager and os.path.normcase(os.path.abspath(manager.index.root)) != os.path.normcase(os.path.abspath(self.game_dir)):
             manager = None                                    # another game is open in Workbench
         if not (on and manager) and not servermods.is_applied(s['dir']):
+            if manager and manager.installed and not self.no_game:
+                self.app.log('Private Match: your mods do not count in this match (Advanced: My mods count in matches).')
             return
         self.fetching = True
         cache = os.path.join(manager.state_dir, 'match_values.json') if manager else None
@@ -692,8 +694,9 @@ class MatchWindow(object):
             if isinstance(res, Exception):
                 self.app.log('Private Match: the server keeps its own weapon values (%s).' % res)
             elif res:
-                self.app.log('Private Match: your mods count in this match. Values given to the server: %s.' % ', '.join(
-                    '%s (%d)' % (n.split('/')[-1][:-4], k) for n, k in sorted(res.items())))
+                names = sorted(n.split('/')[-1][:-4] for n in res)
+                self.app.log('Private Match: your mods count in this match. The server has their values for %s%s.' % (
+                    ', '.join(names[:8]), ' and %d more' % (len(names) - 8) if len(names) > 8 else ''))
             elif on:
                 self.app.log('Private Match: your mods that are on change no multiplayer values, so the server stays as it is.')
             else:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.6
+- **Your mods count in offline matches by default.** The option (Private Match, Advanced) was easy to miss, and nothing told you it was off. The event log now says which guns the server got new values for, or that your mods don't count. View-distance settings are no longer handed over; the server has no use for them.
+- **Some bots are named after people who made Bad Company 1 and 2** (Arizona, so the GitHub download): a small tribute, on both teams.
+
 ## 0.33.5
 - **Your mods count in offline matches** (new, please test): tick **My mods count in matches** under Private Match, Advanced. The server counts the bullets and the damage itself, from its own files, so a bigger magazine in your game alone did nothing. Workbench now gives the server the numbers your installed mods change in multiplayer (magazines, damage, fire rate...). Bots with the same gun get them too. The server's own files are kept and put back when you untick it.
   - Only numbers and simple settings go to the server. Mods made for the campaign only still count in the campaign only.

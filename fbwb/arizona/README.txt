@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona4)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona5)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -14,6 +14,8 @@ What we changed
   time, so matches with many bots run smoother and a map is learned in well under a minute. They also write it directly
   (once or more per walking bot and tick), look at the ground ahead less often while a bot walks freely, and do less in
   the background while the server is busy.
+- Some bots are named after people who made Bad Company 1 and 2, from the games' credits. A tribute: DICE and those
+  people have nothing to do with this.
 - Small changes so that it builds with MinGW.
 
 Files here

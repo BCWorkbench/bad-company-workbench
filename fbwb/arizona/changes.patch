@@ -37,7 +37,7 @@ index beba4e9..58a94bd 100644
      g_cfg.verbose = getenv("VERBOSE") != NULL;
      if (getenv("LEGACY_FOOT_JOIN")) g_cfg.verifyFootRoutes = 0;
 diff --git a/runtime/bots.c b/runtime/bots.c
-index 9e3afa0..91fb916 100644
+index 9e3afa0..67c5ef5 100644
 --- a/runtime/bots.c
 +++ b/runtime/bots.c
 @@ -67,6 +67,7 @@ typedef struct Bot {
@@ -56,7 +56,65 @@ index 9e3afa0..91fb916 100644
  } Bot;
  
  static Bot g_bots[MAX_BOTS];
-@@ -682,6 +684,9 @@ static uint32_t choose_spawn(Bot *b)
+@@ -156,39 +158,41 @@ static const char *kNames[] = {
+     "Rosa","Mark","Julia","Sam","Olga","Ben","Maria","Alex","Zoe","Nick","Ivy","Pete","Lena","Frank","Hannah","Ivan",
+     "Grace","Leo","Mia","Owen","Tara","Hank","Vera","Carl","Dana","Gus","Elena","Ray","Fiona","Kyle","Irina","Max"};
+ 
++/* Arizona 5: a nod to the people who made Bad Company 1 and 2 (names from the games' credits). A bot has one team, so
++   the same name in both columns is still used once. */
+ static const char *const factionNames[][2] = {
+-    {"Joe McKenny", "Pavel Volkov"},
++    {"Patrick Bach", "Patrick Bach"},
+     {"Jack Miller", "Sergey Tchaikovsky"},
+     {"Melanie Reed", "Anna Petrova"},
+-    {"Alex Carter", "Ivan Sokolov"},
+-    {"Ana Brooks", "Irina Orlova"},
++    {"David Goldfarb", "David Goldfarb"},
++    {"Alan Kertz", "Alan Kertz"},
+     {"Mike Davis", "Dmitry Morozov"},
+     {"Sarah Morgan", "Olga Romanova"},
+-    {"Tom Hayes", "Oleg Kuznetsov"},
+-    {"Lisa Parker", "Nina Belova"},
++    {"Lars Gustavsson", "Lars Gustavsson"},
++    {"Mikael Kalms", "Mikael Kalms"},
+     {"Dave Bennett", "Viktor Smirnov"},
+     {"Emma Foster", "Vera Antonova"},
+-    {"Chris Wilson", "Yuri Makarov"},
+-    {"Kate Collins", "Lena Pavlova"},
++    {"Anders Gyllenberg", "Anders Gyllenberg"},
++    {"Vidar Nygren", "Vidar Nygren"},
+     {"Steve Cooper", "Anton Lebedev"},
+     {"Nina Ward", "Sofia Volkova"},
+-    {"Paul Hudson", "Ilya Sorokin"},
+-    {"Rosa Torres", "Daria Fomina"},
++    {"Gordon Van Dyke", "Gordon Van Dyke"},
++    {"John Hargelid", "John Hargelid"},
+     {"Mark Turner", "Mikhail Petrov"},
+     {"Julia Porter", "Yulia Borisova"},
+-    {"Sam Mitchell", "Andrey Orlov"},
+-    {"Clara Reed", "Alina Markova"},
++    {"Gustav Tilleby", "Gustav Tilleby"},
++    {"David Gothberg", "David Gothberg"},
+     {"Ben Walker", "Denis Frolov"},
+     {"Maria Cruz", "Maria Egorova"},
+-    {"Max Sullivan", "Alexey Nikitin"},
+-    {"Zoe King", "Zoya Ivanova"},
++    {"Patrick Liu", "Patrick Liu"},
++    {"Bjorn Johnsson", "Bjorn Johnsson"},
+     {"Nick Baker", "Nikolai Zorin"},
+     {"Ivy Stone", "Inna Popova"},
+-    {"Pete Lawson", "Pyotr Denisov"},
+-    {"Lena Grant", "Lidia Kuzmina"},
++    {"Jamie Keen", "Jamie Keen"},
++    {"Ben Minto", "Ben Minto"},
+     {"Frank Murphy", "Boris Gromov"},
+     {"Hannah Bell", "Galina Fedorova"},
+-    {"Evan Shaw", "Vadim Tarasov"},
++    {"Bjorn Hedberg", "Bjorn Hedberg"},
+     {"Grace Hill", "Polina Baranova"},
+     {"Leo Rivera", "Lev Krylov"},
+     {"Mia Price", "Mila Semenova"},
+@@ -682,6 +686,9 @@ static uint32_t choose_spawn(Bot *b)
  }
  
  /* ---------------------------------------------------------------- perception & combat */
@@ -66,7 +124,7 @@ index 9e3afa0..91fb916 100644
  static int los_clear(const float *eye, const float *target, float targetRadius)
  {
      float dir[3] = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
-@@ -807,6 +812,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
+@@ -807,6 +814,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
  static int cp_capturable(const CapturePoint *cp) { return !cp->locked; }   /* locked = the two main bases */
  static int cp_recent_loss(int team, int f, double now) { return now - g_cpLostAt[team][f] < 120; }
  
@@ -87,7 +145,7 @@ index 9e3afa0..91fb916 100644
  static void assign(Bot *b, int f, int role, double now)
  {
      if (b->aFlag != f || b->aRole != role) {
-@@ -986,6 +1005,13 @@ static void director_update(double now)
+@@ -986,6 +1007,13 @@ static void director_update(double now)
          int active[MAX_CPS] = {0}; for (int k = 0; k < groups; k++) active[hostile[k]] = 1;
          int counts[MAX_CPS] = {0}, guards[MAX_CPS] = {0}; unsigned char used[MAX_BOTS] = {0};
          int share = groups ? (nu + groups - 1) / groups + 1 : nu;
@@ -101,7 +159,7 @@ index 9e3afa0..91fb916 100644
  
          /* 1. defend owned flags that are being taken: nearest bots, about one more than the attackers */
          int defenceOrder[MAX_CPS], priority[MAX_CPS], nd=0, liveCount=0;
-@@ -1079,8 +1105,8 @@ static void director_update(double now)
+@@ -1079,8 +1107,8 @@ static void director_update(double now)
                     which BC2 leaves at 0 while a NEUTRAL flag is taken, so bots walked off half-captured flags. */
                  int capturing = cp->attacker == team || g_cpEnemyNear[team][f] > 0 || now - g_cpProgAt[f] < 15;
                  int keep = b->aArrivedAt ? (capturing || now - b->aArrivedAt < 60) : now - b->aProgressAt < 45;
@@ -112,7 +170,7 @@ index 9e3afa0..91fb916 100644
              } else if (!nh && b->aRole == OBJ_PATROL && cp->owner == team) {
                  if (dist2d(upos[k], cp->pos) < cp->radius + 10) { if (!b->aArrivedAt) b->aArrivedAt = now; if (now - b->aArrivedAt < 8) { used[k] = 1; counts[f]++; } }
                  else { b->aArrivedAt = 0; used[k] = 1; counts[f]++; }
-@@ -1092,14 +1118,14 @@ static void director_update(double now)
+@@ -1092,14 +1120,14 @@ static void director_update(double now)
              if (used[k]) continue;
              Bot *b = &g_bots[units[k]]; int prev = b->aFlag, best = -1; float score = 1e30f;
              int candidates = nh ? groups : nf, uncovered = 0;
@@ -130,7 +188,7 @@ index 9e3afa0..91fb916 100644
                  if (nh && g_cpEnemyNear[team][f]) v -= 350;
                  if (nh && cp->owner == 0) v -= 250;
                  if (retake) v -= 600;
-@@ -1131,6 +1157,32 @@ static void director_update(double now)
+@@ -1131,6 +1159,32 @@ static void director_update(double now)
  }
  
  #ifdef PHX_HARNESS
@@ -163,7 +221,7 @@ index 9e3afa0..91fb916 100644
  /* Exercise the director through ownership and attacker changes on the same flags. */
  int conquest_rotation_test(void)
  {
-@@ -1407,9 +1459,16 @@ static float steer(Bot *b, double now, float wish, int *action)
+@@ -1407,9 +1461,16 @@ static float steer(Bot *b, double now, float wish, int *action)
  {
      *action = STEER_FREE;
      if (now < b->steerAt) { *action = b->steerJump; return b->steerYaw; }
@@ -181,7 +239,7 @@ index 9e3afa0..91fb916 100644
      if ((prof & 0x07) && !(prof & 0x30) && vault_face(b->pos,wish,prof)) {
          found=1; *action=STEER_VAULT;
      } else if (walk_heading(b->pos,wish,1.8f)) found=1;
-@@ -1429,6 +1488,8 @@ static float steer(Bot *b, double now, float wish, int *action)
+@@ -1429,6 +1490,8 @@ static float steer(Bot *b, double now, float wish, int *action)
          }
      }
      if (!found && vault_face(b->pos,wish,prof)) *action = STEER_VAULT;   /* boxed in by low stuff: try jumping it */
@@ -190,7 +248,7 @@ index 9e3afa0..91fb916 100644
      b->steerYaw = best; b->steerJump = *action;
      return best;
  }
-@@ -1665,7 +1726,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+@@ -1665,7 +1728,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
                      *wayDist = dist2d(b->pos, target); *moveHeading = heading_to(b->pos, target); *moving = 1;
                      return;
                  }
@@ -205,7 +263,7 @@ index 9e3afa0..91fb916 100644
              }
          }
      } else {
-@@ -1743,6 +1811,16 @@ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0
+@@ -1743,6 +1813,16 @@ static int obstacle_ahead(Bot *b, float h) { return !ray_free(b->pos, h, 1.7f, 0
     mark the cells blocked and re-plan -> side-step detour -> another objective. */
  static void stuck_check(Bot *b, double now, int moving, float moveHeading, float wayDist)
  {
@@ -414,7 +472,7 @@ index 5faf253..fdf8b51 100644
      if (!eng_verify(why, sizeof why)) { rt_log("RESULT FAILED code fingerprint mismatch: %s", why); InterlockedExchange(&g_failed, 1); return 14; }
      rt_log("engine: %u native fingerprints verified, module base 0x%08lx", 22u, (unsigned long)g_engine.base);
 diff --git a/runtime/rt.h b/runtime/rt.h
-index 14ede42..b49410b 100644
+index 14ede42..d87da1c 100644
 --- a/runtime/rt.h
 +++ b/runtime/rt.h
 @@ -4,7 +4,7 @@
@@ -422,7 +480,7 @@ index 14ede42..b49410b 100644
  #include "bc2_observe.h"
  
 -#define PHX_VERSION "3.1.1"
-+#define PHX_VERSION "3.1.1-arizona4"
++#define PHX_VERSION "3.1.1-arizona5"
  #define MAX_BOTS 48
  #define MAX_CPS 16
  #define MAX_SPAWNS 64
