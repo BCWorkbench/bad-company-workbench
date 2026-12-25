@@ -1,11 +1,14 @@
-## Bad Company Workbench 0.40.0
+## Bad Company Workbench 0.40.1
 
+- **Bot Paths shows where the map ends**: red dashes mark the border of the combat zone, on all of the game's own maps. Roads outside it are left out. A driving path that ran outside on Harvest Day is gone from the paths that come with Workbench.
+
+### Also in 0.40.0
 - **Fences no longer stop attackers** (Arizona, so the GitHub download): the red dots on Harvest Day were not bushes but a long waist-high fence. A bot once got past it by stepping aside, all others learned that, and walked up and down in front of it instead of jumping. A learned side-step now counts only where something solid is in the way.
 - **Rush: three routes, and the best one wins** (MrMagoo's plan): attackers try left, middle and right, the sides along a road if there is one. How near they get to the crate is counted, and most of the team then takes the best route. The log shows it ("lanes:").
 - **Siege**: a tank that cannot see the crate shells the walls around it, from up to 260 m. When a crate is armed, attackers push past it into the base instead of standing around it.
 - **Claude keeps up**: following you, he could run in circles 130 m behind for two minutes. He no longer should, and any bot that circles for 30 seconds unseen comes in anew.
 - **Gunners find their aim faster** (please test): the gun is tried in a rhythm, also while the tank drives and the driver aims. In our tests most were ready in about 4 seconds. Claude does not need you to stop for it.
-- **Roads in Bot Paths**: the level's own roads are drawn on the map, so you can trace the best ones. Red dashes show where the map ends for players; roads outside are left out.
+- **Roads in Bot Paths**: the level's own roads are drawn on the map, so you can trace the best ones.
 - **Your way to the crate** is also written down when you begin to arm it.
 - **Mods on your own server**: Workbench now also carries over which shot a weapon fires. Mods like Explosive Shells need that.
 - **Names and tags**: the makers of the game wear [DICE], and there are new names. Say hello to Napoleon Blownapart.
