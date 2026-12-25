@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.35.1
+- **Pick the maps you want** of Napisal's 23 (Private Match, Advanced, **Napisal's Maps...**), instead of all or nothing: one map takes 0.1 to 2.2 GB, all of them 8.3 GB. The window shows what your choice needs and what is free. Tick more or untick some whenever you like.
+
 ## 0.35.0
 - **Napisal's maps in your game** (new, please test): Private Match, Advanced, **Napisal's Maps...** adds the 23 maps of his BBC2 ModPack v5 next to the maps you have. It reads your own copy of the pack (the .exe and the .nsisbin) without running it, adds his entries to the game's lists instead of replacing the lists, and takes everything out again with the same button. Needs 9 GB. All credit for the maps goes to Napisal.
 - **Your dog tags in the game** (new, please test): what you collect from the bots is written the way the game keeps dog tags, so it should show on the game's own Dog Tags page, in bronze, silver or gold by the rank of the bot. The record in Workbench stays.

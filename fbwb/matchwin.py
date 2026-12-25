@@ -230,42 +230,7 @@ class MatchWindow(object):
         if self.match:
             messagebox.showinfo(TITLE, 'Stop the match first: the game is using its files.', parent=self.d)
             return
-        game = app.index.root
-        if napimaps.record(game):
-            if messagebox.askyesno(TITLE, "Napisal's maps are in your game. Take them out again?\n\nOnly what Workbench added "
-                                   'is removed.', parent=self.d):
-                def out():
-                    for i in reversed(range(len(app.mods.installed))):
-                        if app.mods.installed[i]['name'] == napimaps.MOD_NAME:
-                            app.mods.uninstall(i)
-                    return napimaps.remove(game)
-                app._run("Taking Napisal's maps out...", out, lambda n: self.napisal_done(game, "Napisal's maps are out of the game (%d files)." % n))
-            return
-        exe = napimaps.find([p for d in privmatch._places() for p in (d, os.path.join(d, 'Downloads'))])
-        if not exe:
-            if not messagebox.askokcancel(TITLE, 'This needs your copy of Napisal\'s "BBC2 ModPack v5": the .exe and the .nsisbin (7.8 GB) '
-                                          'in one folder. Workbench does not run it, it only reads it.\n\nChoose the .exe now?', parent=self.d):
-                return
-            exe = filedialog.askopenfilename(parent=self.d, title='Choose "%s"' % napimaps.EXE, filetypes=[('ModPack v5', '*.exe')])
-            if not exe:
-                return
-        if not messagebox.askyesno(TITLE, "Add Napisal's 23 maps to your game?\n\nFrom: %s\nThis needs 9 GB on the drive of the game and "
-                                   'takes some minutes. Your own maps and mods stay, and this button takes his maps out again.' % exe, parent=self.d):
-            return
-
-        def work():
-            import tempfile
-            levels, startup = napimaps.install(game, exe, progress=lambda n, m, rel: app.q.put(
-                ('status', "Napisal's maps: file %d of %d (%s)" % (n + 1, m, rel.split('/')[-2]))))
-            try:
-                app.mods.install(napimaps.map_list_mod(startup, app.index.full_path(napimaps.STARTUP), tempfile.gettempdir()))
-            except Exception:
-                napimaps.remove(game)
-                raise
-            return levels
-        app._run("Adding Napisal's maps...", work, lambda lv: self.napisal_done(game, "Napisal's maps are in your game. They are in the "
-                                                                                'map list under his server.'))
-        self.status.set("Adding Napisal's maps. The main window shows how far it is.")
+        NapisalWindow(self)
 
     def napisal_done(self, game, text):
         self.app.log('Private Match: ' + text)
@@ -1244,6 +1209,102 @@ class RulesWindow(object):
             except Exception as ex:
                 text = 'The rules count from the next match (the server did not answer: %s).' % ex
         self.mw.status.set(text)
+        self.d.destroy()
+
+
+class NapisalWindow(object):
+    """Which of Napisal's maps are in the game: tick to add, untick to take out (napimaps)."""
+
+    def __init__(self, mw):
+        self.mw = mw
+        old = getattr(mw, 'napisal_window', None)
+        if old and old.d.winfo_exists():
+            old.d.lift()
+            return
+        mw.napisal_window = self
+        self.game = mw.app.index.root
+        self.have = napimaps.installed(self.game)
+        self.d = d = tk.Toplevel(mw.d)
+        d.title("Napisal's Maps - Private Match")
+        d.transient(mw.d)
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        ttk.Label(f, text="Tick the maps you want in your game. They come from your copy of Napisal's BBC2 ModPack v5; Workbench only "
+                  'reads it. Your own maps and mods stay. Some maps share files, so the first one is the biggest.', style='Hint.TLabel',
+                  wraplength=640, justify='left').pack(anchor='w')
+        cols = ttk.Frame(f)
+        cols.pack(fill='x', pady=(8, 0))
+        self.vars = {}
+        for c, (title, own) in enumerate((('With their own bots', True), ('For our bots', False))):
+            g = ttk.LabelFrame(cols, text=title, padding=8)
+            g.grid(row=0, column=c, sticky='nsew', padx=(0, 8) if not c else 0)
+            for level in (x for x in napimaps.MAPS if (x in napimaps.OWN_BOTS) == own):
+                v = self.vars[level] = tk.BooleanVar(value=level in self.have)
+                ttk.Checkbutton(g, text=napimaps.MAPS[level][0], variable=v, command=self.count).pack(anchor='w', pady=1)
+        self.room = tk.StringVar()
+        ttk.Label(f, textvariable=self.room).pack(anchor='w', pady=(8, 0))
+        bottom = ttk.Frame(f)
+        bottom.pack(fill='x', pady=(8, 0))
+        ttk.Button(bottom, text='All', width=6, command=lambda: self.tick(True)).pack(side='left')
+        ttk.Button(bottom, text='None', width=6, command=lambda: self.tick(False)).pack(side='left', padx=(6, 0))
+        ttk.Button(bottom, text='Cancel', command=d.destroy).pack(side='right')
+        ttk.Button(bottom, text='Save', command=self.save).pack(side='right', padx=(0, 6))
+        self.count()
+
+    def tick(self, on):
+        for v in self.vars.values():
+            v.set(on)
+        self.count()
+
+    def wanted(self):
+        return set(x for x, v in self.vars.items() if v.get())
+
+    def count(self):
+        more = napimaps.size(self.wanted()) - napimaps.size(self.have)
+        free = napimaps.free(self.game)
+        self.room.set('%s %.1f GB on the drive of the game.%s' % ('Needs' if more >= 0 else 'Frees', abs(more) / 1000.0,
+                                                                 '' if free is None else ' Free now: %.1f GB.' % (free / 1e9)))
+
+    def save(self):
+        app, game, want = self.mw.app, self.game, self.wanted()
+        add, out = want - self.have, self.have - want
+        if not add and not out:
+            self.d.destroy()
+            return
+        exe = None
+        if add:
+            exe = napimaps.find([p for d in privmatch._places() for p in (d, os.path.join(d, 'Downloads'))])
+            if not exe:
+                messagebox.showinfo(TITLE, 'This needs your copy of Napisal\'s "BBC2 ModPack v5": the .exe and the .nsisbin (7.8 GB) in one '
+                                    'folder. Choose the .exe next.', parent=self.d)
+                exe = filedialog.askopenfilename(parent=self.d, title='Choose "%s"' % napimaps.EXE,
+                                                 filetypes=[('ModPack v5', '*.exe')])
+                if not exe:
+                    return
+
+        def work():
+            import tempfile
+            if out:
+                if not want:                                  # the last one goes, and so does the list of his maps
+                    for i in reversed(range(len(app.mods.installed))):
+                        if app.mods.installed[i]['name'] == napimaps.MOD_NAME:
+                            app.mods.uninstall(i)
+                napimaps.remove(game, out)
+            if add:
+                _levels, startup = napimaps.install(game, exe, add, progress=lambda n, m, rel: app.q.put(
+                    ('status', "Napisal's maps: file %d of %d (%s)" % (n + 1, m, rel.split('/')[-2]))))
+                if not any(m['name'] == napimaps.MOD_NAME for m in app.mods.installed):
+                    try:
+                        app.mods.install(napimaps.map_list_mod(startup, app.index.full_path(napimaps.STARTUP), tempfile.gettempdir()))
+                    except Exception:
+                        napimaps.remove(game, add)
+                        raise
+            return len(want)
+        app._run("Changing Napisal's maps...", work, lambda n: self.mw.napisal_done(
+            game, "%d of Napisal's maps are in your game now. They are in the map list under his server." % n if n else
+            "Napisal's maps are out of the game."))
+        self.mw.status.set("Changing Napisal's maps. The main window shows how far it is.")
         self.d.destroy()
 
 
