@@ -464,7 +464,7 @@ def prepare_server(instance, name, level):
     want = {'Name': name, 'RemoteAdminPort': '127.0.0.1:%d' % port}
     if not password:                                      # without a password the port stays shut
         password = want['RemoteAdminPassword'] = 'workbench'
-    want['GameModID'] = 'VIETNAM' if level.lower().startswith('nam_mp_') else 'BC2'    # it only loads the maps of one
+    want['GameModID'] = lobby.half(level)                  # it only starts on a map of this half
     set_server_options(instance, **want)
     return port, password
 
@@ -876,6 +876,9 @@ class Match(object):
         self.health, self.join = health, join
         self.rules = dict(rules or {})
         self.entries, self.lobby = entries, None
+        self.mixed = bool(entries) and len(set(e.home['dir'] for e in entries if e.home)) > 1      # maps of several server folders
+        self.used = [server]                                  # every server folder that has something to put back
+        self.places = []                                      # see serverid.py
         self.started = 0
         self.phoenix_proc = None
         self.phoenix_before = None
@@ -911,11 +914,8 @@ class Match(object):
         self.started = time.time()
         # 1. files
         put_hook(game_dir, hook, ini)
-        if os.path.normcase(os.path.abspath(sd)) != os.path.normcase(os.path.abspath(game_dir)):
-            put_hook(sd, hook, ini)
-        write_maplist(inst, self.level, self.mode)
-        self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
-        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots else []) + rule_lines(self.rules))
+        self.hook = hook, ini
+        self._prepare()
         if self.rules:
             self.log('Private Match: rules changed: %s.' % ', '.join(
                 '%s %s' % (k, 'on' if v else 'off') for k, v in sorted(self.rules.items())))
@@ -930,12 +930,12 @@ class Match(object):
                 except (autologin.LoginError, IOError, OSError, ValueError) as ex:
                     self.log('Private Match: the game will ask you to sign in (%s).' % ex)
         # 2. programs
-        places = serverid.spots(os.path.join(sd, self.program)) if self.entries else []
-        if self.entries and not places:
+        self.places = serverid.spots(os.path.join(sd, self.program)) if self.entries else []
+        if self.entries and not self.places:
             self.log('Private Match: this server program is not one Workbench knows, so the game lists one map.')
         elif self.entries:
-            self.lobby = lobby.Lobby(self.entries, lambda e: self.switch(e.level, e.mode), lambda: self.level.lower(),
-                                     self.log, number=lambda n: serverid.set_number(self.server_pid, places, n))
+            self.lobby = lobby.Lobby(self.entries, lambda e: self.switch(e.level, e.mode, home=e.home), lambda: self.level.lower(),
+                                     self.log, number=lambda n: serverid.set_number(self.server_pid, self.places, n))
             try:
                 self.lobby.start()
                 self.log('Private Match: the game will list %d maps.' % len(self.entries))
@@ -945,25 +945,82 @@ class Match(object):
         self._start([self.mase_exe], os.path.dirname(self.mase_exe))
         self.log('Private Match: started the emulator (%s).' % self.mase_exe)
         time.sleep(2.0)
-        args = self.server['args']
-        cmd = '"%s" %s' % (os.path.join(sd, self.program), args) if os.name == 'nt' else \
-            [os.path.join(sd, self.program)] + args.split()
-        server = self._start(cmd, sd, first=True)
-        self.server_pid = server.pid
-        self.log('Private Match: started the server %s on %s (%s).' % (self.program, self.level, self.mode))
-        if self.bots:
-            port, pw = self.server['rcon']
-            self.guard = TeamGuard(port, pw, self.bot_team, self.log)
-            self.guard.start()
-        if self.phoenix:
-            t = threading.Thread(target=self._add_phoenix, args=(server,))
-            t.daemon = True
-            t.start()
+        self._run_server()
         if start_game:
             time.sleep(3.0)
             go = ['-requestState', 'State_ConnectToGameId', '-requestStateParams', "<data gameid='1'/>"]
             self._start([self.game_exe] + (go if self.join and self.signs_in else []), game_dir, console=False)
             self.log('Private Match: started the game.')
+
+    def _prepare(self):
+        """The server folder's files, for the map it starts on."""
+        sd, inst = self.server['dir'], self.server['instance']
+        if os.path.normcase(os.path.abspath(sd)) != os.path.normcase(os.path.abspath(os.path.dirname(self.game_exe))):
+            put_hook(sd, *self.hook)
+        write_maplist(inst, self.level, self.mode)
+        self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
+        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + rule_lines(self.rules))
+
+    def _run_server(self):
+        """Starts the server program, and whoever brings the bots."""
+        sd, args = self.server['dir'], self.server['args']
+        cmd = '"%s" %s' % (os.path.join(sd, self.program), args) if os.name == 'nt' else \
+            [os.path.join(sd, self.program)] + args.split()
+        server = self._start(cmd, sd, first=True)
+        self.server_pid = server.pid
+        self.crossed = False                                  # was on maps of both halves: its list of maps is not its own any more
+        self.log('Private Match: started the server %s on %s (%s).' % (self.program, self.level, self.mode))
+        if self.bots:
+            port, pw = self.server['rcon']
+            self.guard = TeamGuard(port, pw, self.bot_team, self.log)
+            self.guard.start()
+        self.with_phoenix = bool(self.phoenix) and not self.bots
+        if self.with_phoenix:
+            t = threading.Thread(target=self._add_phoenix, args=(server,))
+            t.daemon = True
+            t.start()
+        return server
+
+    def _move(self, home, level, mode, own):
+        """Another server program for the picked map: its folder is another one, or other bots play there. None, or why not."""
+        program = self.program if os.path.isfile(os.path.join(home['dir'], self.program)) else SERVER_EXE
+        exe = os.path.join(home['dir'], program)
+        places = serverid.spots(exe)
+        if not places:
+            return 'the server program in %s is not one Workbench knows' % home['dir']
+        if self.phoenix and not own and px.sha256(exe) != px.SERVER_SHA256:
+            return 'the bots do not work with the server program in %s' % home['dir']
+        if self.guard:
+            self.guard.stop()
+            self.guard = None
+        old, bots = self.procs[1], self.phoenix_proc
+        self.phoenix_proc = self.phoenix_before = None
+        self.phoenix_state = ''
+        for p in (bots, old):
+            if p and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(10)
+                except Exception:
+                    return 'the server before did not close'
+        self.server, self.program, self.places = home, program, places
+        self.level, self.mode, self.bots = level, mode, own
+        if home not in self.used:
+            self.used.append(home)
+        if own:
+            self.bot_team = map_info(level, ())['bot_team']
+        self.started = since = time.time() + 5.0              # _server_log looks 5 seconds back: not at the last server's log
+        self._prepare()
+        server = self._run_server()
+        self.procs[1] = self.procs.pop()                      # emulator, server, game: the order stays
+        end = time.time() + 60
+        while self.running and time.time() < end and server.poll() is None:
+            if server_ready(home['instance'], since):
+                if self.lobby and not self.lobby.wait_for_server():
+                    return 'the emulator does not list it'
+                return None
+            time.sleep(0.2)
+        return 'the server closed' if server.poll() is not None else 'it did not load in time'
 
     def set_rules(self, changed):
         """New rules for the running server. Returns the ones it did not take."""
@@ -1017,7 +1074,7 @@ class Match(object):
         # Its log tells when the map runs. Without that: the admin port, or simply enough time (Phoenix itself waits
         # for a level, so being early or late does no harm).
         while self.running and server.poll() is None and time.time() - t0 < 45:
-            if server_ready(self.server['instance'], t0) or (
+            if server_ready(self.server['instance'], self.started) or (
                     time.time() - t0 > 10 and _answers(self.server['rcon'][0])):
                 break
             time.sleep(1.0)
@@ -1036,7 +1093,7 @@ class Match(object):
         self.log('Private Match: %s is adding bots (the first round on a map is slow while they survey it).' % (
             'Project Phoenix' if self.phoenix.get('original') else 'Arizona'))
         code = p.wait()                           # it shows the first 40 seconds, then leaves the bots running
-        if not self.running:
+        if not self.running or self.phoenix_proc is not p:      # (another server since)
             return
         if code == 0:
             self.phoenix_state = 'Phoenix bots are running'
@@ -1058,8 +1115,18 @@ class Match(object):
             return "the server's admin port did not answer", []
         return (None if out and out[0] == 'OK' else 'the server said %s' % (out[0] if out else 'nothing')), out[1:]
 
-    def switch(self, level, mode, wait=45.0):
-        """Changes the running server to another map (about 4 seconds). None, or why it did not work."""
+    def switch(self, level, mode, wait=45.0, home=None):
+        """Changes the running server to another map (about 4 seconds), or starts the one that has it. None, or why it did not work."""
+        if home:
+            own = bool(map_info(level, ())['bots'])
+            if home['dir'] != self.server['dir'] or own != self.bots:
+                return self._move(home, level, mode, own)
+        if self.crossed or lobby.half(level) != lobby.half(self.level):       # from the normal maps to Vietnam or back
+            why = serverid.set_half(self.server_pid, lobby.half(level), level)
+            if why:
+                self.log('Private Match: the running server could not take that map (%s), so it is started again.' % why)
+                return self._move(self.server, level, mode, bool(map_info(level, ())['bots']))
+            self.crossed = True
         size = len(_server_log(self.server['instance'], self.started))
         for words in (('admin.setPlaylist', mode), ('mapList.clear',), ('mapList.append', 'Levels/' + level.upper(), '1'),
                       ('mapList.nextLevelIndex', '0'), ('admin.runNextLevel',)):
@@ -1160,7 +1227,8 @@ class Match(object):
                 p.wait(10)
             except Exception:
                 pass
-        restore_all(os.path.dirname(self.game_exe), self.server['dir'], self.server['instance'], self.mase_exe)
+        for s in self.used:
+            restore_all(os.path.dirname(self.game_exe), s['dir'], s['instance'], self.mase_exe)
         self.running = False
         self.log('Private Match: stopped; the game folder has its own files back (Project Rome).')
 

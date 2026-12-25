@@ -102,12 +102,74 @@ class _Linux(object):
         self.f.close()
 
 
+def _open(pid):
+    return (_Windows if os.name == 'nt' else _Linux)(pid)
+
+
+# Which half of the game the server says it is, "BC2" or "VIETNAM" (GameModID in its options). It loads the maps of both
+# when the admin port asks for them, but the game goes by this name. A pointer to its options, then an EASTL string.
+OPTIONS, NAME_AT = 0x19c4cc0 + 0x54, 0x120
+# "Is this map in the list of this playlist?" (ServerMapList::isMapAvailableInPlayList): the list is the one of the half the
+# server started with. The question starts with a list of names (does the server have such a map at all?), also of that half
+# only. The picked map's name is put there, over a long one that is not needed now. After that the answer is yes.
+MAPS, NAMES = 0x43298, 0x14
+LISTED = 0x9eecfe
+ASK = b'\x8d\x4c\x24\x1c\x51\x8b\x4f\x2c\xe8\xc5\xab\xcb\x00\x8b\x4c\x24\x1c'
+YES = b'\x5f\x5e\x5d\x5b\x81\xc4\xcc\x00\x00\x00\xb0\x01\xc2\x04\x00'            # its own way out, with al = 1
+HALVES = (b'BC2', b'VIETNAM')
+
+
+def set_half(pid, half, level):
+    """Tells the running server (R34) which half of the game it is now, for this map. None, or why it did not work.
+    The name has room for eight letters either way."""
+    half = half.encode('ascii')
+    try:
+        m = _open(pid)
+    except (OSError, IOError, ValueError) as ex:
+        return str(ex)
+    try:
+        at = struct.unpack('<I', m.read(OPTIONS, 4))[0] + NAME_AT
+        first, last, room = struct.unpack('<III', m.read(at, 12))
+        if not first or not 0 <= last - first <= 7 or room < last or m.read(first, last - first) not in HALVES:
+            return 'the server program in memory looks different'
+        if room - first < len(half) + 1:
+            return 'there is no room for the name'
+        if m.read(LISTED, len(ASK)) not in (ASK, YES + ASK[len(YES):]):
+            return 'the server program in memory looks different'
+        maps = struct.unpack('<I', m.read(at - NAME_AT + MAPS, 4))[0]
+        begin, end = struct.unpack('<II', m.read(maps + NAMES, 8))
+        want = b'Levels/' + level.upper().encode('ascii')
+        names = []
+        for i in range(begin, end, 12) if 0 < end - begin <= 12 * 500 and (end - begin) % 12 == 0 else ():
+            a, b, c = struct.unpack('<III', m.read(i, 12))
+            text = m.read(a, b - a) if 0 < b - a < 80 else b''
+            if not text.lower().startswith(b'levels/'):
+                return 'the list of maps in memory looks different'
+            names.append((c - a, i, a, text))
+        if not names:
+            return 'the list of maps in memory looks different'
+        if want.lower() not in [t.lower() for _r, _i, _a, t in names]:
+            room_, i, a, _t = max(names)
+            if room_ < len(want) + 1:
+                return 'there is no room for the map'
+            m.write(a, want + b'\0')
+            m.write(i + 4, struct.pack('<I', a + len(want)))
+        m.write(LISTED, YES)
+        m.write(first, half + b'\0')
+        m.write(at + 4, struct.pack('<I', first + len(half)))
+        return None
+    except (OSError, IOError, ValueError, struct.error) as ex:
+        return str(ex)
+    finally:
+        m.close()
+
+
 def set_number(pid, places, number):
     """Makes the server use this match number for the next join. None, or why it did not work."""
     if not places:
         return 'this server program is not known'
     try:
-        m = (_Windows if os.name == 'nt' else _Linux)(pid)
+        m = _open(pid)
     except (OSError, IOError, ValueError) as ex:
         return str(ex)
     try:

@@ -278,8 +278,9 @@ def near(item, x, z):
 
 
 class PathWindow(object):
-    def __init__(self, parent, folders, level=None, log=lambda s: None):
-        self.maps, self.log = maps(folders), log
+    def __init__(self, parent, folders, level=None, log=lambda s: None, send=None):
+        """send(name, text, then): puts a drawing where Claude can read it; then(None, or why not)."""
+        self.maps, self.log, self.sender, self.level = maps(folders), log, send, None
         self.d = d = tk.Toplevel(parent)
         d.title('Bot Paths - Private Match')
         d.transient(parent)
@@ -308,6 +309,8 @@ class PathWindow(object):
         self.trouble = tk.BooleanVar(value=True)
         ttk.Checkbutton(bottom, text='Where they got stuck', variable=self.trouble, command=self.draw).pack(side='left', padx=(10, 0))
         ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
+        if send:
+            ttk.Button(bottom, text='Send to Claude', command=self.send).pack(side='right', padx=(0, 6))
         ttk.Button(bottom, text='Undo', command=self.undo).pack(side='right', padx=(0, 6))
         ttk.Button(bottom, text='+', width=3, command=lambda: self.zoom(1)).pack(side='right', padx=(0, 6))
         ttk.Button(bottom, text='-', width=3, command=lambda: self.zoom(-1)).pack(side='right', padx=(0, 2))
@@ -340,7 +343,7 @@ class PathWindow(object):
             self.photos = {}
             g = self.grid
             self.px = max(1, min(6, int(min(900.0 / g.w, 560.0 / g.h) * 1.5)))
-            self.base = self.maps[i][2]
+            self.base, self.level = self.maps[i][2], self.maps[i][1]
             self.items, self.before = load(self.base), []
             self.things, self.plans, self.jams = objectives(self.base), planned(self.base), stuck(self.base)
             self.draw()
@@ -351,6 +354,21 @@ class PathWindow(object):
             self.grid = None
             self.canvas.delete('all')
             self.note.set(str(ex))
+
+    def send(self):
+        """What was drawn on this map, with what Claude needs to use it: the map, its key and the objectives."""
+        if not self.base or not self.items:
+            self.note.set('Nothing is drawn on this map yet.')
+            return
+        key = os.path.basename(self.base)
+        text = 'map %s\nkey %s\n%s\n' % (self.level, key, '\n'.join(_lines(self.base + '.hand')))
+        self.note.set('Sending...')
+
+        def then(why):
+            if self.d.winfo_exists():
+                self.note.set('Sent. Thank you! Tell Claude about it in the chat, and what the bots should do differently.' if not why
+                              else 'It could not be sent: %s' % why)
+        self.sender('paths_' + self.level, text, then)
 
     def hint(self):
         n = dict((k, sum(1 for x in self.items if x[0] == k)) for k in COLOR)

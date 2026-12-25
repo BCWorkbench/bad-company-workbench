@@ -25,7 +25,7 @@ WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ v
 HEALTH = ('Normal', 'Jesus mode', 'God mode')            # DICE's names. Jesus: hits hurt but never kill; god: no damage
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
-ALL_MAPS, ALL_NAM, ALL_NAPI = '*all', '*nam', '*napi'                        # the rows whose map is picked in the game
+EVERY, ALL_MAPS, ALL_NAM, ALL_NAPI = '*every', '*all', '*nam', '*napi'       # the rows whose map is picked in the game
 PICK = 'Pick the map in the game'
 MODE_ORDER = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
 GAME_START = 40                                          # seconds the game needs to get from its start into a match
@@ -232,7 +232,8 @@ class MatchWindow(object):
         level = self.match.level if self.match else c[1]['level'] if c else None
         first = [c[0]['dir']] if c else []
         self.paths_window = pathmap.PathWindow(self.d, [os.path.join(d, 'PhoenixNavcache') for d in first + [
-            s['dir'] for s in self.servers if s['dir'] not in first]], level)
+            s['dir'] for s in self.servers if s['dir'] not in first]], level, send=lambda what, text, then: self.app.send_match_logs(
+                what, [('Drawn bot paths', text)], then))
 
     def napisal(self):
         """Napisal's maps into the game, from the user's copy of his ModPack v5 (napimaps), or out again."""
@@ -289,6 +290,8 @@ class MatchWindow(object):
         try:
             privmatch.restore_all(self.game_dir, last.get('server_dir') or self.pm.get('server_dir'),
                                   last.get('instance'), last.get('mase'))
+            for folder, instance in last.get('more') or []:
+                privmatch.restore_all(self.game_dir, folder, instance, last.get('mase'))
             self.app.log('Private Match: put the game\'s own files back after an unfinished match.')
         except (IOError, OSError) as ex:
             self.app.log('Private Match: could not put the game\'s own files back: %s' % ex)
@@ -406,6 +409,8 @@ class MatchWindow(object):
                 bots = 'on the other team' if own else ('both teams' if px and m['mode'] == 'CONQUEST' else
                                                         'both teams (experimental)' if px else '')
                 rows.append((m['name'].lower(), m['mode'], m, bots))
+            if s['title'] == 'Normal maps' and self.fill_every(s, last):
+                pick = self.every_row
             if s['title'] in ('Normal maps', "Napisal's maps"):
                 pick = self.fill_browser(s, last) or pick
             if not rows:
@@ -453,6 +458,30 @@ class MatchWindow(object):
                 pick = i
         return pick
 
+    def fill_every(self, s, last):
+        """One row for all of them: normal, Vietnam and Napisal's, each on the server that has it. True: it was chosen last time."""
+        maps, have = [], set()
+        for x in [s] + [x for x in self.servers if x['title'] == "Napisal's maps"]:
+            for m in x['maps']:
+                if m['mode'] in MODE_ORDER and m['client'] and m['level'].lower() not in have and not (x is s and m['bots']):
+                    have.add(m['level'].lower())
+                    maps.append((x, m))
+        kinds = [k for k, some in (('normal', [1 for x, m in maps if x is s and lobby.half(m['level']) == 'BC2']),
+                                   ('Vietnam', [1 for x, m in maps if lobby.half(m['level']) == 'VIETNAM']),
+                                   ("Napisal's", [1 for x, m in maps if x is not s])) if some]
+        if len(kinds) < 2:
+            return False
+        maps.sort(key=lambda t: (t[0] is not s, lobby.half(t[1]['level']) == 'VIETNAM', MODE_ORDER.index(t[1]['mode']), t[1]['name']))
+        start = [m['level'] for x, m in maps if x is s and m['level'].lower() == 'mp_001'] or [m['level'] for x, m in maps if x is s]
+        homes = [s] + [x for x in self.servers if x is not s and any(y is x for y, m in maps)]
+        i = self.every_row = self.tv.insert(self.browser_row(), 0, text='Every map: %s (%d)' % (', '.join(kinds), len(maps)),
+                                            values=('all modes', 'both teams' if self.px_on.get() else ''))
+        self.rows[i] = (s, {
+            'level': EVERY, 'start': start[0], 'name': 'Every map (%d)' % len(maps), 'mode': 'CONQUEST', 'bots': False, 'bot_team': 2,
+            'client': True, 'maps': [m for x, m in maps if x is s], 'homes': homes,
+            'entries': [lobby.Entry(m['level'], m['mode'], '%s - %s' % (m['name'], lobby.MODES[m['mode']]), home=x) for x, m in maps]})
+        return (s['dir'], EVERY) == last
+
     def browser_row(self):
         for i in self.tv.get_children():
             if self.tv.item(i)['text'] == PICK:
@@ -492,7 +521,8 @@ class MatchWindow(object):
                 n = len(m['maps'])                            # they come when Play is pressed
             self.note.set('Press Play, then open the server list in the game%s: every map and mode is in it. Join one; the '
                           'server changes to that map first, which takes a few seconds. %s' % (
-                              ' (Vietnam menu)' if m['level'] == ALL_NAM else '',
+                              ' (Vietnam menu)' if m['level'] == ALL_NAM else ' (the Vietnam menu shows only the Vietnam maps)' if m['level'] == EVERY
+                              else '',
                               'The bots know %s of these maps; the others lag while they learn them.' % (
                                   'all' if n == len(m['maps']) else '%d' % n) if self.px_on.get() and n < len(m['maps'])
                               else 'To play another map, leave the match and join the next one.'))
@@ -588,7 +618,8 @@ class MatchWindow(object):
                 and not self.learn_only:
             self.pm['asked_list_fix'] = menufix.VERSION
             self.app._save_settings()
-            if messagebox.askyesno(TITLE, 'Your Server List Fix is the first version, and that one did not work. Update it now?', parent=self.d):
+            if messagebox.askyesno(TITLE, 'There is a new version of the Server List Fix: the chosen server stays lit, brighter colors, and an easier double '
+                                   'click. Update it now?', parent=self.d):
                 self.fix_list()
                 self.status.set('Press Play again when the main window says it is installed.')
                 return
@@ -629,7 +660,7 @@ class MatchWindow(object):
             learn = a
             self.asked.add(s['dir'] + m['level'])
         if not self.mods_ready and not learn:                 # learning comes back here afterwards
-            self.give_mods(s, self.mods_on.get() and not self.no_game)
+            self.give_mods(m.get('homes') or [s], self.mods_on.get() and not self.no_game)
             if self.fetching:                                 # comes back here when the server has them
                 self.asked.add(s['dir'] + m['level'])
                 return
@@ -646,7 +677,8 @@ class MatchWindow(object):
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'show_all': self.show.get() == ALL,
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,
-                                 'rcon': s['rcon'][0]}})
+                                 'rcon': s['rcon'][0],
+                                 'more': [(x['dir'], x['instance']) for x in m.get('homes') or [] if x is not s]}})
         self.app._save_settings()
         match = privmatch.Match(self.exe, s, program, self.mase, hook, m.get('start') or m['level'],
                                 m['mode'] if m.get('entries') else self.mode.get() or m['mode'],
@@ -753,12 +785,12 @@ class MatchWindow(object):
         self.status.set('Getting the maps the bots know already...')
         self.app._run('Getting map data for the bots (10 MB)...', work, done)
 
-    def give_mods(self, s, on):
+    def give_mods(self, homes, on):
         """The server gets the values your mods changed (magazines, damage...), or its own files back."""
         manager = getattr(self.app, 'mods', None)
         if manager and os.path.normcase(os.path.abspath(manager.index.root)) != os.path.normcase(os.path.abspath(self.game_dir)):
             manager = None                                    # another game is open in Workbench
-        if not (on and manager) and not servermods.is_applied(s['dir']):
+        if not (on and manager) and not any(servermods.is_applied(s['dir']) for s in homes):
             if manager and manager.installed and not self.no_game:
                 self.app.log('Private Match: your mods do not count in this match (Advanced: My mods count in matches).')
             return
@@ -768,7 +800,8 @@ class MatchWindow(object):
         def work():
             try:
                 changes = servermods.collect(manager, cache) if on and manager else {}
-                return servermods.apply(s['dir'], changes, log=lambda t: self.app.q.put(('log', t)))
+                res = [servermods.apply(s['dir'], changes, log=lambda t: self.app.q.put(('log', t))) for s in homes]
+                return sorted(set(n for r in res for n in r or ()))
             except Exception as ex:
                 return ex
 

@@ -59,9 +59,43 @@ def shown(level):
 
 
 class Entry(object):
-    def __init__(self, level, mode, name, slots=32):
-        self.level, self.mode, self.name = level, mode, name
+    def __init__(self, level, mode, name, slots=32, home=None):
+        """home: the server folder (privmatch's description of it) that has this map, when there are several."""
+        self.level, self.mode, self.name, self.home = level, mode, name, home
         self.slots = min(slots, SLOTS.get(mode, slots))
+
+
+def half(level):
+    """Which half of the game a level belongs to, by the server's and the game's name for it."""
+    return 'VIETNAM' if level.lower().startswith('nam_mp_') else 'BC2'
+
+
+def games(address, wait=1.0):
+    """The match numbers in the emulator's own list."""
+    out, buf = [], b''
+    c = socket.create_connection(address, wait)
+    try:
+        c.settimeout(wait)
+        c.sendall(pack('CONN', 0x40000000, [('PROT', '2'), ('PROD', 'bfbc2-pc'), ('VERS', '1'), ('PLAT', 'PC'), ('LOCALE', 'en_US'),
+                                            ('SDKVERSION', '5.1.2.0.0'), ('TID', '1')]))
+        c.sendall(pack('GLST', 0x40000000, [('LID', '257'), ('TYPE', 'G'), ('COUNT', '2000'), ('TID', '2')]))
+        want = None
+        while want is None or len(out) < want:
+            data = c.recv(65536)
+            if not data:
+                break
+            packets, buf = split(buf + data)
+            for kind, _f, pairs, _r in packets:
+                d = dict(pairs)
+                if kind == 'GLST' and 'NUM-GAMES' in d:
+                    want = int(d['NUM-GAMES'])
+                elif kind == 'GDAT' and 'GID' in d:
+                    out.append(d['GID'])
+    except (OSError, ValueError):
+        pass
+    finally:
+        c.close()
+    return out
 
 
 class Lobby(object):
@@ -74,6 +108,7 @@ class Lobby(object):
         self.port, self.upstream = port, upstream or ('127.0.0.2', port)
         self.sock, self.closed = None, False
         self.busy = threading.Lock()                          # one map change at a time
+        self.real = None                                      # the emulator's number for the server, once that was started anew
         self.seen = set()
 
     def start(self):
@@ -84,6 +119,20 @@ class Lobby(object):
         t = threading.Thread(target=self._accept)
         t.daemon = True
         t.start()
+
+    def wait_for_server(self, seconds=15.0):
+        """After the server was started anew: its number in the emulator, or None."""
+        end = time.time() + seconds
+        while time.time() < end and not self.closed:
+            try:
+                got = games(self.upstream)
+            except OSError:
+                got = []
+            if got:
+                self.real = got[-1]
+                return self.real
+            time.sleep(0.2)
+        return None
 
     def stop(self):
         self.closed = True
@@ -125,6 +174,7 @@ class Link(object):
         self.lobby, self.game, self.up = lobby, game, up
         self.real = '1'                                       # the number the emulator gave the real server
         self.shown = None                                     # the entry the game is asking about: (number, Entry)
+        self.vietnam = False                                  # the game's Vietnam menu asks: only those maps
 
     def close(self):
         for s in (self.game, self.up):
@@ -184,6 +234,7 @@ class Link(object):
             if f not in lob.seen:                             # what the game asks for; helps when a list looks wrong
                 lob.seen.add(f)
                 lob.log('Server browser: the game asked for the list (%s).' % (f or 'everything'))
+            self.vietnam = dict(pairs).get('FILTER-ATTR-U-gameMod', '').strip('"').upper() == 'VIETNAM'
         e = self._entry(gid)
         if gid is not None and kind in ('GDAT', 'EGAM', 'ECNL', 'PENT', 'PLVT'):
             self.shown = (gid, e) if e else None
@@ -200,6 +251,7 @@ class Link(object):
                 why = lob.number(int(gid))
                 lob.log('Server browser: %s' % ('joining %s.' % e.name if not why else
                                                 'the server could not be prepared for you: %s. The join will fail.' % why))
+                self.real = lob.real or self.real
         return pack(kind, flags, _set(pairs, GID=self.real))
 
     # -------------------------------------------------------------- emulator -> game
@@ -209,7 +261,7 @@ class Link(object):
             self.shown = None
             if d['NUM-GAMES'] == '0':
                 return raw
-            n = str(len(self.lobby.entries) - 1 + int(d['NUM-GAMES']))
+            n = str(len(self._list()) - 1 + int(d['NUM-GAMES']))
             return pack(kind, flags, [(k, n if k in ('NUM-GAMES', 'LOBBY-NUM-GAMES') else v) for k, v in pairs])
         gid = d.get('GID')
         if gid is None:
@@ -217,12 +269,17 @@ class Link(object):
         if kind == 'GDAT' and self.shown is None and 'N' in d and 'F' in d:      # one line of the list (only those have F)
             if self.lobby.entries and (gid == self.real or not hasattr(self, 'listed')):
                 self.real, self.listed = gid, True
-                return b''.join(pack(kind, flags, self._as(pairs, str(FIRST + i), e)) for i, e in enumerate(self.lobby.entries))
+                return b''.join(pack(kind, flags, self._as(pairs, str(FIRST + i), e)) for i, e in self._list())
             return raw
         if self.shown and gid == self.real:
             num, e = self.shown
             return pack(kind, flags, self._as(pairs, num, e))
         return raw
+
+    def _list(self):
+        """[(index, entry)] for this menu of the game."""
+        every = sorted(enumerate(self.lobby.entries), key=lambda t: t[1].name.lower(), reverse=True)     # the game shows the last one on top
+        return [t for t in every if not self.vietnam or half(t[1].level) == 'VIETNAM'] or every
 
     def _as(self, pairs, num, e):
         """The real server's data, dressed as this entry."""
@@ -235,6 +292,8 @@ class Link(object):
                 v = ('"%s"' if v.startswith('"') else '%s') % e.name
             elif k == 'B-U-level':
                 v = re.sub(r'[^/"]+("?)$', lambda m: shown(e.level) + m.group(1), v) if '/' in v else 'Levels/' + shown(e.level)
+            elif k == 'B-U-gameMod':                          # the game loads this half of itself for the join
+                v = ('"%s"' if v.startswith('"') else '%s') % half(e.level)
             elif k == 'B-U-gamemode':
                 v = ('"%s"' if v.startswith('"') else '%s') % e.mode
             elif k == 'MP' and not here:
