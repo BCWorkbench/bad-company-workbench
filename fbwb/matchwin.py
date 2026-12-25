@@ -18,7 +18,7 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import lobby, menufix, napimaps, phoenix, privmatch, research, testscript, updater, servermods
+from . import lobby, menufix, napimaps, pathmap, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
@@ -77,8 +77,9 @@ class MatchWindow(object):
         self.btn_adv = ttk.Button(bottom, text='Advanced...', command=self.toggle_advanced)
         self.btn_adv.pack(side='right', padx=(0, 6))
         if phoenix.has_arizona():
-            ttk.Button(bottom, text='Dog Tags...', command=lambda: TagsWindow(self)).pack(side='right', padx=(0, 6))
-        ttk.Label(bottom, textvariable=self.status, wraplength=230 if phoenix.has_arizona() else 330, justify='left').pack(side='left')
+            ttk.Button(bottom, text='Dog Tags...', command=lambda: TagsWindow(self)).pack(side='left')
+            ttk.Button(bottom, text='Bot Paths...', command=self.paths).pack(side='left', padx=(6, 0))
+        ttk.Label(f, textvariable=self.status, wraplength=660, justify='left').pack(side='bottom', anchor='w', pady=(6, 0))
         self.mase = None
         self.adv = ttk.Frame(f, padding=(0, 8, 0, 0))
         self._build_advanced()
@@ -220,6 +221,18 @@ class MatchWindow(object):
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
+
+    def paths(self):
+        """A map from above to draw on: where the bots should walk and drive, stay out, and snipe (pathmap)."""
+        old = getattr(self, 'paths_window', None)
+        if old and old.d.winfo_exists():
+            old.d.lift()
+            return
+        c = self.chosen()
+        level = self.match.level if self.match else c[1]['level'] if c else None
+        first = [c[0]['dir']] if c else []
+        self.paths_window = pathmap.PathWindow(self.d, [os.path.join(d, 'PhoenixNavcache') for d in first + [
+            s['dir'] for s in self.servers if s['dir'] not in first]], level)
 
     def napisal(self):
         """Napisal's maps into the game, from the user's copy of his ModPack v5 (napimaps), or out again."""

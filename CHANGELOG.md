@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.36.0
+- **Bot Paths** (new, please test): a map from above, made of what the bots know, to draw on. Show soldiers where to walk and vehicles where to drive, mark no-go areas and sniper spots. A red cross on your line means something is in the way there. It also shows the bots' own routes and where they keep getting stuck. Everything is saved at once, and the bots read it within seconds, also during a match (Private Match, **Bot Paths...**; needs Arizona, so the GitHub download).
+- **A bot alone gets out of trouble**: a place where bots keep getting stuck was closed for a while, but only when two of them had been there. One on his own could stand there all match; Claude too.
+- **Head room**: between leaning walls there was room at the knee and the chest but not for the head. The bots go round such places now if they can (in our tests that evens out: better on some maps, not on others).
+
 ## 0.35.2
 - **Workbench asks about the Server List Fix** when you press Play for the first time (auto search, clearer colors). It was a button in Advanced only, and nothing told you it had to be clicked.
 
