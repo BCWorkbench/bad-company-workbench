@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona17)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona18)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -70,6 +70,10 @@ What we changed
 - A gun's axes are found by a rhythm test ("the gun follows the beat"), also on the move. Tanks shell the walls around a crate.
 - A bot that walks in circles for 30 s, unseen and far from its goal, redeploys ("mill:").
 - Developers' names carry the tag [DICE]. It is part of the tribute; the bots are not those people.
+- SquadSpawn=45: percent of respawns beside a squadmate who is at least 60 m nearer to the flag (ServerPlayer::spawnOnPlayer, what the
+  deploy screen of a player uses). SquadClaude deploys with his human, into his vehicle too. 0 turns it off.
+- Rush: a recon of each attacking squad hides near the crate for his squad to deploy at ("beacon:"), rockets, 40 mm and mortar
+  strikes go at crates ("mortar:", "Rush: so far"), and DefenderSight=80 is how far defenders see, in percent.
 - Small changes so that it builds with MinGW.
 
 Files here

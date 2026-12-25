@@ -1,5 +1,10 @@
-## Bad Company Workbench 0.40.1
+## Bad Company Workbench 0.41.0
 
+- **Squad spawns** (Arizona, so the GitHub download; please test): bots deploy beside a squadmate who is nearer to the fight, as players do, with the game's own function. One who got stuck comes back that way too. **Claude deploys with you**, also into a free seat of your vehicle.
+- **A hidden recon opens the door** (Rush): one recon of an attacking squad goes round the outside to a spot near the crate where he is not seen, lies low and holds his fire, and his squad deploys there. In our tests most were found before their squad came.
+- **Crates are shot at**: engineers fire rockets and assault soldiers 40 mm grenades at a crate they see, and recons call **mortar strikes** on it, one a minute. From 20 meters on they go and arm it. A tank whose shells do not get through tries another spot.
+- **Rush is fairer**: defenders see 20% less far and less to the side. In MrMagoo's round attackers had 33 kills for 87 deaths; in our last test match it was 29 for 38, and they armed and destroyed a crate.
+- **Bot Tuner**: "Squad spawns" and "Rush: how far defenders see" can be changed.
 - **Bot Paths shows where the map ends**: red dashes mark the border of the combat zone, on all of the game's own maps. Roads outside it are left out. A driving path that ran outside on Harvest Day is gone from the paths that come with Workbench.
 - **Private Match is tidy**: Advanced has three groups now (Match, Server, More), everything lines up, and it uses the whole height. On small screens it takes the place of the map list.
 
