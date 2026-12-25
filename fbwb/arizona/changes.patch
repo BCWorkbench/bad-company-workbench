@@ -3295,7 +3295,7 @@ index 79b4a23..fc822d8 100644
  /* harness: load a key's vehicle routes directly (rntest) */
  int rn_test_load(const char *key) { snprintf(g_key, sizeof g_key, "%s", key); load_vroutes(); build_graph(); return g_vn; }
 diff --git a/runtime/rt.h b/runtime/rt.h
-index 14ede42..9a46284 100644
+index 14ede42..d55c5c6 100644
 --- a/runtime/rt.h
 +++ b/runtime/rt.h
 @@ -4,7 +4,7 @@
@@ -3307,17 +3307,7 @@ index 14ede42..9a46284 100644
  #define MAX_BOTS 48
  #define MAX_CPS 16
  #define MAX_SPAWNS 64
-@@ -34,6 +34,9 @@ typedef struct PhxConfig {
-     int followHuman;        /* a fireteam sometimes follows a human teammate */
-     int realSquads;         /* also put bots into engine squads (experimental) */
-     int groupSize;          /* attack groups: one flag targeted per this many bots */
-+    float bodyArmor;        /* Arizona 16: the share of a hit a human gets back (0 = none) */
-+    int headHunters;        /* Arizona 16: 0 = Mikael Hedberg only, -1 = nobody; for tests 1 / 2 = every other bot */
-+    int tankBattle;         /* Arizona 15: everybody who can takes a vehicle */
-     int guardEvery;         /* one front-line guard per this many bots (0 = none) */
-     int vehicles;           /* 0 off, 1 ride as passengers, 2 also drive */
-     float frozenRespawn;    /* seconds pinned in place before a bot is redeployed (0 = never) */
-@@ -57,6 +60,12 @@ typedef struct PhxConfig {
+@@ -57,6 +57,16 @@ typedef struct PhxConfig {
      int randomRanks, botChat;
      int hardcore;
      char primaryLimits[256];
@@ -3327,10 +3317,14 @@ index 14ede42..9a46284 100644
 +    int squadClaude;        /* Arizona: a bot called Claude in the human's squad */
 +    int openingRush;        /* Arizona: percent of a team that runs to the nearest flag while flags are neutral */
 +    int versus;             /* Arizona 7: 0, or the team (1 / 2) that plays as Arizona while the other one plays as Phoenix 3.1.1 */
++    /* new ones at the end: the defaults in phoenix_module.c go by position */
++    float bodyArmor;        /* Arizona 16: the share of a hit a human gets back (0 = none) */
++    int headHunters;        /* Arizona 16: 0 = Mikael Hedberg only, -1 = nobody; for tests 1 / 2 = every other bot */
++    int tankBattle;         /* Arizona 15: everybody who can takes a vehicle */
  } PhxConfig;
  extern PhxConfig g_cfg;
  
-@@ -146,11 +155,14 @@ double rt_now(void);   /* seconds */
+@@ -146,11 +156,14 @@ double rt_now(void);   /* seconds */
  /* world.c */
  enum { BAG_NONE, BAG_AMMO, BAG_MED };
  void bots_credit_enemy_kill(uint32_t killer,uint32_t victim);
@@ -3345,7 +3339,7 @@ index 14ede42..9a46284 100644
  const KitInfo *world_kit_for(int team, int cls);
  int  world_ray_selftest(void);
  int  world_vehicle_read(uint32_t entity, VehicleInfo *v);   /* 1 = still a live vehicle (position refreshed) */
-@@ -199,6 +211,7 @@ int  navg_vehicle_partial(void);    /* 1.6.6: last vehicle route is a partial on
+@@ -199,6 +212,7 @@ int  navg_vehicle_partial(void);    /* 1.6.6: last vehicle route is a partial on
  int  navg_drive_line_ok(const float *a, const float *b);   /* 1.6.6: the straight line stays on the drive map */
  float navg_ground_at(float x, float z);
  void navg_scan_state(int *pct, int *grid, int *stairs, int *vscan);   /* 1.7.1: how far the map survey is */   /* 1.7.0: the highest walkable surface in that cell (NaN = none) */
@@ -3353,7 +3347,7 @@ index 14ede42..9a46284 100644
  void rt_nav_cache_path(const char *key, char *out, unsigned size);   /* module / harness */
  const char *navg_key(void);
  /* routenet.c (1.7.0) */
-@@ -219,6 +232,8 @@ const char *navg_last_error(void);
+@@ -219,6 +233,8 @@ const char *navg_last_error(void);
  int  navg_mark_water(const float *pos, float radius);
  int  navg_land_near(const float *pos, float radius, float *out);
  int  navg_land_best(const float *pos, float radius, const float *goal, float *out);   /* 1.6.9 */
@@ -3362,7 +3356,7 @@ index 14ede42..9a46284 100644
  int  navg_main_near(const float *pos, float radius, float *out);                      /* 1.6.9 */
  void learn_water(const float *pos);
  void learn_vehicle_stuck(const float *pos);   /* 1.6.5 */
-@@ -244,6 +259,8 @@ void  learn_death(const float *pos);
+@@ -244,6 +260,8 @@ void  learn_death(const float *pos);
  void  learn_kill(const float *pos);
  float learn_danger(const float *pos);
  void  learn_spot_result(const float *spot, int used, int kill, int death);
