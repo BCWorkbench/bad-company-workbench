@@ -566,6 +566,16 @@ class MatchWindow(object):
         if not privmatch.valid_player(player):
             self.tell('Type a player name first (top right): 3 to 16 letters or numbers, no spaces.')
             return
+        if not self.pm.get('asked_list_fix') and not self.runner and not self.learn_only and self.app.mods \
+                and not menufix.installed(self.app.mods):
+            self.pm['asked_list_fix'] = True                  # once; the button in Advanced stays
+            self.app._save_settings()
+            if messagebox.askyesno(TITLE, "One thing first: the game's server list only searches when you click Search, and the chosen server "
+                                   'is hard to see. Workbench can fix both with a small mod made from your own menu file.\n\nInstall it now? '
+                                   '(You can switch it off in the Mods list.)', parent=self.d):
+                self.fix_list()
+                self.status.set('Press Play again when the main window says it is installed.')
+                return
         self.pm['login'] = self.password.get().strip()
         if not re.match(r'^[A-Za-z0-9_-]{3,16}$', self.pm['login']):
             self.tell('The password (under Advanced) needs 3 to 16 letters or numbers, no spaces.')

@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.35.1
+## Bad Company Workbench 0.35.2
 
+- **Workbench asks about the Server List Fix** when you press Play for the first time (auto search, clearer colors). It was a button in Advanced only, and nothing told you it had to be clicked.
+
+### Also in 0.35.1
 - **Pick the maps you want** of Napisal's 23 (Private Match, Advanced, **Napisal's Maps...**), instead of all or nothing: one map takes 0.1 to 2.2 GB, all of them 8.3 GB. The window shows what your choice needs and what is free. Tick more or untick some whenever you like.
 
 ### Also in 0.35.0
