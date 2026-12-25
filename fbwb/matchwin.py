@@ -11,10 +11,11 @@ import time
 
 try:
     import tkinter as tk
-    from tkinter import ttk, filedialog, messagebox
+    from tkinter import ttk, filedialog, messagebox, font as tkfont
 except ImportError:
     import Tkinter as tk
     import ttk
+    import tkFont as tkfont
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
@@ -82,9 +83,14 @@ class MatchWindow(object):
         if phoenix.has_arizona():
             ttk.Button(bottom, text='Dog Tags...', command=lambda: TagsWindow(self)).pack(side='left')
             ttk.Button(bottom, text='Bot Paths...', command=self.paths).pack(side='left', padx=(6, 0))
-        ttk.Label(f, textvariable=self.status, wraplength=660, justify='left').pack(side='bottom', anchor='w', pady=(6, 0))
+        ttk.Label(f, textvariable=self.status, wraplength=680, justify='left').pack(side='bottom', anchor='w', pady=(6, 0))
+        main = ttk.Frame(f)                                   # the maps on the left, Advanced beside them, from top to bottom
+        main.pack(fill='both', expand=True)
+        self.left = ttk.Frame(main)
+        self.left.pack(side='left', fill='both', expand=True)
+        self.adv = ttk.Frame(main)
+        f = self.left
         self.mase = None
-        self.adv = ttk.Frame(f, padding=(0, 8, 0, 0))
         self._build_advanced()
         opts = ttk.Frame(f, padding=(0, 8, 0, 0))
         opts.pack(side='bottom', fill='x')
@@ -117,8 +123,8 @@ class MatchWindow(object):
         cb.pack(side='left', padx=4)
         cb.bind('<<ComboboxSelected>>', lambda e: self.fill())
         self.player = tk.StringVar(value=pm.get('player', ''))
-        ttk.Entry(top, textvariable=self.player, width=17).pack(side='right')
-        ttk.Label(top, text='Your player name:').pack(side='right', padx=(0, 4))
+        ttk.Label(top, text='Your player name:').pack(side='left', padx=(24, 4))
+        ttk.Entry(top, textvariable=self.player, width=17).pack(side='left')
         self.box = box = self.app._scrolled_box(f)
         self.tv = tv = ttk.Treeview(box, columns=('mode', 'bots'), selectmode='browse', height=6)
         for c, t, w in (('#0', 'Map', 330), ('mode', 'Mode', 110), ('bots', 'Bots', 170)):
@@ -126,6 +132,15 @@ class MatchWindow(object):
             tv.column(c, width=w, stretch=(c == '#0'))
         tv.tag_configure('off', foreground='#808080')
         self.app._add_scrollbars(box, tv)
+        bar = box.grid_slaves(row=1, column=0)[0]             # the lower bar only when there is something to scroll
+
+        def across(first, last):
+            bar.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                bar.grid_remove()
+            else:
+                bar.grid()
+        tv.configure(xscrollcommand=across)
         box.pack(fill='both', expand=True)
         tv.bind('<<TreeviewSelect>>', self.on_select)
         tv.bind('<Double-1>', lambda e: self.play_clicked() if self.chosen() and tv.identify_row(e.y) == tv.selection()[0]
@@ -140,91 +155,106 @@ class MatchWindow(object):
         ttk.Button(row, text='I Have One...', command=self.add_folder).pack(side='left', padx=(6, 0))
 
     def _build_advanced(self):
-        a = self.adv
-        a.columnconfigure(1, weight=1)
-        ttk.Label(a, text='Server folders:').grid(row=0, column=0, sticky='nw', pady=2)
-        self.lb = tk.Listbox(a, height=2 if a.winfo_screenheight() < 900 else 3, exportselection=False)
+        """Three groups, all on the same three columns: what is played, what it runs on, and the other windows."""
+        a, pm = self.adv, self.pm
+        small = a.winfo_screenheight() < 900
+        gap = 6 if small else 10
+
+        def group(title):
+            g = ttk.LabelFrame(a, text=title, padding=(10, 4, 10, gap))
+            g.pack(fill='x', pady=(0, gap))
+            g.columnconfigure(0, minsize=self.label_width)
+            g.columnconfigure(1, weight=1)
+            return g
+
+        def label(g, row, text, **kw):
+            ttk.Label(g, text=text).grid(row=row, column=0, sticky=kw.pop('sticky', 'w'), pady=3, padx=(0, 8), **kw)
+
+        def ticks(g, row, left, right=None):
+            box = ttk.Frame(g)
+            box.grid(row=row, column=0, columnspan=3, sticky='ew', pady=2)
+            box.columnconfigure((0, 1), weight=1, uniform='ticks')
+            for col, one in enumerate((left, right)):
+                if one:
+                    ttk.Checkbutton(box, text=one[0], variable=one[1], **({'command': one[2]} if len(one) > 2 else {})
+                                    ).grid(row=0, column=col, sticky='w', columnspan=1 if right else 2)
+
+        self.label_width = tkfont.Font(font='TkDefaultFont').measure('Server program:') + 14
+
+        # what is played
+        g = group('Match')
+        self.px_who = tk.StringVar(value=WHO[0 if not phoenix.has_arizona() else 2 if pm.get('phoenix_versus') else
+                                             0 if pm.get('phoenix_original') else 1])
+        label(g, 0, 'Bots:')
+        if phoenix.has_arizona():
+            ttk.Combobox(g, textvariable=self.px_who, values=[WHO[1], WHO[0], WHO[2]], width=38, state='readonly'
+                         ).grid(row=0, column=1, columnspan=2, sticky='ew', pady=3)
+        else:
+            ttk.Label(g, text='Project Phoenix. Our version, Arizona, comes with the GitHub download.', style='Hint.TLabel'
+                      ).grid(row=0, column=1, columnspan=2, sticky='w')
+        self.health = tk.StringVar(value=HEALTH[pm.get('health', 0)])
+        label(g, 1, 'Health:')
+        ttk.Combobox(g, textvariable=self.health, values=[HEALTH[i] for i in ((0, 3, 1, 2) if phoenix.has_arizona() else (0, 1, 2))],
+                     width=14, state='readonly').grid(row=1, column=1, sticky='w', pady=3)
+        self.mode = tk.StringVar(value='')
+        self.team = tk.StringVar(value='2')
+        label(g, 2, 'Mode:')
+        r = ttk.Frame(g)
+        r.grid(row=2, column=1, columnspan=2, sticky='ew', pady=3)
+        ttk.Combobox(r, textvariable=self.mode, values=privmatch.MODES, width=14, state='readonly').pack(side='left')
+        ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='right')
+        ttk.Label(r, text="The map's own bots play on team:").pack(side='right', padx=(12, 6))
+        self.ammo = tk.BooleanVar(value=pm.get('ammo', False))
+        self.instant = tk.BooleanVar(value=pm.get('instant', False))
+        self.mods_on = tk.BooleanVar(value=pm.get('mods_count', True))
+        self.join = tk.BooleanVar(value=pm.get('join', False))
+        ticks(g, 3, ('Unlimited ammo', self.ammo), ('Instant respawn', self.instant))
+        ticks(g, 4, ('My mods count in matches', self.mods_on), ('Go straight into the match (single maps)', self.join))
+
+        # what it runs on
+        g = group('Server')
+        label(g, 0, 'Server folders:', sticky='nw')
+        self.lb = tk.Listbox(g, height=2 if small else 3, exportselection=False, width=44)
         try:
             self.lb.configure(bg=self.app.logbox.cget('bg'), fg=self.app.logbox.cget('fg'))
         except Exception:
             pass
-        self.lb.grid(row=0, column=1, sticky='ew', padx=4)
-        side = ttk.Frame(a)
-        side.grid(row=0, column=2, sticky='n')
+        self.lb.grid(row=0, column=1, sticky='nsew', pady=3)
+        side = ttk.Frame(g)
+        side.grid(row=0, column=2, sticky='new', padx=(8, 0), pady=2)
         ttk.Button(side, text='Add...', command=self.add_folder).pack(fill='x')
-        ttk.Button(side, text='Search Again', command=self.search).pack(fill='x', pady=(2, 0))
-        ttk.Label(a, text='Emulator:').grid(row=1, column=0, sticky='w', pady=2)
+        ttk.Button(side, text='Search Again', command=self.search).pack(fill='x', pady=(4, 0))
         self.mase_var = tk.StringVar(value='')
-        ttk.Entry(a, textvariable=self.mase_var, state='readonly').grid(row=1, column=1, sticky='ew', padx=4)
-        ttk.Button(a, text='Change...', command=self.pick_mase).grid(row=1, column=2, sticky='ew')
-        ttk.Label(a, text='Server program:').grid(row=2, column=0, sticky='w', pady=2)
         self.prog = tk.StringVar(value='')
-        self.prog_box = ttk.Combobox(a, textvariable=self.prog, state='readonly')
-        self.prog_box.grid(row=2, column=1, sticky='ew', padx=4)
-        ttk.Button(a, text='File Library...', command=lambda: self.app._get_server_files(
-            self.d, lambda e, folder: self.search(add=folder))).grid(row=2, column=2, sticky='ew')
-        r = ttk.Frame(a)
-        r.grid(row=3, column=1, sticky='w', padx=4, pady=2)
-        ttk.Label(a, text='This map:').grid(row=3, column=0, sticky='w')
-        self.mode = tk.StringVar(value='')
-        ttk.Label(r, text='Mode').pack(side='left')
-        ttk.Combobox(r, textvariable=self.mode, values=privmatch.MODES, width=11, state='readonly'
-                     ).pack(side='left', padx=(4, 12))
-        ttk.Button(a, text='Match Rules...', command=lambda: RulesWindow(self)).grid(row=3, column=2, sticky='ew')
-        ttk.Label(a, text='Sign-in:').grid(row=4, column=0, sticky='w', pady=2)
-        r2 = ttk.Frame(a)
-        r2.grid(row=4, column=1, sticky='w', padx=4)
-        ttk.Button(a, text="Napisal's Maps...", command=self.napisal).grid(row=4, column=2, sticky='ew')
-        if not self.pm.get('login'):                          # for the emulator on this PC only, so short to type
-            self.pm['login'] = 'play%04d' % random.SystemRandom().randrange(10000)
-        self.password = tk.StringVar(value=self.pm['login'])
-        ttk.Label(r2, text='Password').pack(side='left')
-        ttk.Entry(r2, textvariable=self.password, width=17).pack(side='left', padx=(4, 8))
-        ttk.Label(r2, text='for this PC only', style='Hint.TLabel').pack(side='left')
-        ttk.Label(a, text='Extras:').grid(row=5, column=0, sticky='w', pady=2)
-        r3 = ttk.Frame(a)
-        r3.grid(row=5, column=1, columnspan=2, sticky='w', padx=4)
-        self.ammo = tk.BooleanVar(value=self.pm.get('ammo', False))
-        ttk.Checkbutton(r3, text='Unlimited ammo', variable=self.ammo).pack(side='left')
-        self.instant = tk.BooleanVar(value=self.pm.get('instant', False))
-        ttk.Checkbutton(r3, text='Instant respawn', variable=self.instant).pack(side='left', padx=(10, 0))
-        ttk.Label(r3, text='Health:').pack(side='left', padx=(10, 2))
-        self.health = tk.StringVar(value=HEALTH[self.pm.get('health', 0)])
-        ttk.Combobox(r3, textvariable=self.health, values=[HEALTH[i] for i in ((0, 3, 1, 2) if phoenix.has_arizona() else (0, 1, 2))],
-                     width=12, state='readonly').pack(side='left')
-        ttk.Button(a, text='Server List Fix...', command=self.fix_list).grid(row=6, column=2, sticky='ew')
-        r4 = ttk.Frame(a)
-        r4.grid(row=6, column=1, sticky='w', padx=4)
-        self.join = tk.BooleanVar(value=self.pm.get('join', False))
-        ttk.Checkbutton(r4, text='Go straight into the match (single maps only)', variable=self.join).pack(side='left')
-        self.px_who = tk.StringVar(value=WHO[0 if not phoenix.has_arizona() else 2 if self.pm.get('phoenix_versus') else
-                                             0 if self.pm.get('phoenix_original') else 1])
-        r5 = ttk.Frame(a)
-        r5.grid(row=7, column=1, columnspan=2, sticky='w', padx=4)
-        if phoenix.has_arizona():
-            ttk.Label(r5, text='Bots:').pack(side='left', padx=(0, 4))
-            ttk.Combobox(r5, textvariable=self.px_who, values=[WHO[1], WHO[0], WHO[2]], width=38, state='readonly'
-                         ).pack(side='left')
-        else:
-            ttk.Label(r5, text='Bots: Project Phoenix. Our version, Arizona, comes with the GitHub download.',
-                      style='Hint.TLabel').pack(side='left')
-        ttk.Button(a, text='Test Script...', command=lambda: ScriptWindow(self)).grid(row=7, column=2, sticky='ew')
-        r6 = ttk.Frame(a)
-        r6.grid(row=8, column=1, columnspan=2, sticky='w', padx=4)
-        self.autoclose = tk.BooleanVar(value=self.pm.get('autoclose', True))
-        ttk.Checkbutton(r6, text='Close the server and emulator when I quit', variable=self.autoclose,
-                        command=self.keep_ticks).pack(side='left')
-        self.mods_on = tk.BooleanVar(value=self.pm.get('mods_count', True))
-        ttk.Checkbutton(r6, text='My mods count in matches', variable=self.mods_on).pack(side='left', padx=(12, 0))
-        self.sendlogs = tk.BooleanVar(value=bool(self.pm.get('sendlogs', False) and research.find_gh()))
+        label(g, 1, 'Emulator:')
+        ttk.Entry(g, textvariable=self.mase_var, state='readonly').grid(row=1, column=1, sticky='ew', pady=3)
+        ttk.Button(g, text='Change...', command=self.pick_mase).grid(row=1, column=2, sticky='ew', padx=(8, 0), pady=2)
+        label(g, 2, 'Server program:')
+        self.prog_box = ttk.Combobox(g, textvariable=self.prog, state='readonly')
+        self.prog_box.grid(row=2, column=1, sticky='ew', pady=3)
+        ttk.Button(g, text='File Library...', command=lambda: self.app._get_server_files(
+            self.d, lambda e, folder: self.search(add=folder))).grid(row=2, column=2, sticky='ew', padx=(8, 0), pady=2)
+        if not pm.get('login'):                               # for the emulator on this PC only, so short to type
+            pm['login'] = 'play%04d' % random.SystemRandom().randrange(10000)
+        self.password = tk.StringVar(value=pm['login'])
+        label(g, 3, 'Password:')
+        r = ttk.Frame(g)
+        r.grid(row=3, column=1, columnspan=2, sticky='w', pady=3)
+        ttk.Entry(r, textvariable=self.password, width=17).pack(side='left')
+        ttk.Label(r, text='for this PC only', style='Hint.TLabel').pack(side='left', padx=(8, 0))
+        self.autoclose = tk.BooleanVar(value=pm.get('autoclose', True))
+        ticks(g, 4, ('Close the server and emulator when I quit', self.autoclose, self.keep_ticks))
+        self.sendlogs = tk.BooleanVar(value=bool(pm.get('sendlogs', False) and research.find_gh()))
         if research.find_gh():                                # only with an own research archive
-            r7 = ttk.Frame(a)
-            r7.grid(row=9, column=1, columnspan=2, sticky='w', padx=4)
-            ttk.Checkbutton(r7, text='After each match, send its logs to Claude (your private archive)',
-                            variable=self.sendlogs, command=self.test_send).pack(side='left')
-        self.team = tk.StringVar(value='2')
-        ttk.Label(r, text='Team its own bots are on').pack(side='left')
-        ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
+            ticks(g, 5, ('After each match, send its logs to Claude (your private archive)', self.sendlogs, self.test_send))
+
+        # the other windows
+        g = group('More')
+        g.columnconfigure(0, minsize=0)
+        g.columnconfigure((0, 1, 2, 3), weight=1, uniform='more')
+        for col, (text, what) in enumerate((('Match Rules...', lambda: RulesWindow(self)), ("Napisal's Maps...", self.napisal),
+                                            ('Server List Fix...', self.fix_list), ('Test Script...', lambda: ScriptWindow(self)))):
+            ttk.Button(g, text=text, command=what).grid(row=0, column=col, sticky='ew', padx=(0 if not col else 3, 0 if col == 3 else 3), pady=2)
 
     def paths(self):
         """A map from above to draw on: where the bots should walk and drive, stay out, and snipe (pathmap)."""
@@ -282,7 +312,7 @@ class MatchWindow(object):
         d, shown = self.d, self.adv.winfo_ismapped()
         if self.room and d.state() == 'normal':               # as much wider as it needs, and back
             d.update_idletasks()
-            more = self.adv.winfo_reqwidth() + 12
+            more = self.adv.winfo_reqwidth() + 16
             wide = d.winfo_screenwidth() - 16
             w = 700 if shown else min(wide, d.winfo_width() + more)
             high = d.winfo_height() if shown else max(d.winfo_height(), min(740, d.winfo_screenheight() - 80))
@@ -290,11 +320,15 @@ class MatchWindow(object):
                                         min(d.winfo_y(), max(0, d.winfo_screenheight() - high - 75))))
         if shown:
             self.adv.pack_forget()
+            if not self.left.winfo_ismapped():
+                self.left.pack(side='left', fill='both', expand=True)
+            self.btn_adv.configure(text='Advanced...')
         elif self.room:
-            self.adv.pack(side='right', fill='y', anchor='n', padx=(12, 0), before=self.box)
-        else:
-            # before the map list, so on a small screen the list gets shorter and nothing here is cut off
-            self.adv.pack(side='bottom', fill='x', before=self.box)
+            self.adv.pack(side='right', fill='y', padx=(16, 0), before=self.left)
+        else:                                                 # a small screen: in the place of the maps
+            self.left.pack_forget()
+            self.adv.pack(fill='both', expand=True)
+            self.btn_adv.configure(text='Back')
 
     # -------------------------------------------------------------- finding servers
     def _clean_up(self):

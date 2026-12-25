@@ -2,6 +2,7 @@
 
 ## 0.40.1
 - **Bot Paths shows where the map ends**: red dashes mark the border of the combat zone, on all of the game's own maps. Roads outside it are left out. A driving path that ran outside on Harvest Day is gone from the paths that come with Workbench.
+- **Private Match is tidy**: Advanced has three groups now (Match, Server, More), everything lines up, and it uses the whole height. On small screens it takes the place of the map list.
 
 ## 0.40.0
 - **Fences no longer stop attackers** (Arizona, so the GitHub download): the red dots on Harvest Day were not bushes but a long waist-high fence. A bot once got past it by stepping aside, all others learned that, and walked up and down in front of it instead of jumping. A learned side-step now counts only where something solid is in the way.
