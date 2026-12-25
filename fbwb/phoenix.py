@@ -27,7 +27,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '74d5564b4f7e1e13511a730e3a06964d6285744b2a2328cd8b41a9ecfebb769e'
+ARIZONA_SHA256 = '5a82d8d46c9d0050ace46b359150d343220378455363e33488f0da3240e69aa1'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'

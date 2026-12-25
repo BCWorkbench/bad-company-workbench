@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona18)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona19)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -74,6 +74,9 @@ What we changed
   deploy screen of a player uses). SquadClaude deploys with his human, into his vehicle too. 0 turns it off.
 - Rush: a recon of each attacking squad hides near the crate for his squad to deploy at ("beacon:"), rockets, 40 mm and mortar
   strikes go at crates ("mortar:", "Rush: so far"), and DefenderSight=80 is how far defenders see, in percent.
+- The server's developer checks (asserts) no longer open a window: their mask is set to none. The match stood still behind it.
+- Character state 8 is "sliding": a bot wedged in it, or in the air in a gap, is pushed free after one to two seconds.
+- Chest-high fences are cut, not jumped. Cells cut from the drive map come back after 90 s, up to twice.
 - Small changes so that it builds with MinGW.
 
 Files here

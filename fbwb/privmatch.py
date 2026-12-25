@@ -285,7 +285,11 @@ def start_args(server_dir):
                 for line in fh:
                     m = re.search(r'(?i)frost\.game\.main_win32_final\.exe"?\s+(.*)$', line.strip())
                     if m and '-serverInstancePath' in m.group(1):
-                        return quiet(m.group(1).strip())
+                        found = m.group(1).strip()
+                        if found.count('"') % 2:          # the closing mark of the whole command: it would swallow what follows
+                            i = found.rindex('"')
+                            found = (found[:i] + found[i + 1:]).strip()
+                        return quiet(found)
         except (IOError, OSError):
             pass
     return DEFAULT_ARGS

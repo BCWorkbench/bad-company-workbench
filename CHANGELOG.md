@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.41.1
+- **A match no longer freezes behind the screen**: the server is a developers' build, and one of its own checks could open a window that waits for a click, behind the full-screen game. The match stood still and the game lost it. MrMagoo's last match ended that way. The switch against it had no effect with some server folders because of a stray quotation mark in their start file; now it works, and the bots (GitHub download) switch those checks off too.
+- **Wedged bots get free** (Arizona): of 178 bots that hung somewhere, 136 were "sliding", a state of the game in which their steps do not count. They get a push after a second now, not after six.
+- **High fences are cut at once**: bots tried to jump fences as high as their chest, up to six times, before they took the knife.
+- **Roads stay open**: when a vehicle got stuck, or took a tank in front of it for a step, that piece of road was crossed out for the rest of the match. It is open again after 90 seconds, and a vehicle is never taken for a step.
+- **Squad spawns look for the weak spot** (MrMagoo's idea): bots deploy with the squadmate who has the fewest enemies around him and is nearest to the crate, and attackers in Rush do it more often.
+
 ## 0.41.0
 - **Squad spawns** (Arizona, so the GitHub download; please test): bots deploy beside a squadmate who is nearer to the fight, as players do, with the game's own function. One who got stuck comes back that way too. **Claude deploys with you**, also into a free seat of your vehicle.
 - **A hidden recon opens the door** (Rush): one recon of an attacking squad goes round the outside to a spot near the crate where he is not seen, lies low and holds his fire, and his squad deploys there. In our tests most were found before their squad came.
