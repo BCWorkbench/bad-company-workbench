@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.37.0
+- **Every map in one list** (new, please test): Private Match, **Every map** puts the normal maps, the Vietnam maps and Napisal's maps (the ones you installed) into the game's own server list together. Pick any of them, one after the other, without going back to Workbench. A normal or Vietnam map takes about 3 seconds, one of Napisal's about 6, because Workbench changes to his server for it and back again. The game's Vietnam menu shows only the Vietnam maps.
+- **The list is sorted** by map, then type.
+- **Server List Fix 1.2**: the server you chose stays orange, also after the mouse went over it. The colors are bright now, the text can be read. A double click may take half a second (the game wanted it in a quarter). And the search that starts by itself waits until the filter boxes are filled in; on the online servers 1.1 would have listed only favourites. Workbench offers the update when you press Play.
+- **Send to Claude** in Bot Paths: sends what you drew.
+- **Merry Christmas!** Until January 2 there is snow on top of Workbench, and a tank that loses presents. Click them. **Santa Claus** plays on the other team in matches with bots (GitHub download). He is a poor shot and talks a lot, and his dog tag is gold. The x or App Settings switches it all off.
+
 ## 0.36.1
 - **Server List Fix, repaired** (please test): the first version did nothing you could see. It now searches when you open the list (before, only when you clicked another tab), and the server you chose is really orange. The game itself tries to color a layer that does not exist, which is why it never stood out. Workbench offers the update when you press Play.
 - **Bots leave the planes alone**: they took the Corsair and the Zero on Napisal's maps for cars, looked for a road, got out and got in again. Landing craft count as boats now.

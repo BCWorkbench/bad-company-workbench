@@ -27,7 +27,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix, matchwin
+from . import holiday, library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix, matchwin
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -59,7 +59,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.36.1'
+VERSION = '0.37.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -292,8 +292,10 @@ class App(object):
         self.root.bind_class('Treeview', '<<TreeviewSelect>>', self._paint_selection, '+')
 
         # game tabs: one per game folder you've opened; click to switch
-        gbar = ttk.Frame(self.root, padding=(6, 6, 6, 0))
+        self.gbar = gbar = ttk.Frame(self.root, padding=(6, 6, 6, 0))
         gbar.pack(fill='x')
+        self.strip = None
+        self.show_holiday(holiday.on(self.settings))
         self.game_tabs = ttk.Notebook(gbar, height=0)
         self.game_tabs.pack(side='left', fill='x', expand=True)
         self._tab_folders = []           # folder per tab, in tab order
@@ -752,6 +754,21 @@ class App(object):
         except Exception:
             return False
 
+    def show_holiday(self, on):
+        """The snowy strip on top, around Christmas (holiday.py)."""
+        if on and not self.strip:
+            self.strip = holiday.Strip(self.root, self.hide_holiday)
+            self.strip.pack(fill='x', before=self.gbar)
+        elif not on and self.strip:
+            self.strip.destroy()
+            self.strip = None
+
+    def hide_holiday(self):
+        self.settings['holiday'] = False
+        self._save_settings()
+        self.show_holiday(False)
+        self.log('The snow is off, and Santa stays home. App Settings brings both back.')
+
     def app_settings(self):
         d = tk.Toplevel(self.root)
         d.title('App Settings')
@@ -767,6 +784,9 @@ class App(object):
         ttk.Label(box, text='Workbench restarts to change its look. "Match Windows" is checked each time it starts.',
                   style='Hint.TLabel', wraplength=380, justify='left').pack(anchor='w', pady=(6, 0))
         before = self.settings.get('theme', 'system')
+        snow = tk.BooleanVar(value=self.settings.get('holiday', True))
+        if holiday.season():
+            ttk.Checkbutton(box, text='Snow on top, and Santa Claus in matches with bots', variable=snow).pack(anchor='w', pady=(6, 0))
         nbox = ttk.LabelFrame(f, text='Nexus Mods', padding=10)
         nbox.pack(fill='x', pady=(10, 0))
         ttk.Label(nbox, text='Personal API key (optional; lets the Mod Library ask Nexus for new versions). On '
@@ -780,6 +800,10 @@ class App(object):
             if nkey.get().strip() != self.settings.get('nexus_api_key', ''):
                 self.settings['nexus_api_key'] = nkey.get().strip()
                 self._save_settings()
+            if snow.get() != self.settings.get('holiday', True):
+                self.settings['holiday'] = snow.get()
+                self._save_settings()
+                self.show_holiday(holiday.on(self.settings))
             d.destroy()
             if new == before:
                 return

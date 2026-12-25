@@ -1060,7 +1060,8 @@ class Match(object):
         if n < self.phoenix['bots']:
             self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
         if not self.phoenix.get('original'):                  # his own file has no such setting
-            px.set_options(self.phoenix['dir'], Versus=self.phoenix.get('versus') or 0)
+            px.set_options(self.phoenix['dir'], Versus=self.phoenix.get('versus') or 0,
+                           Santa=int(bool(self.phoenix.get('santa'))))
         px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'],
                        GroupSize=px.group_size(n),
                        NavBuildMsPerTick=20 if self.phoenix.get('learn') else 5,

@@ -18,7 +18,7 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import lobby, menufix, napimaps, pathmap, phoenix, privmatch, research, testscript, updater, servermods
+from . import holiday, lobby, menufix, napimaps, pathmap, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
@@ -690,6 +690,7 @@ class MatchWindow(object):
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
                                          'versus': side if versus and not learn else 0,
+                                         'santa': holiday.on(self.app.settings),
                                          'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
