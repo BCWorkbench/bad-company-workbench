@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona19)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona20)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -77,6 +77,8 @@ What we changed
 - The server's developer checks (asserts) no longer open a window: their mask is set to none. The match stood still behind it.
 - Character state 8 is "sliding": a bot wedged in it, or in the air in a gap, is pushed free after one to two seconds.
 - Chest-high fences are cut, not jumped. Cells cut from the drive map come back after 90 s, up to twice.
+- Rush: the attacker nearest to a crate (18 m) takes it, whichever crate he was sent to, and does not stop to fight; the others cover
+  him ("goes for" in the log). After 9 seconds without getting nearer it is somebody else's turn.
 - Small changes so that it builds with MinGW.
 
 Files here

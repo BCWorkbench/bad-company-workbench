@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.42.0
+- **Rush attackers finish the job** (Arizona, so the GitHub download): in one test match they came within 18 meters of a crate 27 times, stayed 20 seconds on average, and never armed it. Some stood right beside the crate that was not "theirs", the others were busy shooting. Now the nearest one takes the crate in front of him and goes through with it, while the rest cover him. In five test matches on three maps they armed six times and five crates were destroyed, on Isla Inocentes both of the first stage.
+- **Arming in secret** (MrMagoo's idea): the hidden recon arms the crate himself when it is close and nobody is near.
+- A crate a bot had just armed counted as not armed for a second, so he started again.
+
 ## 0.41.1
 - **A match no longer freezes behind the screen**: the server is a developers' build, and one of its own checks could open a window that waits for a click, behind the full-screen game. The match stood still and the game lost it. MrMagoo's last match ended that way. The switch against it had no effect with some server folders because of a stray quotation mark in their start file; now it works, and the bots (GitHub download) switch those checks off too.
 - **Wedged bots get free** (Arizona): of 178 bots that hung somewhere, 136 were "sliding", a state of the game in which their steps do not count. They get a push after a second now, not after six.
