@@ -117,7 +117,7 @@ index c331302..d0e81af 100644
 +    WF(st + ST_YAW, yaw); WF(st + ST_PITCH, pitch * g_cfg.pitchSign); uint32_t bit = 1u << (BC2_EiaOrder % 32), w = st + 0x98 + 4 * (BC2_EiaOrder / 32); W(w, down ? R(w) | bit : R(w) & ~bit);
 +}
 diff --git a/runtime/bots.c b/runtime/bots.c
-index 9e3afa0..9cc29a3 100644
+index 9e3afa0..de2d7c1 100644
 --- a/runtime/bots.c
 +++ b/runtime/bots.c
 @@ -15,6 +15,7 @@
@@ -147,6 +147,15 @@ index 9e3afa0..9cc29a3 100644
      double engageSince, engageLast;   /* 1.8.3: one fight across target switches (standing to shoot is capped per fight) */
      float statusPos[3]; int statusPosValid;
      float stepPrev[3]; int stepPrevValid, fastTicks;
+@@ -100,7 +106,7 @@ typedef struct Bot {
+     float via[3]; int viaOn; float owSpot[3]; int owOn; double owUntil, owNext, owScanAt; float owScan;
+     /* vault / crouch / frozen recovery */
+     double vaultUntil, vaultAt, crouchUntil; int crouched; float vaultHeading;
+-    float frozenPos[3]; double frozenSince, unpinUntil, unpinAt; int unpinTries, unpinKick, redeploy, skyCount; double skyCheckAt; float skyY; float unpinHeading;
++    float bornPos[3], bornFar; double bornSince; float frozenPos[3]; double frozenSince, unpinUntil, unpinAt; int unpinTries, unpinKick, redeploy, skyCount; double skyCheckAt; float skyY; float unpinHeading;
+     /* vehicles */
+     uint32_t vehicle; int seat, vehRole; double vehSince, vehCheckAt, vehEnterUntil, vehProgressAt; float vehProgressDist;
+     int hState; double hStateAt, fireUntil, shootAt; float hBias, hPrevY, hPrevPitch, hPrevRoll, hPrevHeading, hPrevPos[3], hAlt, hLand[3]; int hHaveLand, hFlag; double hLoiterUntil; float hOrbit;
 @@ -142,6 +148,10 @@ typedef struct Bot {
      double heldUntil[BC2_EiaUndefined];
      float levels[BC2_EiaUndefined];
@@ -394,7 +403,43 @@ index 9e3afa0..9cc29a3 100644
      return 1;
  }
  
-@@ -657,8 +750,9 @@ static uint32_t choose_spawn(Bot *b)
+@@ -633,6 +726,30 @@ static double g_spawnBusyUntil[MAX_SPAWNS];
+ static uint32_t g_spawnBusyEntity[MAX_SPAWNS];
+ static int spawn_busy(int i, double now) { return g_spawnBusyEntity[i] == g_world.spawns[i].entity && now < g_spawnBusyUntil[i]; }
+ static int g_lastSpawnIndex = -1;
++/* Arizona 12: a base nobody gets out of on foot (an airfield on an island: Patrick Bach sat 800 m from everything on
++   Napisal's MP_SP_001CQ until his human came to look). Who has not left it after a minute and a quarter remembers it for
++   his team, and deploys somewhere else. */
++static struct { float pos[3]; int team, times; double until; } g_deadEnd[16]; static int g_deadEnds; static unsigned g_deadEndLevel;
++static int spawn_dead_end(const float *p, int team, double now)
++{
++    if (g_deadEndLevel != g_world.levelSerial) { g_deadEndLevel = g_world.levelSerial; g_deadEnds = 0; }
++    for (int i = 0; i < g_deadEnds; i++) if (g_deadEnd[i].team == team && now < g_deadEnd[i].until && dist2d(p, g_deadEnd[i].pos) < 60) return 1;
++    return 0;
++}
++static void spawn_leads_nowhere(const float *p, int team, double now)
++{
++    if (g_deadEndLevel != g_world.levelSerial) { g_deadEndLevel = g_world.levelSerial; g_deadEnds = 0; }
++    int k = 0; while (k < g_deadEnds && (g_deadEnd[k].team != team || dist2d(p, g_deadEnd[k].pos) >= 60)) k++;
++    if (k == 16) k = (int)(rt_rand() % 16);
++    else if (k == g_deadEnds) { g_deadEnds++; g_deadEnd[k].times = 0; g_deadEnd[k].team = team; memcpy(g_deadEnd[k].pos, p, 12); }
++    g_deadEnd[k].times++; g_deadEnd[k].until = now + (g_deadEnd[k].times > 1 ? 1800 : 400);
++}
++/* is there another place for this team? */
++static int spawn_elsewhere(int team, double now)
++{
++    for (int i = 0; i < g_world.spawnCount; i++) { const SpawnPoint *s = &g_world.spawns[i]; if (s->enabled && s->team == team && s->id && s->posValid && !spawn_dead_end(s->pos, team, now)) return 1; }
++    return 0;
++}
+ 
+ /* BC2 asserts ("AI already spawned from the spawnPoint, not allowed due to load/save game") when a spawn
+    point's last soldier (weak reference at +0x9C) is a living AI. Clear that reference first - it only
+@@ -654,11 +771,14 @@ static uint32_t choose_spawn(Bot *b)
+     int cand[MAX_SPAWNS], n = 0; double now = rt_now();
+     for (int i = 0; i < g_world.spawnCount; i++)
+         if (g_world.spawns[i].enabled && g_world.spawns[i].team == b->team && g_world.spawns[i].id && !spawn_busy(i, now)) cand[n++] = i;
++    { int m = 0, good[MAX_SPAWNS]; for (int k = 0; k < n; k++) if (!g_world.spawns[cand[k]].posValid || !spawn_dead_end(g_world.spawns[cand[k]].pos, b->team, now)) good[m++] = cand[k];
++      if (m) { n = m; memcpy(cand, good, sizeof(int) * (size_t)m); } }
      if (!n) return 0;   /* never pass 0: the engine's own pick asserts when the team has no spawn */
      /* deploy at the team spawn nearest the bot's assigned flag (the director runs for bots that are
         waiting too); without an assignment, nearest the closest flag the team does not own */
@@ -406,7 +451,7 @@ index 9e3afa0..9cc29a3 100644
      else {
          float c[3], bd = 1e30f;
          if (team_spawn_near(b->team, NULL, c))
-@@ -682,6 +776,9 @@ static uint32_t choose_spawn(Bot *b)
+@@ -682,6 +802,9 @@ static uint32_t choose_spawn(Bot *b)
  }
  
  /* ---------------------------------------------------------------- perception & combat */
@@ -416,7 +461,7 @@ index 9e3afa0..9cc29a3 100644
  static int los_clear(const float *eye, const float *target, float targetRadius)
  {
      float dir[3] = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
-@@ -689,10 +786,10 @@ static int los_clear(const float *eye, const float *target, float targetRadius)
+@@ -689,10 +812,10 @@ static int los_clear(const float *eye, const float *target, float targetRadius)
      if (len < 0.5f) return 1;
      for (int k = 0; k < 3; k++) dir[k] /= len;
      float a[3] = {eye[0] + dir[0] * 0.6f, eye[1] + dir[1] * 0.6f, eye[2] + dir[2] * 0.6f}, h[3], n[3];
@@ -429,7 +474,7 @@ index 9e3afa0..9cc29a3 100644
  static int friendly_in_line(Bot *b, const float *eye, const float *target)
  {
      float d[3] = {target[0]-eye[0], target[1]-eye[1], target[2]-eye[2]}; float len = sqrtf(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
-@@ -711,9 +808,14 @@ static int friendly_in_line(Bot *b, const float *eye, const float *target)
+@@ -711,9 +834,14 @@ static int friendly_in_line(Bot *b, const float *eye, const float *target)
  
  static float class_range(int cls) { return cls == CLS_RECON ? 300.0f : cls == CLS_MEDIC ? 165.0f : 145.0f; }
  
@@ -445,7 +490,7 @@ index 9e3afa0..9cc29a3 100644
      float range = class_range(b->cls);
      /* keep the current target while it stays valid */
      int cur = b->target ? world_find_player(b->target, b->targetId) : -1;
-@@ -730,14 +832,17 @@ static void perceive(Bot *b, double now, const BC2ObservedPlayer *self)
+@@ -730,14 +858,17 @@ static void perceive(Bot *b, double now, const BC2ObservedPlayer *self)
          float d = dist3(t->position, self->position); if (d > range) continue;
          /* field of view: wide, plus hearing nearby */
          float h = heading_to(self->position, t->position), fh = heading_from_yaw(b->yaw);
@@ -466,7 +511,7 @@ index 9e3afa0..9cc29a3 100644
          if (b->visible) { b->lastVisible = now; memcpy(b->lastContact,t->position,12); }
          else if (now - b->lastVisible > 2.5) { b->target = 0; }
      }
-@@ -745,9 +850,9 @@ static void perceive(Bot *b, double now, const BC2ObservedPlayer *self)
+@@ -745,9 +876,9 @@ static void perceive(Bot *b, double now, const BC2ObservedPlayer *self)
          BC2ObservedPlayer *t = &g_world.obs.players[order[k]];
          if (t->pointer == b->target) continue;
          if (b->target && b->visible && dd[k] > dist3(self->position, g_world.obs.players[cur].position) * 0.6f) break;
@@ -478,7 +523,7 @@ index 9e3afa0..9cc29a3 100644
              if (b->target != t->pointer) {
                  b->target = t->pointer; b->targetId = t->id; b->targetSince = now; b->visible = 1; b->lastVisible = now;
                  b->aimErrAt = 0;
-@@ -758,6 +863,58 @@ static void perceive(Bot *b, double now, const BC2ObservedPlayer *self)
+@@ -758,6 +889,58 @@ static void perceive(Bot *b, double now, const BC2ObservedPlayer *self)
      }
  }
  
@@ -537,7 +582,7 @@ index 9e3afa0..9cc29a3 100644
  /* Choose a short retreat with a walkable approach and an occluded endpoint. */
  static int combat_cover(Bot *b)
  {
-@@ -770,12 +927,24 @@ static int combat_cover(Bot *b)
+@@ -770,12 +953,24 @@ static int combat_cover(Bot *b)
          if(!navg_snap(wish,p) || dist2d(wish,p)>1.5f || fabsf(p[1]-b->pos[1])>1.5f ||
             dist2d(b->pos,p)<2 || !navg_direct_foot(b->pos,p)) continue;
          float eye[3]={p[0],p[1]+1.35f,p[2]};
@@ -563,7 +608,7 @@ index 9e3afa0..9cc29a3 100644
  static float skill_error(void) { return (g_cfg.difficulty <= 1 ? 0.05f : g_cfg.difficulty == 2 ? 0.026f : 0.014f) * g_cfg.aimSkill; }   /* 1.2: tighter */
  static float reaction_time(void) { return g_cfg.difficulty <= 1 ? 0.5f : g_cfg.difficulty == 2 ? 0.3f : 0.18f; }
  
-@@ -807,6 +976,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
+@@ -807,6 +1002,20 @@ static float g_cpReach[MAX_CPS]; static double g_cpIdleSince[MAX_CPS];
  static int cp_capturable(const CapturePoint *cp) { return !cp->locked; }   /* locked = the two main bases */
  static int cp_recent_loss(int team, int f, double now) { return now - g_cpLostAt[team][f] < 120; }
  
@@ -584,7 +629,7 @@ index 9e3afa0..9cc29a3 100644
  static void assign(Bot *b, int f, int role, double now)
  {
      if (b->aFlag != f || b->aRole != role) {
-@@ -837,6 +1020,11 @@ static int squad_number(uint32_t player)
+@@ -837,6 +1046,11 @@ static int squad_number(uint32_t player)
  static int ordered_flag(const Bot *b)
  {
      if (b->team<1 || b->team>4 || !b->player) return -1;
@@ -596,7 +641,7 @@ index 9e3afa0..9cc29a3 100644
      int squad=squad_number(b->player);
      if (b->ridingPlayer && b->vehicle && b->rideLevel==g_world.levelSerial &&
          eng_player_controlled(b->ridingPlayer)==b->vehicle) {
-@@ -857,8 +1045,22 @@ static int ordered_flag(const Bot *b)
+@@ -857,8 +1071,22 @@ static int ordered_flag(const Bot *b)
      o->issuer=0;
      return -1;
  }
@@ -619,7 +664,7 @@ index 9e3afa0..9cc29a3 100644
      int squad=squad_number(p->pointer);
      if (squad<0 || p->team<1 || p->team>4 || f<0 || f>=g_world.cpCount) return;
      CapturePoint *cp=&g_world.cps[f];
-@@ -869,12 +1071,12 @@ static void issue_objective(const BC2ObservedPlayer *p,int f,double now)
+@@ -869,12 +1097,12 @@ static void issue_objective(const BC2ObservedPlayer *p,int f,double now)
      int acknowledged=0;
      for (int i=0;i<MAX_BOTS;++i) {
          Bot *b=&g_bots[i];
@@ -634,7 +679,7 @@ index 9e3afa0..9cc29a3 100644
              char line[96];snprintf(line,sizeof line,"%s %s. On our way.",cp->owner==b->team?"Defending":"Taking",cp->name);
              acknowledged=eng_send_chat(p->pointer,b->name,line,0);
          }
-@@ -909,6 +1111,7 @@ static void director_update(double now)
+@@ -909,6 +1137,7 @@ static void director_update(double now)
              cpThreatUntil[1][f]=cpThreatUntil[2][f]=0; g_directorAt=now;
              if (was >= 1 && was <= 2) g_cpLostAt[was][f] = now;
              rt_log("flags: %s is now %s", cp->name, cp->owner ? (cp->owner == 1 ? "team 1's" : "team 2's") : "neutral");
@@ -642,7 +687,7 @@ index 9e3afa0..9cc29a3 100644
              g_cpPrevOwner[f] = cp->owner;
          }
      }
-@@ -916,6 +1119,8 @@ static void director_update(double now)
+@@ -916,6 +1145,8 @@ static void director_update(double now)
          float pr = g_world.cps[f].progress;
          if (fabsf(pr - g_cpProg[f]) > 0.001f) { g_cpProg[f] = pr; g_cpProgAt[f] = now; }
      }
@@ -651,7 +696,7 @@ index 9e3afa0..9cc29a3 100644
      if (now < g_directorAt || !nf) return;
      g_directorAt = now + 1.0;
      /* 1.8.3: anti-vehicle fire per minute (the per-shot lines stop after 16) */
-@@ -986,6 +1191,25 @@ static void director_update(double now)
+@@ -986,6 +1217,25 @@ static void director_update(double now)
          int active[MAX_CPS] = {0}; for (int k = 0; k < groups; k++) active[hostile[k]] = 1;
          int counts[MAX_CPS] = {0}, guards[MAX_CPS] = {0}; unsigned char used[MAX_BOTS] = {0};
          int share = groups ? (nu + groups - 1) / groups + 1 : nu;
@@ -677,7 +722,7 @@ index 9e3afa0..9cc29a3 100644
  
          /* 1. defend owned flags that are being taken: nearest bots, about one more than the attackers */
          int defenceOrder[MAX_CPS], priority[MAX_CPS], nd=0, liveCount=0;
-@@ -1079,8 +1303,8 @@ static void director_update(double now)
+@@ -1079,8 +1329,8 @@ static void director_update(double now)
                     which BC2 leaves at 0 while a NEUTRAL flag is taken, so bots walked off half-captured flags. */
                  int capturing = cp->attacker == team || g_cpEnemyNear[team][f] > 0 || now - g_cpProgAt[f] < 15;
                  int keep = b->aArrivedAt ? (capturing || now - b->aArrivedAt < 60) : now - b->aProgressAt < 45;
@@ -688,7 +733,7 @@ index 9e3afa0..9cc29a3 100644
              } else if (!nh && b->aRole == OBJ_PATROL && cp->owner == team) {
                  if (dist2d(upos[k], cp->pos) < cp->radius + 10) { if (!b->aArrivedAt) b->aArrivedAt = now; if (now - b->aArrivedAt < 8) { used[k] = 1; counts[f]++; } }
                  else { b->aArrivedAt = 0; used[k] = 1; counts[f]++; }
-@@ -1092,21 +1316,21 @@ static void director_update(double now)
+@@ -1092,21 +1342,21 @@ static void director_update(double now)
              if (used[k]) continue;
              Bot *b = &g_bots[units[k]]; int prev = b->aFlag, best = -1; float score = 1e30f;
              int candidates = nh ? groups : nf, uncovered = 0;
@@ -714,7 +759,7 @@ index 9e3afa0..9cc29a3 100644
              if (best < 0) for (int f = 0; f < nf; f++) if (g_world.cps[f].owner == team && cp_capturable(&g_world.cps[f]) && b->avoidCp != f) {
                  float v = dist2d(upos[k], g_world.cps[f].pos) + counts[f] * 1400.0f; if (v < score) { score = v; best = f; } }
              assign(b, best, best < 0 ? OBJ_NONE : g_world.cps[best].owner != team ? OBJ_ATTACK : OBJ_PATROL, now);
-@@ -1131,6 +1355,32 @@ static void director_update(double now)
+@@ -1131,6 +1381,32 @@ static void director_update(double now)
  }
  
  #ifdef PHX_HARNESS
@@ -747,7 +792,7 @@ index 9e3afa0..9cc29a3 100644
  /* Exercise the director through ownership and attacker changes on the same flags. */
  int conquest_rotation_test(void)
  {
-@@ -1208,6 +1458,13 @@ static int overwatch_pick(Bot *b, int f, int kind, double now)
+@@ -1208,6 +1484,13 @@ static int overwatch_pick(Bot *b, int f, int kind, double now)
  {
      if (g_owLevel != g_world.levelSerial) { memset(g_owDone, 0, sizeof g_owDone); memset(g_owN, 0, sizeof g_owN); g_owLevel = g_world.levelSerial; }
      if (!navg_ready()) return 0;
@@ -761,7 +806,7 @@ index 9e3afa0..9cc29a3 100644
      if (!g_owDone[kind][f]) {
          g_owDone[kind][f] = 1;
          g_owN[kind][f] = kind == 0 ? navg_overwatch(g_world.cps[f].pos, 35, 125, 0, g_ow[kind][f], OW_MAX)
-@@ -1257,6 +1514,11 @@ static void objective_goal(Bot *b, double now)
+@@ -1257,6 +1540,11 @@ static void objective_goal(Bot *b, double now)
  {
      if (b->aFlag < 0 || b->aFlag >= g_world.cpCount) return;
      CapturePoint *cp = &g_world.cps[b->aFlag];
@@ -773,7 +818,7 @@ index 9e3afa0..9cc29a3 100644
      int fresh = b->goalCp != b->aFlag || !b->haveGoal;
      float d = dist2d(b->pos, cp->pos), reach = cp_reach(b->aFlag);
      if (b->goalCp != b->aFlag) {   /* a new job: maybe overwatch, maybe a flanking route */
-@@ -1266,7 +1528,27 @@ static void objective_goal(Bot *b, double now)
+@@ -1266,7 +1554,27 @@ static void objective_goal(Bot *b, double now)
          else if (hold && now > b->owNext && rt_randf() < 0.45f) overwatch_pick(b, b->aFlag, 1, now);
          if (!b->owOn && b->aRole == OBJ_ATTACK && (cp->isObj || rt_randf() < 0.4f)) flank_pick(b, cp->pos);
      }
@@ -802,7 +847,7 @@ index 9e3afa0..9cc29a3 100644
          float r = (b->aRole == OBJ_GUARD || b->aRole == OBJ_DEFEND) ? cp->radius * randr(0.3f, 0.9f) : reach * randr(0.15f, 0.8f), a = randr(0, TWO_PI);
          b->goalCp = b->aFlag; memcpy(b->goal, cp->pos, 12); b->goal[0] += cosf(a) * r; b->goal[2] += sinf(a) * r; b->haveGoal = 1;
          b->goalChosenAt = now; b->zoneShiftAt = now + randr(6, 11);
-@@ -1303,16 +1585,23 @@ static int threat_in_path(const float *origin, const float *goal, const float *e
+@@ -1303,16 +1611,23 @@ static int threat_in_path(const float *origin, const float *goal, const float *e
  static int ray_free(const float *from, float heading, float len, float height)
  {
      float a[3] = {from[0], from[1] + height, from[2]};
@@ -829,7 +874,7 @@ index 9e3afa0..9cc29a3 100644
      return m;
  }
  /* Walkable terrain rises continuously and has an upward-facing surface.
-@@ -1407,9 +1696,16 @@ static float steer(Bot *b, double now, float wish, int *action)
+@@ -1407,9 +1722,16 @@ static float steer(Bot *b, double now, float wish, int *action)
  {
      *action = STEER_FREE;
      if (now < b->steerAt) { *action = b->steerJump; return b->steerYaw; }
@@ -847,7 +892,7 @@ index 9e3afa0..9cc29a3 100644
      if ((prof & 0x07) && !(prof & 0x30) && vault_face(b->pos,wish,prof)) {
          found=1; *action=STEER_VAULT;
      } else if (walk_heading(b->pos,wish,1.8f)) found=1;
-@@ -1429,6 +1725,8 @@ static float steer(Bot *b, double now, float wish, int *action)
+@@ -1429,6 +1751,8 @@ static float steer(Bot *b, double now, float wish, int *action)
          }
      }
      if (!found && vault_face(b->pos,wish,prof)) *action = STEER_VAULT;   /* boxed in by low stuff: try jumping it */
@@ -856,7 +901,7 @@ index 9e3afa0..9cc29a3 100644
      b->steerYaw = best; b->steerJump = *action;
      return best;
  }
-@@ -1513,6 +1811,7 @@ static int try_foot_entry(Bot *b, double now, const float *dest)
+@@ -1513,6 +1837,7 @@ static int try_foot_entry(Bot *b, double now, const float *dest)
          int steps = 0, deferred = 0, reachable;
          int newCandidate = !b->rtCandidateN;
          if (newCandidate) {
@@ -864,7 +909,7 @@ index 9e3afa0..9cc29a3 100644
              b->rtCandidateN = rn_pick_foot(b->rtJoinFrom, dest, b->rtRejectedPos, b->rtRejected,
                                             b->rt, RN_PTS, &b->rtJoinDist, &b->rtId);
              if (b->rtCandidateN < 2) break;
-@@ -1522,7 +1821,7 @@ static int try_foot_entry(Bot *b, double now, const float *dest)
+@@ -1522,7 +1847,7 @@ static int try_foot_entry(Bot *b, double now, const float *dest)
          if (!reachable) {
              if (dist3(b->rtJoinFrom, b->pos) > 3.0f) memcpy(b->rtJoinFrom, b->pos, sizeof b->rtJoinFrom);
              b->pathPending = 0;
@@ -873,7 +918,7 @@ index 9e3afa0..9cc29a3 100644
              if (deferred) return 1;
              if (steps > 0 && !nav_last_partial()) {
                  const float *last = &approach[(steps - 1) * 3];
-@@ -1665,7 +1964,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+@@ -1665,7 +1990,14 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
                      *wayDist = dist2d(b->pos, target); *moveHeading = heading_to(b->pos, target); *moving = 1;
                      return;
                  }
@@ -888,7 +933,7 @@ index 9e3afa0..9cc29a3 100644
              }
          }
      } else {
-@@ -1704,9 +2010,11 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+@@ -1704,9 +2036,11 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
          if (needNew || b->pathPending) {
              float out[MAX_PATH_PTS * 3]; int deferred = 0;
              if (!b->pathPending || dist2d(b->pathFrom, b->pos) > 25) memcpy(b->pathFrom, b->pos, 12);   /* (a request restarts when its start moves) */
@@ -901,7 +946,7 @@ index 9e3afa0..9cc29a3 100644
              else { b->pathPending = 0; b->pathLen = 0; b->pathAt = now; memcpy(b->pathGoal, dest, 12);
                  if (dGoal < 45) indoor_request(dest, "no grid route to it");   /* 1.6.3 */
                  /* 1.6.9: no route because the bot stands on an island of the grid (rubble, a ledge, a roof, a bank the map
-@@ -1733,16 +2041,83 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
+@@ -1733,16 +2067,83 @@ static void follow(Bot *b, double now, const float *dest, float *moveHeading, in
      *wayDist = dist2d(b->pos, target);
      if (*wayDist < 1.2f && dGoal < 2.0f) return;
      *moveHeading = heading_to(b->pos, target);
@@ -986,7 +1031,7 @@ index 9e3afa0..9cc29a3 100644
      if (!moving || b->knifeLeft > 0) { memcpy(b->progressPos, b->pos, 12); b->progressAt = now; b->pgAt = 0; return; }
      if (b->pgAt == 0 || wayDist < b->pgBest - 0.8f) { b->pgBest = wayDist; b->pgAt = now; }
      int noProgress = now - b->pgAt > 3.0;
-@@ -1766,6 +2141,8 @@ static void stuck_check(Bot *b, double now, int moving, float moveHeading, float
+@@ -1766,6 +2167,8 @@ static void stuck_check(Bot *b, double now, int moving, float moveHeading, float
              press(b,BC2_EiaJump); b->vaultAt=now; b->lastAct=LA_JUMP;
          }
      }
@@ -995,7 +1040,7 @@ index 9e3afa0..9cc29a3 100644
      if (b->stuckCount == 2) navg_reprobe(b->pos, 6.0f);   /* look again: a wall blown open, rubble, a wreck */
      if (b->stuckCount >= 3) {
          /* AltBotMod V18: never block links where a soldier is in the way (a teammate in a doorway) or on stairs -
-@@ -1782,7 +2159,7 @@ static void stuck_check(Bot *b, double now, int moving, float moveHeading, float
+@@ -1782,7 +2185,7 @@ static void stuck_check(Bot *b, double now, int moving, float moveHeading, float
      if (b->stuckCount >= 3) {   /* side-step: a point 8-14 m to one side that is reachable by ray */
          for (int k = 0; k < 6; k++) {
              float h = moveHeading + (k & 1 ? 1.0f : -1.0f) * randr(1.1f, 2.2f), d = randr(8, 14);
@@ -1004,7 +1049,7 @@ index 9e3afa0..9cc29a3 100644
                  b->detour[0] = b->pos[0] + sinf(h) * d; b->detour[1] = b->pos[1]; b->detour[2] = b->pos[2] + cosf(h) * d;
                  b->detourUntil = now + 4.5; b->lastAct = LA_DETOUR; break;
              }
-@@ -2247,8 +2624,72 @@ static void announce_nearby_bags(double now)
+@@ -2247,8 +2650,72 @@ static void announce_nearby_bags(double now)
          }
      }
  }
@@ -1077,7 +1122,7 @@ index 9e3afa0..9cc29a3 100644
      Bot *b=bot_of_player(killer);
      uint32_t team,vt;
      if (!killer || !victim || !b || !b->score.object || !eng_u32(victim,&vt) || vt!=RB(VA_PLAYER_VT) ||
-@@ -2313,7 +2754,7 @@ static void emplacement_consider(Bot *b, double now, int engaging, float tdist)
+@@ -2313,7 +2780,7 @@ static void emplacement_consider(Bot *b, double now, int engaging, float tdist)
              if (t->team < 1 || (int)t->team == b->team || !t->soldierValid || !t->transformValid || t->health <= 0) continue;
              float e = dist2d(t->position, v->pos); if (e < 30) nClose++; else if (e < 220) { nFar++;
                  /* 1.8.4: only a gun that can see one of them (an enemy behind a hill is nothing to shoot) */
@@ -1086,7 +1131,7 @@ index 9e3afa0..9cc29a3 100644
          if (nClose || (!seen && !b->holding && !engaging)) continue;
          bestD = d; bestV = i;
      }
-@@ -2326,6 +2767,15 @@ static void vehicle_consider(Bot *b, double now, int engaging)
+@@ -2326,6 +2793,15 @@ static void vehicle_consider(Bot *b, double now, int engaging)
      if (!g_cfg.vehicles || engaging || b->reviveP || now < b->vehCheckAt || b->aFlag < 0 || b->aFlag >= g_world.cpCount) return;
      b->vehCheckAt = now + 1.5;
      if (b->vehRole) return;
@@ -1102,7 +1147,7 @@ index 9e3afa0..9cc29a3 100644
      float distFlag = dist2d(b->pos, g_world.cps[b->aFlag].pos);
      int rush = rush_vehicle_assignment(b);
      if (rush && g_world.cps[b->aFlag].armed) return;
-@@ -2463,7 +2913,7 @@ static int veh_los(const float *eye, const float *target, float targetRadius)
+@@ -2463,7 +2939,7 @@ static int veh_los(const float *eye, const float *target, float targetRadius)
      float d[3] = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]}, len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
      if (len < 7) return 1;
      float k = fminf(5.5f, len * 0.4f) / len, st[3] = {eye[0] + d[0] * k, eye[1] + d[1] * k, eye[2] + d[2] * k};
@@ -1111,7 +1156,7 @@ index 9e3afa0..9cc29a3 100644
  }
  /* 1.7.7: candidates nearest first, and at most VT_LOS line-of-sight checks a pick. 1.7.6 checked every enemy closer than
     the best so far in roster order - with tank guns reaching 450 m that would be dozens of rays 3x a second per gunner.
-@@ -2965,7 +3415,7 @@ static int vehicle_shoot_inner(Bot *b, double now, const VehicleInfo *vi, int se
+@@ -2965,7 +3441,7 @@ static int vehicle_shoot_inner(Bot *b, double now, const VehicleInfo *vi, int se
      float tolerance = fminf(0.08f, (b->tTgtVeh ? 1.6f : 0.65f) / distance + 0.003f);
      if (pitchRead && hypotf(ey * cosf(wantPit), ep) < tolerance &&
          (mainGun && b->tTgtVeh ? veh_los(gun,b->tTarget,4.5f) :
@@ -1120,7 +1165,7 @@ index 9e3afa0..9cc29a3 100644
          if (mainGun) {
              if (g_cfg.verbose && now-b->vFireAt>0.5)
                  rt_log("driver fire: %s at %s %.1f m",vi->name,
-@@ -3263,7 +3713,7 @@ static void heli_brain(Bot *b, double now, float dt, const VehicleInfo *vi, int
+@@ -3263,7 +3739,7 @@ static void heli_brain(Bot *b, double now, float dt, const VehicleInfo *vi, int
                  wantHeading=heading_to(vi->pos,aim);
                  wantPitch=fabsf(wrap_pi(wantHeading-heading))>0.5f ? 0 :
                      fmaxf(-0.55f,fminf(0.05f,atan2f(aim[1]-vi->pos[1],d)));
@@ -1129,7 +1174,7 @@ index 9e3afa0..9cc29a3 100644
                      b->levels[BC2_EiaFire]=1; groundRocket=1;
                  }
                  b->vehProgressAt=now;
-@@ -4064,6 +4514,17 @@ static void vehicle_brain(Bot *b, double now, float dt, uint32_t veh)
+@@ -4064,6 +4540,17 @@ static void vehicle_brain(Bot *b, double now, float dt, uint32_t veh)
      }
      if (f < 0) { vehicle_leave(b, now, "no flag to drive to"); return; }
      CapturePoint *cp = &g_world.cps[f];
@@ -1147,7 +1192,7 @@ index 9e3afa0..9cc29a3 100644
      /* 1.7.9: progress is also distance driven (25 m) - near the flag, or on a road that goes round, "35 m closer" can't come */
      if (dist2d(vi.pos, b->vProgPos) > 25) { memcpy(b->vProgPos, vi.pos, 12); b->vehProgressAt = now; }
      /* the gun: turret found by test (once per type) and aimed at the nearest threat; without one, armour turns its
-@@ -4413,7 +4874,7 @@ static void vehicle_brain(Bot *b, double now, float dt, uint32_t veh)
+@@ -4413,7 +4900,7 @@ static void vehicle_brain(Bot *b, double now, float dt, uint32_t veh)
          if (rn >= 2) {
              n = 0;
              if (jd > 10) {   /* the drive map to the route first */
@@ -1156,7 +1201,7 @@ index 9e3afa0..9cc29a3 100644
                  if (n < 0) n = 0;
              }
              int joinOK = !deferred && navg_drive_line_ok(n>0 ? &out[(n-1)*3] : vi.pos,rpts);
-@@ -4431,7 +4892,7 @@ static void vehicle_brain(Bot *b, double now, float dt, uint32_t veh)
+@@ -4431,7 +4918,7 @@ static void vehicle_brain(Bot *b, double now, float dt, uint32_t veh)
              else if(deferred) b->pathPending = 1;
              n = (joinOK || deferred) ? -1 : 0;
          }
@@ -1165,7 +1210,7 @@ index 9e3afa0..9cc29a3 100644
          if (n == -1) {}
          else if (n > 0) {
              if (!b->chaseTarget) vroute_store(b->pathFrom, f, out, n, navg_vehicle_partial(), navg_vehicle_gap(), now);   /* 1.6.10: for the next trip */
-@@ -4920,7 +5381,11 @@ static int at_target(Bot *b, double now, const float *eye, float *aim)
+@@ -4920,7 +5407,11 @@ static int at_target(Bot *b, double now, const float *eye, float *aim)
          float maxd = b->hasAT && b->rockets > 0 ? (nv.kind == VK_HELI ? 300 : 220) : b->hasGL && b->rockets>0 && nv.kind != VK_HELI ? 90 : (nv.kind == VK_HELI ? 110 : light ? 70 : 0);
          if (d > maxd || d < (light ? 8 : 5)) continue;
          float c[3] = {nv.pos[0], nv.pos[1] + 1.2f, nv.pos[2]};
@@ -1178,7 +1223,7 @@ index 9e3afa0..9cc29a3 100644
          if (v->entity == b->atVeh) d *= 0.7f;   /* keep the one we are on */
          if (d < bd) { bd = d; best = i; bv = nv; memcpy(bv.name, v->name, sizeof bv.name); }
      }
-@@ -4957,7 +5422,7 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -4957,7 +5448,7 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
      } else if (!g_world.cpCount) {
          if (!b->haveGoal || now - b->goalChosenAt > 30 || dist2d(b->pos, b->goal) < 6) hunt_goal(b, now);
      } else { b->haveGoal = 0; b->goalCp = -1; }   /* waiting one director pass for a job */
@@ -1187,7 +1232,7 @@ index 9e3afa0..9cc29a3 100644
      /* 1.8.4 Rush: our M-COM is armed - run to it and defuse, fighting on the move (harness: defenders were 100-200 m away
         when an M-COM was armed, stood to trade shots on the way and never once got there inside the 25 s fuse). An attacker
         at our M-COM (not yet armed) makes its guards hurry the same way, just without the sprint. */
-@@ -5026,7 +5491,10 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5026,7 +5517,10 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          bot_chat(b, now, CHAT_MEDIC, NULL);
      if (engaging && b->visible && self->health > 0 && b->previousHealth > self->health + 2 && now - b->engageSince > 1)
          bot_chat(b, now, CHAT_SUPPORT, NULL);
@@ -1199,7 +1244,7 @@ index 9e3afa0..9cc29a3 100644
      b->previousHealth=self->health;
  
      /* where to walk: revive a teammate close by > the objective */
-@@ -5049,6 +5517,20 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5049,6 +5543,20 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          if (dist2d(b->pos, b->via) < 10 || dist2d(b->pos, fp) < dist2d(b->via, fp) + 5) b->viaOn = 0;
          else dest = b->via;
      }
@@ -1220,7 +1265,7 @@ index 9e3afa0..9cc29a3 100644
      /* Rush (1.5.1): attackers arm the M-COM they are sent to, defenders defuse an armed one. BC2 skips ServerPlayer::update
         for AI players - that is where a human's held Interact reaches the M-COM (entityInteract) - so 1.5.0's bots held
         Interact for nothing. Now a bot walks onto the M-COM, holds Interact for the hold time and Phoenix calls the
-@@ -5060,18 +5542,30 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5060,18 +5568,30 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          int attacker = b->team != oc->owner;
          uint32_t target = attacker ? (oc->armed ? 0 : oc->armEnt) : (oc->armed ? oc->disarmEnt : 0);
          int want = target && now > b->armBlockUntil && (attacker ? (b->aRole == OBJ_ATTACK && d < 70 && (!b->viaOn || d < 35)) : d < 250);
@@ -1254,7 +1299,7 @@ index 9e3afa0..9cc29a3 100644
                  if (now - b->armStart >= (attacker ? oc->armHold : oc->disarmHold) + 0.2) {
                      int r = b->soldier ? eng_interact(target, b->soldier) : -1;
                      b->armStart = 0; b->armTries++;
-@@ -5091,9 +5585,14 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5091,9 +5611,14 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
              }
          } else b->armStart = 0;
      }
@@ -1269,7 +1314,7 @@ index 9e3afa0..9cc29a3 100644
      if (b->vehRole && !b->vehSince) { const float *vp = vehicle_board(b, now); if (vp) { memcpy(destBuf, vp, 12); dest = destBuf; } }
      /* engineers repair damaged vehicles of their side that stand close by (1.5): walk up, repair tool out, aim, hold */
      int repairing = 0; float repairAt[3];
-@@ -5216,9 +5715,41 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5216,9 +5741,41 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          moving = 1; moveHeading = heading_to(b->pos, tgt->position); b->rushUntil = now + 0.5;
      }
  
@@ -1312,7 +1357,7 @@ index 9e3afa0..9cc29a3 100644
      else {
          if(engaging && b->visible && tdist>8 && now>=b->coverCheckAt && now>=b->coverUntil &&
             (now<b->reloadUntil || (self->health<70 && now<b->hurtUntil))){
-@@ -5234,16 +5765,49 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5234,16 +5791,49 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
              if(moving) moveHeading=heading_to(b->pos,b->coverPoint);
          }
      }
@@ -1365,7 +1410,7 @@ index 9e3afa0..9cc29a3 100644
      else if (b->crouched && steerAct == STEER_CROUCH) b->crouchUntil = now + 1.0;
      stuck_check(b, now, moving, moveHeading, wayDist);
      /* doors: a closed door right in front, with the route going on through it, opens with the knife (BC2) */
-@@ -5270,11 +5834,11 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5270,11 +5860,11 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          int act = learn_hint(b->pos, moveHeading);
          if (act == LA_JUMP && now - b->vaultAt > 1.4 && vault_face(b->pos,moveHeading,obstacle_profile(b->pos,moveHeading,1.3f))) { b->vaultAt = now; b->vaultUntil = now + 1.0; b->vaultHeading = moveHeading; press(b, BC2_EiaJump); b->hintAt = now + 2.0; }
          else if (act == LA_KNIFE) { b->knifeLeft = 2; b->knifeAt = now; b->knifeHeading = moveHeading; b->hintAt = now + 4.0; }
@@ -1379,7 +1424,7 @@ index 9e3afa0..9cc29a3 100644
              }
              b->hintAt = now + 5.0;
          }
-@@ -5349,8 +5913,8 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5349,8 +5939,8 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
      /* aim */
      float wantYaw, wantPitch = -0.05f * (float)g_cfg.pitchSign;
      if (engaging) {
@@ -1390,7 +1435,7 @@ index 9e3afa0..9cc29a3 100644
          /* lead a moving target (bullet flight + a frame of input lag) and hold over for drop at range (1.2) */
          if(b->visible) {
              float k = b->svAt > 0 && now - b->svAt > 0.02 && now - b->svAt < 0.6 && b->svRef == tgt->pointer ? 1.0f / (float)(now - b->svAt) : 0;
-@@ -5363,7 +5927,7 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5363,7 +5953,7 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          if (now - b->aimErrAt > 0.6) {   /* new error each burst-ish, shrinking while the target is tracked */
              b->aimErrAt = now;
              float settle = fmaxf(0.25f, 1.0f - (float)(now - b->targetSince) * 0.6f);
@@ -1399,7 +1444,7 @@ index 9e3afa0..9cc29a3 100644
              b->aimErr[0] = randr(-e, e); b->aimErr[1] = randr(-e, e) * 0.6f;
          }
          float h = heading_to(eye, aimPt) + b->aimErr[0];
-@@ -5372,6 +5936,9 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5372,6 +5962,9 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          wantYaw = yaw_from_heading(h); wantPitch = p * (float)g_cfg.pitchSign;
      } else if (repairing) {
          wantYaw = yaw_from_heading(heading_to(b->pos, repairAt));
@@ -1409,7 +1454,7 @@ index 9e3afa0..9cc29a3 100644
      } else if (arming) {
          wantYaw = yaw_from_heading(heading_to(b->pos, armAt)); wantPitch = -0.5f * (float)g_cfg.pitchSign;
      } else if (atOverwatch && b->aFlag >= 0) {   /* watch the flag and the ways into it */
-@@ -5412,10 +5979,10 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5412,10 +6005,10 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
          wantYaw = yaw_from_heading(h); wantPitch = (atan2f(b->atPt[1] - eyeA[1], horiz) + drop) * (float)g_cfg.pitchSign;
      }
      if (b->knifeLeft > 0) {   /* knife the obstacle in front */
@@ -1423,7 +1468,7 @@ index 9e3afa0..9cc29a3 100644
          }
      }
      int reviving=b->canRevive && !b->supplyKind && b->eqExpectedSlot==2 &&
-@@ -5520,13 +6087,23 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5520,13 +6113,23 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
                  else if (off > 1.5f && b->strafe * toLine < 0) b->strafe = -b->strafe;
              }
          }
@@ -1450,7 +1495,7 @@ index 9e3afa0..9cc29a3 100644
          int clear = !friendly_in_line(b, eye, tgt->position);
          /* heavier tools first: rocket (engineer), grenade launcher (assault), hand grenade (everyone) */
          if (!eqBusy && ready && clear && yawErr < tol * 3 && g_cfg.equipment) {
-@@ -5538,7 +6115,7 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5538,7 +6141,7 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
              eqBusy = b->eqState != EQ_IDLE;
          }
          if (eqBusy) { /* equipment is firing */ }
@@ -1459,7 +1504,7 @@ index 9e3afa0..9cc29a3 100644
              press(b, BC2_EiaMeleeAttack); b->meleeAt = now + 1.0; b->burstUntil = 0;
              static int knLogs; if (knLogs++ < 6) rt_log("combat: %s knifes an enemy at %.1f m", b->name, tdist);
          }
-@@ -5581,6 +6158,30 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
+@@ -5581,6 +6184,30 @@ static void brain(Bot *b, double now, float dt, const BC2ObservedPlayer *self)
      if (reviving) {
          b->levels[BC2_EiaThrottle]=b->levels[BC2_EiaStrafe]=b->levels[BC2_EiaSprint]=0;
      }
@@ -1490,7 +1535,7 @@ index 9e3afa0..9cc29a3 100644
      /* Never let ordinary burst input activate a stale gadget during a swap. */
      if (b->levels[BC2_EiaFire]>0 && b->eqState!=EQ_USING) {
          int held=eng_soldier_weapon(b->soldier);
-@@ -5724,6 +6325,7 @@ static void human_interactions(double now)
+@@ -5724,6 +6351,7 @@ static void human_interactions(double now)
  static void bot_died(Bot *b, double now)
  {
      if (b->state != BS_ALIVE) return;
@@ -1498,7 +1543,7 @@ index 9e3afa0..9cc29a3 100644
      cancel_foot_entry(b);
      b->rtOn = 0;
      b->rtPickAt = 0;
-@@ -5734,7 +6336,8 @@ static void bot_died(Bot *b, double now)
+@@ -5734,7 +6362,8 @@ static void bot_died(Bot *b, double now)
      if (g_turOwner == (int)(b - g_bots)) turret_release(b);
  }
  /* 1.6.10: time spent in bot thinking, vehicle driving and the soldier movement step (seconds, since the last read) */
@@ -1508,7 +1553,7 @@ index 9e3afa0..9cc29a3 100644
  void bots_perf(double *out) { memcpy(out, g_perfBots, sizeof g_perfBots); memset(g_perfBots, 0, sizeof g_perfBots); }
  /* The soldier must exist before BC2 accepts a seat entry. Only fill a
     weapon seat with a live friendly driver and let normal vehicle AI adopt it. */
-@@ -5762,14 +6365,33 @@ static int command_player(const BC2ObservedPlayer *p)
+@@ -5762,14 +6391,33 @@ static int command_player(const BC2ObservedPlayer *p)
  {
      return !p->isAI && p->inGame && p->team>=1 && p->team<=4;
  }
@@ -1542,7 +1587,7 @@ index 9e3afa0..9cc29a3 100644
      if (_strnicmp(text,"!order ",7) || !text[7]) return;
      for (int f=0;f<g_world.cpCount;++f) {
          const CapturePoint *cp=&g_world.cps[f];
-@@ -5795,6 +6417,11 @@ static void read_order_buttons(double now)
+@@ -5795,6 +6443,11 @@ static void read_order_buttons(double now)
          int down=bc2_observed_action(p,BC2_EiaOrder)>0.5f;
          int edge=down && (!held[p->id] || previousOwner[p->id]!=p->pointer);
          previousOwner[p->id]=p->pointer;held[p->id]=(unsigned char)down;
@@ -1554,7 +1599,7 @@ index 9e3afa0..9cc29a3 100644
          if (!edge || p->entry || !p->soldierValid || !p->transformValid || p->health<=0) continue;
          float yaw,pitch;
          if (!eng_read(p->state+ST_YAW,&yaw,4) || !eng_read(p->state+ST_PITCH,&pitch,4) ||
-@@ -5816,11 +6443,20 @@ static void read_order_buttons(double now)
+@@ -5816,11 +6469,20 @@ static void read_order_buttons(double now)
              float e=aim_error(eye,dir,v->pos,1.5f);
              if (e<error && veh_los(eye,v->pos,3)) {error=e;vehicle=v->entity;}
          }
@@ -1576,7 +1621,7 @@ index 9e3afa0..9cc29a3 100644
                  flag=-1;vehicle=0;break;
              }
          }
-@@ -5996,7 +6632,7 @@ void bots_tick(double now, float dt)
+@@ -5996,11 +6658,12 @@ void bots_tick(double now, float dt)
                  }
                  b->state = BS_ALIVE; b->stateSince = now; b->soldier = self->controllable; b->lastSeenAlive = now;
                  b->target = 0; b->haveGoal = 0; b->stuckCount = 0; b->fireTime = 0; b->pistolNext = 0;
@@ -1585,7 +1630,12 @@ index 9e3afa0..9cc29a3 100644
                  b->thanking = b->supplyKind = 0; b->lastBag = 0;
                  b->eqState = EQ_IDLE; b->reviveP = 0; b->knifeLeft = 0; b->detourUntil = 0; b->pgAt = 0;
                  b->aDist = 1e30f; b->aProgressAt = now; b->aArrivedAt = 0; b->goalCp = -1; b->owOn = 0; b->viaOn = 0; b->lspot = -1; b->owCounted = 0;
-@@ -6020,7 +6656,7 @@ void bots_tick(double now, float dt)
+                 b->vaultUntil = b->crouchUntil = b->unpinUntil = 0; b->crouched = 0; b->frozenSince = 0; b->unpinTries = 0; b->skyCount = 0; b->skyY = self->position[1]; b->giveUps = 0; if (!b->crewBoard) b->lastVeh = 0;
++                memcpy(b->bornPos, self->position, 12); b->bornFar = 0; b->bornSince = now;
+                 b->identityCheckAt = now+2; b->tankStillAt = b->tankOrderUntil = 0;
+                 b->ridePlayer=b->ridingPlayer=0; b->vehicle = 0; b->vehRole = 0; b->vehSince = 0; b->vehCheckAt = now + randr(2, 6);
+                 b->grenadeAt = now + randr(6, 20); b->glAt = now + randr(5, 15); b->gadgetAt = now + randr(10, 30);
+@@ -6020,7 +6683,7 @@ void bots_tick(double now, float dt)
              if (self && self->controllable) { b->nextAt = now + 0.5; break; }   /* soldier still attached (in a vehicle?) */
              if (b->newLife) {   /* a kept player: this life's class and weapons, as a new player would get */
                  b->newLife = 0;
@@ -1594,7 +1644,7 @@ index 9e3afa0..9cc29a3 100644
                  if (!apply_kit(b)) { remove_player(b, "new kit refused"); b->state = BS_WAIT; b->nextAt = now + 3; break; }
                  b->lives++;
              }
-@@ -6074,13 +6710,15 @@ void bots_tick(double now, float dt)
+@@ -6074,16 +6737,33 @@ void bots_tick(double now, float dt)
                      bot_died(b, now);
                      b->haveGoal = 0; b->goalCp = -1; b->pathLen = 0; b->pathPending = 0; b->target = 0; b->vehRole = VR_NONE; b->vehicle = 0; b->vehSince = 0;
                      if (bots_on_team(b->team) > wanted_on_team(b->team)) { remove_player(b, "team has enough bots"); rt_log("roster: %s retires", b->name); b->used = 0; break; }
@@ -1608,10 +1658,30 @@ index 9e3afa0..9cc29a3 100644
 -            { double tb0 = rt_now(); brain(b, now, dt, self); g_perfBots[0] += rt_now() - tb0; }
 +            { double tb0 = rt_now(); brain(b, now, dt, self); double tb = rt_now() - tb0; g_perfBots[0] += tb;
 +              if (tb > g_slowThink) { g_slowThink = tb; snprintf(g_slowWho, sizeof g_slowWho, "%s at (%.0f, %.0f, %.0f) stuck %d target %d path %d/%d pending %d", b->name, b->pos[0], b->pos[1], b->pos[2], b->stuckCount, b->target != 0, b->pathIdx, b->pathLen, b->pathPending); } }
++            if (b->bornSince) {   /* Arizona 12: did he get anywhere from where he came in? */
++                float away = dist2d(b->pos, b->bornPos); if (away > b->bornFar) b->bornFar = away;
++                if (b->bornFar > 130 || is_pal(b) || !navg_ready() || b->aFlag < 0 || b->aFlag >= g_world.cpCount || dist2d(b->pos, g_world.cps[b->aFlag].pos) < 250) b->bornSince = b->bornFar > 130 ? 0 : now;
++                else if (b->visible) b->bornSince = fmax(b->bornSince, now - 40);
++                else if (now - b->bornSince > 75) {
++                    b->bornSince = 0;
++                    if (spawn_elsewhere(b->team, now)) {
++                        spawn_leads_nowhere(b->bornPos, b->team, now);
++                        if (spawn_elsewhere(b->team, now)) {
++                            rt_log("spawns: %s has not got out of the base at (%.0f, %.0f, %.0f) in 75 s, %.0f m from his flag - team %d deploys elsewhere", b->name, b->bornPos[0], b->bornPos[1], b->bornPos[2], dist2d(b->pos, g_world.cps[b->aFlag].pos), b->team);
++                            b->redeploy = 2;
++                        }
++                    }
++                }
++            }
              if (b->redeploy) {
-                 b->redeploy = 0;
-                 const char *what = now - b->frozenSince > 900 ? "stuck in the air" : "pinned in place";
-@@ -6207,6 +6845,21 @@ void bots_status(void)
+-                b->redeploy = 0;
+-                const char *what = now - b->frozenSince > 900 ? "stuck in the air" : "pinned in place";
++                int whyBase = b->redeploy == 2; b->redeploy = 0;
++                const char *what = whyBase ? "no way out of this base" : now - b->frozenSince > 900 ? "stuck in the air" : "pinned in place";
+                 /* 1.6.6: kill the soldier (the engine's own suicide) and let it respawn as the same player. 1.6.5 removed the
+                    player with leaveGame, which only detaches a living soldier: it stayed behind as a ghost (no AI, no damage)
+                    and floated off if it was detached mid-hop - 109 of them in one Panama Canal round */
+@@ -6207,6 +6887,21 @@ void bots_status(void)
      for (int c = 0; c < g_world.cpCount && used < 180; c++)
          used += snprintf(flags + used, sizeof flags - used, " %c:%d%s", 'A' + c, g_world.cps[c].owner, g_world.cps[c].attacker ? "*" : "");
      char nav[96]; navg_status(nav, sizeof nav);
@@ -1633,7 +1703,7 @@ index 9e3afa0..9cc29a3 100644
      rt_log("status: team1 bots %d alive/%d deploying/%d waiting, humans %d | team2 bots %d/%d/%d, humans %d | flags%s | %s | rays %u",
             st[1][BS_ALIVE], st[1][BS_DEPLOYING], st[1][BS_WAIT], g_world.humans[1], st[2][BS_ALIVE], st[2][BS_DEPLOYING], st[2][BS_WAIT], g_world.humans[2],
             g_world.cpCount ? flags : " none found", nav, eng_ray_count());
-@@ -6235,3 +6888,7 @@ void bots_status(void)
+@@ -6235,3 +6930,7 @@ void bots_status(void)
      }
      (void)state_name;
  }
@@ -2381,7 +2451,7 @@ index 79b4a23..fc822d8 100644
  /* harness: load a key's vehicle routes directly (rntest) */
  int rn_test_load(const char *key) { snprintf(g_key, sizeof g_key, "%s", key); load_vroutes(); build_graph(); return g_vn; }
 diff --git a/runtime/rt.h b/runtime/rt.h
-index 14ede42..3ce3e7e 100644
+index 14ede42..224b05f 100644
 --- a/runtime/rt.h
 +++ b/runtime/rt.h
 @@ -4,7 +4,7 @@
@@ -2389,7 +2459,7 @@ index 14ede42..3ce3e7e 100644
  #include "bc2_observe.h"
  
 -#define PHX_VERSION "3.1.1"
-+#define PHX_VERSION "3.1.1-arizona12"
++#define PHX_VERSION "3.1.1-arizona13"
  #define MAX_BOTS 48
  #define MAX_CPS 16
  #define MAX_SPAWNS 64
@@ -2438,10 +2508,25 @@ index 14ede42..3ce3e7e 100644
  
  /* misc */
 diff --git a/runtime/world.c b/runtime/world.c
-index 27abd0e..8b0aa07 100644
+index 27abd0e..720202b 100644
 --- a/runtime/world.c
 +++ b/runtime/world.c
-@@ -589,6 +589,12 @@ static void refresh_kits(void)
+@@ -271,11 +271,12 @@ static int upper_has(const char *s, const char *needle)
+ static int vehicle_kind(const char *name, int seats)
+ {
+     static const char *heli[] = {"UH60", "UH-60", "MI24", "MI-24", "MI28", "MI-28", "AH64", "AH-64", "AH60", "BLACK HAWK", "HELI", "HUEY", "UH1", "UH-1", "HIND", "APACHE", "HAVOC", "HAVOK", "BLACKHAWK", "CHOPPER", "LITTLEBIRD"};
+-    static const char *boat[] = {"BOAT", "PBL", "PBR", "RHIB", "RIB", "JETSKI", "WATER", "PWC"};   /* PWC: Isla Inocentes' jet skis (1.6) */
++    static const char *boat[] = {"BOAT", "PBL", "PBR", "RHIB", "RIB", "JETSKI", "WATER", "PWC", "LCRS", "LCVP"};   /* PWC: Isla Inocentes' jet skis (1.6) */
+     static const char *fixed[] = {"UAV", "MORTAR", "ARTILLERY"};
+     static const char *guns[] = {"KORNET", "TOW", "KORD", "X312", "X-312", "STATIONARY", "VADS", "XM307", "XM312", "ZU23", "ZU-23", "HMG", "EMPLACE", "TURRET", "DSHK", "M2HB", "M60_ST", "STATIC"};
+     static const char *bikes[] = {"QUAD", "ATV", "BIKE", "MOTO"};
+-    static const char *jets[] = {"UAV", "SU39", "SU-39", "SU25", "SU-25", "A10", "A-10", "F16", "F18", "F35", "MIG", "JET", "AIRSTRIKE", "PLANE"};
++    static const char *jets[] = {"UAV", "SU39", "SU-39", "SU25", "SU-25", "A10", "A-10", "F16", "F18", "F35", "MIG", "JET", "AIRSTRIKE", "PLANE",
++        "CORSAIR", "ZERO_F", "FIGHTER", "SPITFIRE", "MUSTANG", "BF109", "STUKA"};   /* Arizona 12: Napisal's WWII planes - the bots took them for cars */
+     /* the UAV is a small helicopter but a station; the Su-39s are scripted jets that never spawn - neither is for bots */
+     for (unsigned i = 0; i < sizeof boat / sizeof *boat; i++) if (upper_has(name, boat[i])) return VK_BOAT;
+     for (unsigned i = 0; i < sizeof jets / sizeof *jets; i++) if (upper_has(name, jets[i])) return VK_FIXED;
+@@ -589,6 +590,12 @@ static void refresh_kits(void)
          }
  }
  

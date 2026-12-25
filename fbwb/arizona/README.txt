@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona12)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona13)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -46,6 +46,7 @@ What we changed
 - <map>.hand next to the map's other files: what a person drew (foot x,z x,z ... / drive x,z x,z ... / avoid x z r / spot x y z), read
   again when it changes. Walking paths cost 0.4 of open ground, and the straightening of routes leaves them alone.
 - A spot where one bot alone gets stuck four times is closed like one where two did. Steps are checked for head room (1.72 m).
+- Planes (Napisal's WWII maps) are no cars. A base somebody could not leave on foot in 75 seconds is avoided by his team.
 - DiceTeam=1 or 2, for testing on maps that bring DICE's own AI soldiers: that team is theirs, plus Hedberg.
 - Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
   3 or 4: team 1 or 2 with this version's fighting against the version before.

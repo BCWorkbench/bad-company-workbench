@@ -1,5 +1,10 @@
-## Bad Company Workbench 0.36.0
+## Bad Company Workbench 0.36.1
 
+- **Server List Fix, repaired** (please test): the first version did nothing you could see. It now searches when you open the list (before, only when you clicked another tab), and the server you chose is really orange. The game itself tries to color a layer that does not exist, which is why it never stood out. Workbench offers the update when you press Play.
+- **Bots leave the planes alone**: they took the Corsair and the Zero on Napisal's maps for cars, looked for a road, got out and got in again. Landing craft count as boats now.
+- **No more stranded bots**: a base with no way out on foot is remembered, and the team deploys somewhere else (Patrick Bach sat on an airfield 800 meters from everything).
+
+### Also in 0.36.0
 - **Bot Paths** (new, please test): a map from above, made of what the bots know, to draw on. Show soldiers where to walk and vehicles where to drive, mark no-go areas and sniper spots. A red cross on your line means something is in the way there. It also shows the bots' own routes and where they keep getting stuck. Everything is saved at once, and the bots read it within seconds, also during a match (Private Match, **Bot Paths...**; needs Arizona, so the GitHub download).
 - **A bot alone gets out of trouble**: a place where bots keep getting stuck was closed for a while, but only when two of them had been there. One on his own could stand there all match; Claude too.
 - **Head room**: between leaning walls there was room at the knee and the chest but not for the head. The bots go round such places now if they can (in our tests that evens out: better on some maps, not on others).

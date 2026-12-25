@@ -260,11 +260,16 @@ class MatchWindow(object):
             messagebox.showinfo(TITLE, 'Open the game folder first (Open Game Folder).', parent=self.d)
         elif self.match:
             messagebox.showinfo(TITLE, 'Stop the match first: the game is using its menu files.', parent=self.d)
-        elif menufix.installed(app.mods):
+        elif menufix.installed(app.mods) and not menufix.outdated(app.mods):
             messagebox.showinfo(TITLE, 'It is installed. You can switch it off or delete it in the Mods list ("%s").' % menufix.NAME, parent=self.d)
         else:
             try:
-                app.install_mod(menufix.make(app.mods, tempfile.gettempdir()))
+                path = menufix.make(app.mods, tempfile.gettempdir())
+                old = [m['package'] for m in app.mods.installed if m['name'] == menufix.NAME]
+                if old:
+                    app._update_mod(old[0], path)             # it was asked already
+                else:
+                    app.install_mod(path)
             except Exception as ex:
                 messagebox.showerror(TITLE, str(ex), parent=self.d)
 
@@ -579,6 +584,14 @@ class MatchWindow(object):
         if not privmatch.valid_player(player):
             self.tell('Type a player name first (top right): 3 to 16 letters or numbers, no spaces.')
             return
+        if self.app.mods and menufix.outdated(self.app.mods) and self.pm.get('asked_list_fix') != menufix.VERSION and not self.runner \
+                and not self.learn_only:
+            self.pm['asked_list_fix'] = menufix.VERSION
+            self.app._save_settings()
+            if messagebox.askyesno(TITLE, 'Your Server List Fix is the first version, and that one did not work. Update it now?', parent=self.d):
+                self.fix_list()
+                self.status.set('Press Play again when the main window says it is installed.')
+                return
         if not self.pm.get('asked_list_fix') and not self.runner and not self.learn_only and self.app.mods \
                 and not menufix.installed(self.app.mods):
             self.pm['asked_list_fix'] = True                  # once; the button in Advanced stays
