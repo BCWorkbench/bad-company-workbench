@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.37.1
+- **The bots know Napisal's maps**: all 13 of his maps that have no bots of their own are surveyed already, so the laggy first round is gone. Workbench gets the new map data (20 MB) once, when you press Play. In our test matches they played well on Cao Son Temple, fairly on Sangre del Toro and Snow Blind. On most of the others they hardly get from flag to flag yet: those maps are made for planes and boats, or have ground the bots cannot cross.
+
 ## 0.37.0
 - **Every map in one list** (new, please test): Private Match, **Every map** puts the normal maps, the Vietnam maps and Napisal's maps (the ones you installed) into the game's own server list together. Pick any of them, one after the other, without going back to Workbench. A normal or Vietnam map takes about 3 seconds, one of Napisal's about 6, because Workbench changes to his server for it and back again. The game's Vietnam menu shows only the Vietnam maps.
 - **The list is sorted** by map, then type.

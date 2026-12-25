@@ -784,7 +784,7 @@ class MatchWindow(object):
                 self.status.set('')
                 self.play()
         self.status.set('Getting the maps the bots know already...')
-        self.app._run('Getting map data for the bots (10 MB)...', work, done)
+        self.app._run('Getting map data for the bots (20 MB)...', work, done)
 
     def give_mods(self, homes, on):
         """The server gets the values your mods changed (magazines, damage...), or its own files back."""

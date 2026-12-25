@@ -30,10 +30,10 @@ ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389
 ARIZONA_SHA256 = '6cd139d574f80ae685cb7494800292802d3cb1af31d5d7e7c8e08971a20ee301'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
-MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_1.zip'
-MAPS_SHA256 = 'dbfadc1698e80a354a923614d57f94233e3c3a1c3c94b09e1418600911b18f24'
+MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'
+MAPS_SHA256 = '34af60a1fd0bff263d2557c040d2a353aa8fbef4a5d5b43ff5fbe6a8f6d4f286'
 MAPS_MARK = 'arizona_maps.txt'
-MAPS_PACK = 'Pack 1.'
+MAPS_PACK = 'Pack 2.'
 # The one server program Phoenix works with (R34); it checks this itself too
 SERVER_SHA256 = 'ca8169fa03a29e02af1bf8db8770ab0e68f13a95b010c52eca23733068298347'
 LEARNED = re.compile(r'nav: vehicle scan (done|loaded)')
@@ -422,6 +422,10 @@ def report(path, run):
     return out
 
 
+# Napisal's versions of maps with the same ground: the bots' data for one is the data for the other
+TWINS = (('nam_mp_005cq', 'nam_nam_005cq'), ('mp_sp_004cq', 'air_mp_sp_004cq'))
+
+
 def learned(path, server_dir):
     """Maps (level names, lower case) the bots know: learned next to the server, or in the data that comes with Phoenix
     (which it copies there itself). A map is known when its finished vehicle check (.dscan) is there; the .objectives
@@ -442,6 +446,9 @@ def learned(path, server_dir):
                 continue
             if level:
                 out.add(level.group(1).lower())
+    for a, b in TWINS:
+        if a in out or b in out:
+            out.update((a, b))
     return out
 
 
