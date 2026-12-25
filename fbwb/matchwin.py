@@ -18,7 +18,7 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import lobby, menufix, phoenix, privmatch, research, testscript, updater, servermods
+from . import lobby, menufix, napimaps, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
@@ -169,13 +169,14 @@ class MatchWindow(object):
         ttk.Button(a, text='Match Rules...', command=lambda: RulesWindow(self)).grid(row=3, column=2, sticky='ew')
         ttk.Label(a, text='Sign-in:').grid(row=4, column=0, sticky='w', pady=2)
         r2 = ttk.Frame(a)
-        r2.grid(row=4, column=1, columnspan=2, sticky='w', padx=4)
+        r2.grid(row=4, column=1, sticky='w', padx=4)
+        ttk.Button(a, text="Napisal's Maps...", command=self.napisal).grid(row=4, column=2, sticky='ew')
         if not self.pm.get('login'):                          # for the emulator on this PC only, so short to type
             self.pm['login'] = 'play%04d' % random.SystemRandom().randrange(10000)
         self.password = tk.StringVar(value=self.pm['login'])
         ttk.Label(r2, text='Password').pack(side='left')
         ttk.Entry(r2, textvariable=self.password, width=17).pack(side='left', padx=(4, 8))
-        ttk.Label(r2, text='filled in for you; only used on this PC', style='Hint.TLabel').pack(side='left')
+        ttk.Label(r2, text='for this PC only', style='Hint.TLabel').pack(side='left')
         ttk.Label(a, text='Extras:').grid(row=5, column=0, sticky='w', pady=2)
         r3 = ttk.Frame(a)
         r3.grid(row=5, column=1, columnspan=2, sticky='w', padx=4)
@@ -219,6 +220,59 @@ class MatchWindow(object):
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
+
+    def napisal(self):
+        """Napisal's maps into the game, from the user's copy of his ModPack v5 (napimaps), or out again."""
+        app = self.app
+        if not app.mods:
+            messagebox.showinfo(TITLE, 'Open the game folder first (Open Game Folder).', parent=self.d)
+            return
+        if self.match:
+            messagebox.showinfo(TITLE, 'Stop the match first: the game is using its files.', parent=self.d)
+            return
+        game = app.index.root
+        if napimaps.record(game):
+            if messagebox.askyesno(TITLE, "Napisal's maps are in your game. Take them out again?\n\nOnly what Workbench added "
+                                   'is removed.', parent=self.d):
+                def out():
+                    for i in reversed(range(len(app.mods.installed))):
+                        if app.mods.installed[i]['name'] == napimaps.MOD_NAME:
+                            app.mods.uninstall(i)
+                    return napimaps.remove(game)
+                app._run("Taking Napisal's maps out...", out, lambda n: self.napisal_done(game, "Napisal's maps are out of the game (%d files)." % n))
+            return
+        exe = napimaps.find([p for d in privmatch._places() for p in (d, os.path.join(d, 'Downloads'))])
+        if not exe:
+            if not messagebox.askokcancel(TITLE, 'This needs your copy of Napisal\'s "BBC2 ModPack v5": the .exe and the .nsisbin (7.8 GB) '
+                                          'in one folder. Workbench does not run it, it only reads it.\n\nChoose the .exe now?', parent=self.d):
+                return
+            exe = filedialog.askopenfilename(parent=self.d, title='Choose "%s"' % napimaps.EXE, filetypes=[('ModPack v5', '*.exe')])
+            if not exe:
+                return
+        if not messagebox.askyesno(TITLE, "Add Napisal's 23 maps to your game?\n\nFrom: %s\nThis needs 9 GB on the drive of the game and "
+                                   'takes some minutes. Your own maps and mods stay, and this button takes his maps out again.' % exe, parent=self.d):
+            return
+
+        def work():
+            import tempfile
+            levels, startup = napimaps.install(game, exe, progress=lambda n, m, rel: app.q.put(
+                ('status', "Napisal's maps: file %d of %d (%s)" % (n + 1, m, rel.split('/')[-2]))))
+            try:
+                app.mods.install(napimaps.map_list_mod(startup, app.index.full_path(napimaps.STARTUP), tempfile.gettempdir()))
+            except Exception:
+                napimaps.remove(game)
+                raise
+            return levels
+        app._run("Adding Napisal's maps...", work, lambda lv: self.napisal_done(game, "Napisal's maps are in your game. They are in the "
+                                                                                'map list under his server.'))
+        self.status.set("Adding Napisal's maps. The main window shows how far it is.")
+
+    def napisal_done(self, game, text):
+        self.app.log('Private Match: ' + text)
+        self.app.load_game(game)
+        if self.d.winfo_exists():
+            self.status.set(text)
+            self.d.after(3000, lambda: self.d.winfo_exists() and self.search())
 
     def fix_list(self):
         """The game's own server list: search by itself, clearer colors (menufix makes the mod from the game's file)."""
@@ -442,8 +496,8 @@ class MatchWindow(object):
         want = (self.pm.get('programs') or {}).get(s['dir'])
         self.prog.set(([p for p in progs if want and p.startswith(want + ' ')] or progs or [''])[0])
         if not m['client']:
-            self.note.set("Your game does not have this map yet. It comes with Napisal's client pack (Advanced, File "
-                          "Library).")
+            self.note.set("Your game does not have this map yet. It comes with Napisal's ModPack v5 (Advanced, "
+                          "Napisal's Maps).")
         elif m['bots']:
             self.note.set('This map has its own bots, all on the other team. Workbench keeps you off their team.')
         elif m.get('own'):
@@ -533,7 +587,7 @@ class MatchWindow(object):
         s, m = c
         if not m['client'] and not self.learn_only:
             self.tell("Your game does not have this map, so it could not join. It comes with Napisal's "
-                                'client pack (Advanced, File Library).')
+                      "ModPack v5 (Advanced, Napisal's Maps).")
             return
         if not self.mase:
             self.tell('The emulator (mase_bc2.exe) was not found. Get it from Advanced, File Library.')
@@ -769,6 +823,7 @@ class MatchWindow(object):
                 self.app.log('Private Match: you closed the game, so the server and the emulator are closed too.')
                 self.stop()
                 return
+        mt.sync_tags()
         extra = mt.phoenix_state if mt.phoenix else (
             'moved you off the bot team' if mt.guard and mt.guard.moved else 'bots are in the map' if mt.bots else '')
         label = self.label
@@ -1240,7 +1295,7 @@ class TagsWindow(object):
         table = phoenix.tag_table(rows)
         self.head.set('You took %d, they took %d.' % (sum(r[1] for r in table), sum(r[2] for r in table)))
         if rows:
-            day, at, where, killer, victim, _side = rows[-1]
+            day, at, where, killer, victim = rows[-1][:5]
             self.last.set('Last one: %s took %s\'s%s, %s %s.' % (killer, victim, ' on ' + where if where else '', day, at))
         else:
             self.last.set('Knife someone in an offline match with bots, and his tags show up here. It works with Arizona, our '

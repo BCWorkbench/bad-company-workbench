@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.0
+- **Napisal's maps in your game** (new, please test): Private Match, Advanced, **Napisal's Maps...** adds the 23 maps of his BBC2 ModPack v5 next to the maps you have. It reads your own copy of the pack (the .exe and the .nsisbin) without running it, adds his entries to the game's lists instead of replacing the lists, and takes everything out again with the same button. Needs 9 GB. All credit for the maps goes to Napisal.
+- **Your dog tags in the game** (new, please test): what you collect from the bots is written the way the game keeps dog tags, so it should show on the game's own Dog Tags page, in bronze, silver or gold by the rank of the bot. The record in Workbench stays.
+
 ## 0.34.1
 - **Dog tags** (Arizona, so the GitHub download): a record of everyone you knifed and everyone who knifed you, in offline matches with bots. Private Match, **Dog Tags...** shows the collection. The bots have something to say about it too.
 - **Claude hears you now**: in 0.34.0 the chat orders never reached him. And you don't have to type any more, the spot key (Q) does it: look at him to make him stay or follow, at a flag or a crate to send him there (he comes back once it is yours), or press it twice quickly to call him.

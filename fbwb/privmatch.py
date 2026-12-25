@@ -872,6 +872,7 @@ class Match(object):
         self.phoenix = phoenix
         self.signs_in = False              # the game skips its sign-in screen
         self.account = account
+        self.tags = None                                      # what the game's Dog Tags page has already
         self.health, self.join = health, join
         self.rules = dict(rules or {})
         self.entries, self.lobby = entries, None
@@ -921,6 +922,7 @@ class Match(object):
         set_mase_options(self.mase_exe, self.unlock_all, local=bool(self.entries))
         if self.account:
             set_account(self.mase_exe, *self.account)
+            self.sync_tags()
             if start_game:
                 try:
                     autologin.prepare(*self.account)
@@ -1123,6 +1125,20 @@ class Match(object):
         new = [r for r in px.runs(self.phoenix['dir']) if r not in self.phoenix_before] if self.phoenix_before is not None else []
         s = px.score(px._run_text(self.phoenix['dir'], new[-1])) if new else []
         return '%s, %s' % (s[0].replace(' flags taken', ' flags'), s[2]) if s else ''
+
+    def sync_tags(self):
+        """Your dog tags into the game's own Dog Tags page: the emulator hands the game what its file for the player holds."""
+        if not self.account or not self.phoenix:
+            return
+        try:
+            rows = px.dog_tags(self.phoenix['dir'])
+            if rows and rows != self.tags:
+                px.write_game_tags(rows, os.path.join(os.path.dirname(self.mase_exe), 'database', self.account[0],
+                                                      self.account[0] + '.dog'))
+                self.tags = rows
+        except (IOError, OSError, ValueError) as ex:
+            self.log('Private Match: the dog tags did not reach the game: %s' % ex)
+            self.tags = rows
 
     def alive(self):
         return [p for p in self.procs if p.poll() is None]

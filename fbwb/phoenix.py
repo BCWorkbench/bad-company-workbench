@@ -6,12 +6,17 @@ page when the user asks for it, one tested version. The folder arizona holds "Ar
 program files are compared with known checksums every time before they are started. PhoenixAttach.exe loads the bots
 into the running server; no game file is changed.
 """
+import base64
+import calendar
 import hashlib
 import os
 import re
 import shutil
+import struct
 import subprocess
+import time
 import zipfile
+import zlib
 
 NAME = 'Project Phoenix'
 VERSION = '3.1.1'
@@ -22,7 +27,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '41843ba983e37675767fdc36c0a08d4b020751157cf217dfc5e4ef0985385cdf'
+ARIZONA_SHA256 = '3d0f250c7d0c96b377f41981fee999901c9ac521263199518e33e991749dbdee'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_1.zip'
@@ -320,13 +325,66 @@ def dog_tags(path):
     except (IOError, OSError):
         return []
     rows = [tuple(x.strip() for x in line.split('\t')) for line in text.splitlines()]
-    return [r for r in rows if len(r) == 6 and r[5] in ('killer', 'victim', 'both')]
+    return [r[:7] for r in rows if len(r) in (6, 7) and r[5] in ('killer', 'victim', 'both')]
+
+
+def _rank(row):
+    """The victim's rank: written down since Arizona 11, before that worked out like the bots' code does."""
+    if len(row) > 6 and row[6].isdigit():
+        return min(50, int(row[6]))
+    h = 2166136261
+    for c in bytearray(row[4].encode('utf-8')):
+        h = (h ^ c) * 16777619 & 0xffffffff
+    return 1 + h % 50
+
+
+def game_tags(rows):
+    """The tags you took, the way the game keeps them (one line per name in the emulator's .dog file): name (16 bytes), days
+    since 2008 (float), how many in gold (their rank 41 and up), silver (21 and up) and bronze, rank, new. {number: line}"""
+    out = {}
+    for r in rows:
+        if r[5] == 'victim':
+            continue
+        name = r[4].encode('ascii', 'replace')[:15]
+        t = out.setdefault(name, [0.0, 0, 0, 0, 0])
+        rank = _rank(r)
+        try:
+            t[0] = (calendar.timegm(time.strptime('%s %s' % r[:2], '%Y-%m-%d %H:%M')) - 1199145600) / 86400.0
+        except ValueError:
+            pass
+        t[1 if rank >= 41 else 2 if rank >= 21 else 3] += 1
+        t[4] = rank
+    lines = {}
+    for name, t in out.items():
+        key = str(zlib.crc32(name) & 0x7fffffff)
+        data = struct.pack('<16sfHHHBB', name, t[0], t[1], t[2], t[3], t[4], 0)
+        lines[key] = '%s=%s' % (key, base64.b64encode(data).decode('ascii').replace('=', '%3d'))
+    return lines
+
+
+def write_game_tags(rows, dog):
+    """Puts your collection into the emulator's file for this player; other lines in it stay. True if it changed."""
+    lines = game_tags(rows)
+    try:
+        with open(dog) as fh:
+            old = [x for x in fh.read().split('\n') if x.strip()]
+    except (IOError, OSError):
+        old = []
+    new = [lines.pop(x.split('=')[0], x) for x in old] + [lines[k] for k in sorted(lines)]
+    if new == old or not os.path.isdir(os.path.dirname(dog)):
+        return False
+    with open(dog + '.new', 'w') as fh:
+        fh.write(''.join(x + '\n' for x in new))
+    if os.path.isfile(dog):
+        os.remove(dog)
+    os.rename(dog + '.new', dog)
+    return True
 
 
 def tag_table(rows):
     """Your collection: [(name, tags you took, tags they took, when it was last)], most of yours first."""
     out = {}
-    for day, at, _map, killer, victim, side in rows:
+    for day, at, _map, killer, victim, side in (r[:6] for r in rows):
         other = killer if side == 'victim' else victim
         n = out.setdefault(other, [0, 0, ''])
         n[1 if side == 'victim' else 0] += 1
