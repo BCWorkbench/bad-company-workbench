@@ -1,10 +1,16 @@
-## Bad Company Workbench 0.34.0
+## Bad Company Workbench 0.34.1
 
+- **Dog tags** (Arizona, so the GitHub download): a record of everyone you knifed and everyone who knifed you, in offline matches with bots. Private Match, **Dog Tags...** shows the collection. The bots have something to say about it too.
+- **Claude hears you now**: in 0.34.0 the chat orders never reached him. And you don't have to type any more, the spot key (Q) does it: look at him to make him stay or follow, at a flag or a crate to send him there (he comes back once it is yours), or press it twice quickly to call him.
+- **Bots use the knife properly**: they swung it from 3 meters, where it only cuts the air, instead of shooting. They wait until they are close enough.
+- **Server List Fix** (Private Match, Advanced): the game's multiplayer server list searches by itself when you open it, the chosen server is orange and the one under the mouse yellow, instead of white on cream. Workbench makes this small mod from your own menu file.
+
+### Also in 0.34.0
 - **Bots crouch** (Arizona, so the GitHub download). They never did: the server only keeps a soldier down while the button is held, and the bots tapped it. They crouch now for longer shots, behind cover and under low beams.
 - **They use cover**: badly hurt or out of ammo, they get down behind something low close by, come up to shoot over it and go down again.
 - **They shoot back**: a bot that gets hit turns to the one who fired, and tells the teammates near it. Now and then they keep firing where an enemy ducked away.
 - **You can't duck under their fire any more**: they aimed 1.3 meters above your feet even when you crouched, so over your head. They aim at what they see now.
-- **Claude in your squad** (new, please test): a medic who joins your squad if there is room, stays behind you and rides along. Tell him in the chat: "claude follow me", "claude stay here", "claude go", "claude attack A". He can be switched off in the Bot Tuner.
+- **Claude in your squad** (new, please test): a medic who joins your squad if there is room, stays behind you and rides along. He takes orders with the spot key or in the chat ("claude follow me", "claude stay here", "claude go", "claude attack A"). He can be switched off in the Bot Tuner.
 - **Mikael Hedberg, the best bot** (new, please test): named after one of the AI programmers of Bad Company 1 and 2, as a tribute. He plays in about one match in three, on either side, in the upgraded soldier's outfit if the map has it. The Bot Tuner sets how often.
 
 ### Also in 0.33.9

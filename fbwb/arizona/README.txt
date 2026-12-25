@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona9)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona10)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -41,6 +41,8 @@ What we changed
   its own AI soldiers and were changed where matches showed that bots lost with them ("duels:" and "fighting:" in the log).
 - SquadClaude=1: a medic called Claude in the squad of the first human, follows him and listens to the chat. BestBot=33: in so
   many percent of the matches one bot is the best one, Mikael Hedberg.
+  Orders: chat lines that start with "claude", or the spot key: at him, at a flag, or twice.
+- Knife kills with a human on either side go into dogtags.txt in Phoenix' folder. Bots knife from 1.9 m, not from 3 m.
 - DiceTeam=1 or 2, for testing on maps that bring DICE's own AI soldiers: that team is theirs, plus Hedberg.
 - Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
   3 or 4: team 1 or 2 with this version's fighting against the version before.

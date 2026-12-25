@@ -18,7 +18,7 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import lobby, phoenix, privmatch, research, testscript, updater, servermods
+from . import lobby, menufix, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
@@ -76,7 +76,9 @@ class MatchWindow(object):
         self.btn_stop.state(['disabled'])
         self.btn_adv = ttk.Button(bottom, text='Advanced...', command=self.toggle_advanced)
         self.btn_adv.pack(side='right', padx=(0, 6))
-        ttk.Label(bottom, textvariable=self.status, wraplength=330, justify='left').pack(side='left')
+        if phoenix.has_arizona():
+            ttk.Button(bottom, text='Dog Tags...', command=lambda: TagsWindow(self)).pack(side='right', padx=(0, 6))
+        ttk.Label(bottom, textvariable=self.status, wraplength=230 if phoenix.has_arizona() else 330, justify='left').pack(side='left')
         self.mase = None
         self.adv = ttk.Frame(f, padding=(0, 8, 0, 0))
         self._build_advanced()
@@ -184,10 +186,11 @@ class MatchWindow(object):
         ttk.Label(r3, text='Health:').pack(side='left', padx=(10, 2))
         self.health = tk.StringVar(value=HEALTH[self.pm.get('health', 0)])
         ttk.Combobox(r3, textvariable=self.health, values=HEALTH, width=12, state='readonly').pack(side='left')
+        ttk.Button(a, text='Server List Fix...', command=self.fix_list).grid(row=6, column=2, sticky='ew')
         r4 = ttk.Frame(a)
-        r4.grid(row=6, column=1, columnspan=2, sticky='w', padx=4)
+        r4.grid(row=6, column=1, sticky='w', padx=4)
         self.join = tk.BooleanVar(value=self.pm.get('join', False))
-        ttk.Checkbutton(r4, text='Go straight into the match (for a single map, not for the map lists)', variable=self.join).pack(side='left')
+        ttk.Checkbutton(r4, text='Go straight into the match (single maps only)', variable=self.join).pack(side='left')
         self.px_who = tk.StringVar(value=WHO[0 if not phoenix.has_arizona() else 2 if self.pm.get('phoenix_versus') else
                                              0 if self.pm.get('phoenix_original') else 1])
         r5 = ttk.Frame(a)
@@ -216,6 +219,22 @@ class MatchWindow(object):
         self.team = tk.StringVar(value='2')
         ttk.Label(r, text='Team its own bots are on').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='left', padx=4)
+
+    def fix_list(self):
+        """The game's own server list: search by itself, clearer colors (menufix makes the mod from the game's file)."""
+        import tempfile
+        app = self.app
+        if not app.mods:
+            messagebox.showinfo(TITLE, 'Open the game folder first (Open Game Folder).', parent=self.d)
+        elif self.match:
+            messagebox.showinfo(TITLE, 'Stop the match first: the game is using its menu files.', parent=self.d)
+        elif menufix.installed(app.mods):
+            messagebox.showinfo(TITLE, 'It is installed. You can switch it off or delete it in the Mods list ("%s").' % menufix.NAME, parent=self.d)
+        else:
+            try:
+                app.install_mod(menufix.make(app.mods, tempfile.gettempdir()))
+            except Exception as ex:
+                messagebox.showerror(TITLE, str(ex), parent=self.d)
 
     def toggle_advanced(self):
         if self.adv.winfo_ismapped():
@@ -1171,6 +1190,64 @@ class RulesWindow(object):
                 text = 'The rules count from the next match (the server did not answer: %s).' % ex
         self.mw.status.set(text)
         self.d.destroy()
+
+
+class TagsWindow(object):
+    """Your dog tags: whom you knifed and who knifed you, from what the bots write down (phoenix.dog_tags)."""
+
+    def __init__(self, mw):
+        self.mw = mw
+        old = getattr(mw, 'tags_window', None)
+        if old and old.d.winfo_exists():
+            old.fill()
+            old.d.lift()
+            return
+        mw.tags_window = self
+        self.d = d = tk.Toplevel(mw.d)
+        d.title('Dog Tags - Private Match')
+        d.transient(mw.d)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        self.head = tk.StringVar()
+        ttk.Label(f, textvariable=self.head, font=('Segoe UI', 11, 'bold')).pack(anchor='w')
+        self.last = tk.StringVar()
+        ttk.Label(f, textvariable=self.last, style='Hint.TLabel', wraplength=460, justify='left').pack(anchor='w', pady=(2, 8))
+        ttk.Button(f, text='Close', command=d.destroy).pack(side='bottom', anchor='e', pady=(8, 0))
+        box = ttk.Frame(f)
+        box.pack(fill='both', expand=True)
+        self.tv = ttk.Treeview(box, columns=('you', 'they', 'when'), height=12)
+        for c, text, w in (('#0', 'Name', 190), ('you', 'You took', 85), ('they', 'They took', 90), ('when', 'Last time', 150)):
+            self.tv.heading(c, text=text, anchor='w')
+            self.tv.column(c, width=w, anchor='w', stretch=c == '#0')
+        sb = ttk.Scrollbar(box, command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        sb.pack(side='right', fill='y')
+        self.tv.pack(side='left', fill='both', expand=True)
+        self.shown = None
+        self.tick()
+
+    def tick(self):
+        if self.d.winfo_exists():
+            self.fill()
+            self.d.after(3000, self.tick)
+
+    def fill(self):
+        path = phoenix.folder(self.mw.tools)
+        rows = phoenix.dog_tags(path) if path else []
+        if rows == self.shown:
+            return
+        self.shown = rows
+        table = phoenix.tag_table(rows)
+        self.head.set('You took %d, they took %d.' % (sum(r[1] for r in table), sum(r[2] for r in table)))
+        if rows:
+            day, at, where, killer, victim, _side = rows[-1]
+            self.last.set('Last one: %s took %s\'s%s, %s %s.' % (killer, victim, ' on ' + where if where else '', day, at))
+        else:
+            self.last.set('Knife someone in an offline match with bots, and his tags show up here. It works with Arizona, our '
+                          'bots, from Workbench 0.34.1 on.')
+        self.tv.delete(*self.tv.get_children())
+        for name, you, they, when in table:
+            self.tv.insert('', 'end', text=name, values=(you, they, when))
 
 
 class TunerWindow(object):

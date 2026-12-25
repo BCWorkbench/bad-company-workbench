@@ -22,7 +22,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '99881446a6ddeae84f487063979b00c30d44ac053a5bd862577bb1e39fb571ca'
+ARIZONA_SHA256 = '41843ba983e37675767fdc36c0a08d4b020751157cf217dfc5e4ef0985385cdf'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_1.zip'
@@ -306,6 +306,32 @@ def score(text):
     v = m[-1]
     return ['AZ (team %s) %s : %s PHX flags taken' % (v[0], v[1], v[6]), 'flags held: AZ %s%%, PHX %s%%' % (v[2], v[7]),
             'kills: AZ %s, PHX %s' % (v[3], v[8]), 'walking that led nowhere: AZ %s%%, PHX %s%%' % (v[5], v[10])]
+
+
+TAGS = 'dogtags.txt'
+
+
+def dog_tags(path):
+    """The knife kills with a human in them, oldest first: (date, time, map, who knifed, who got it, side of the human:
+    'killer', 'victim' or 'both'). Arizona writes one line for each into its own folder."""
+    try:
+        with open(os.path.join(path, TAGS), 'rb') as fh:
+            text = fh.read(4 << 20).decode('mbcs' if os.name == 'nt' else 'utf-8', 'replace')
+    except (IOError, OSError):
+        return []
+    rows = [tuple(x.strip() for x in line.split('\t')) for line in text.splitlines()]
+    return [r for r in rows if len(r) == 6 and r[5] in ('killer', 'victim', 'both')]
+
+
+def tag_table(rows):
+    """Your collection: [(name, tags you took, tags they took, when it was last)], most of yours first."""
+    out = {}
+    for day, at, _map, killer, victim, side in rows:
+        other = killer if side == 'victim' else victim
+        n = out.setdefault(other, [0, 0, ''])
+        n[1 if side == 'victim' else 0] += 1
+        n[2] = '%s %s' % (day, at)
+    return sorted(((k, v[0], v[1], v[2]) for k, v in out.items()), key=lambda r: (-r[1], -r[2], r[0].lower()))
 
 
 def report(path, run):
