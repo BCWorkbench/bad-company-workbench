@@ -5,7 +5,7 @@
 - **Siege**: a tank that cannot see the crate shells the walls around it, from up to 260 m. When a crate is armed, attackers push past it into the base instead of standing around it.
 - **Claude keeps up**: following you, he could run in circles 130 m behind for two minutes. He no longer should, and any bot that circles for 30 seconds unseen comes in anew.
 - **Gunners find their aim faster** (please test): the gun is tried in a rhythm, also while the tank drives and the driver aims. In our tests most were ready in about 4 seconds. Claude does not need you to stop for it.
-- **Roads in Bot Paths**: the level's own roads are drawn on the map, so you can trace the best ones.
+- **Roads in Bot Paths**: the level's own roads are drawn on the map, so you can trace the best ones. Red dashes show where the map ends for players; roads outside are left out.
 - **Your way to the crate** is also written down when you begin to arm it.
 - **Mods on your own server**: Workbench now also carries over which shot a weapon fires. Mods like Explosive Shells need that.
 - **Names and tags**: the makers of the game wear [DICE], and there are new names. Say hello to Napoleon Blownapart.

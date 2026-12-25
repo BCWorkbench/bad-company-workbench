@@ -76,6 +76,7 @@ Files here
 - PhoenixBC2.zip   the changed PhoenixBC2.dll
 - changes.patch    all our changes to his source code (commit 448d09892cda85f621e6edece56b6c8789bb2bf5)
 - paths            paths drawn by players, copied to maps nobody drew on yet
+- areas.txt        where players may go on each map (corner points from the level data), for Bot Paths
 - LICENSE.txt      his license, PolyForm Noncommercial 1.0.0. It covers everything in this folder, our changes too:
                    noncommercial use only. (The rest of Bad Company Workbench is GPL v3.)
 

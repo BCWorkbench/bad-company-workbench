@@ -248,6 +248,63 @@ def roads(base):
     return out
 
 
+def zones(level):
+    """Where players may go on this map, in any stage: [[(x, z)]]. arizona/areas.txt has it from the level data."""
+    out = []
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona', 'areas.txt')
+    for line in _lines(path):
+        w = line.split()
+        if w[:1] == ['zone'] and w[1].lower() == level.lower():
+            out.append([tuple(float(v) for v in p.split(',')) for p in w[5:]])
+    return out
+
+
+def inside(x, z, ring):
+    hit = False
+    for i in range(len(ring)):
+        (a, b), (c, d) = ring[i], ring[i - 1]
+        if (b > z) != (d > z) and x < (c - a) * (z - b) / (d - b) + a:
+            hit = not hit
+    return hit
+
+
+def within(lines, rings):
+    """The parts of the lines that lie in one of the rings."""
+    if not rings:
+        return lines
+    out = []
+    for pts in lines:
+        run = []
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            n = max(1, int(math.hypot(bx - ax, bz - az) / 4))
+            for i in range(n + 1):
+                p = (ax + (bx - ax) * i / n, az + (bz - az) * i / n)
+                if any(inside(p[0], p[1], r) for r in rings):
+                    run.append(p)
+                else:
+                    if len(run) > 1:
+                        out.append(run)
+                    run = []
+        if len(run) > 1:
+            out.append(run)
+    return out
+
+
+def outline(rings):
+    """The outer edge of all the rings together, in short pieces."""
+    out = []
+    for r in rings:
+        rest = [q for q in rings if q is not r]
+        for (ax, az), (bx, bz) in zip(r, r[1:] + r[:1]):
+            n = max(1, int(math.hypot(bx - ax, bz - az) / 8))
+            for i in range(0, n, 2):                          # every other piece: dashes
+                p, q = [(ax + (bx - ax) * k / n, az + (bz - az) * k / n) for k in (i, i + 1)]
+                mx, mz = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+                if not any(inside(mx, mz, o) for o in rest):
+                    out.append([p, q])
+    return out
+
+
 def load(base):
     """What was drawn: [(kind, points or numbers)]."""
     out = []
@@ -380,7 +437,9 @@ class PathWindow(object):
             self.base, self.level = self.maps[i][2], self.maps[i][1]
             self.items, self.before = load(self.base), []
             self.things, self.plans, self.jams = objectives(self.base), planned(self.base), stuck(self.base)
-            self.roads = roads(self.base)
+            self.zones = zones(self.level)
+            self.edge = outline(self.zones)
+            self.roads = within(roads(self.base), self.zones)
             self.draw()
             self.center(sum(t[2] for t in self.things) / len(self.things) if self.things else g.x0 + g.w * g.cell / 2,
                         sum(t[3] for t in self.things) / len(self.things) if self.things else g.z0 + g.h * g.cell / 2)
@@ -409,7 +468,7 @@ class PathWindow(object):
         n = dict((k, sum(1 for x in self.items if x[0] == k)) for k in COLOR)
         self.note.set({'foot': 'Hold the left button and draw where soldiers should walk. They take it when it is not a big detour. A red cross: '
                                'something is in the way there, they go around it.',
-                       'drive': 'Hold the left button and draw where vehicles should drive, best along a road (the wide sand-coloured lines).',
+                       'drive': 'Hold the left button and draw where vehicles should drive, best along a road (the wide sand-coloured lines). The red dashes: where the map ends for players.',
                        'avoid': 'Press in the middle and pull: nobody walks through this circle if there is another way.',
                        'spot': 'Click where a sniper should lie. In a house it is the highest floor.'}[self.tool.get()] +
                       ' Right-click takes something away; hold the right button to move the map, wheel to zoom. Everything is saved at '
@@ -457,6 +516,8 @@ class PathWindow(object):
         c.delete('all')
         c.configure(scrollregion=(0, 0, g.w * self.px, g.h * self.px))
         c.create_image(0, 0, anchor='nw', image=self.photos[self.px])
+        for p in self.edge:
+            self.line(p, fill='#e0604e', width=2)
         if self.showroads.get():
             for p in self.roads:
                 self.line(p, fill='#6b5a3a', width=max(4, 7 * self.px // 3), capstyle='round', joinstyle='round')
