@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.39.0
+- **Tanks leave the base** (Arizona, so the GitHub download): one crew's route could take the planner 20 seconds, and all the others waited behind it, up to 44. On Harvest Day Rush they stood at the base ("milling"). They drive out now.
+- **Tanks fight more**: with two tanks of the same type, one tested its turret again every 5 seconds and did not move or shoot meanwhile. Now it tests once. Machine guns fire at soldiers from farther and for longer. A tank with nobody to shoot at shells the enemy's crate, one with nothing to do at its own drives to the fight, and near its own crate it spares the houses. Empty enemy tanks are repaired and stolen.
+- **Claude shoots from your tank** (please test): he sat next to the gun, or at one the bots had given up on. He gets the gun now, and it is tried again.
+- **Rush attackers fan out**: every team of four takes its own lane, on wide maps far out to the sides. Harvest Day Rush comes with the roads, paths and sniper spots MrMagoo drew.
+- **Mikael Hedberg is a head hunter**: he goes after somebody a teammate sees, best one who is alone, to a spot beside or behind him, and leaves it when he is hurt. In four test matches bots that play like this made 172 kills for 147 deaths, the others 147 for 172.
+- **Your way to the crate**: when you arm a crate or take a flag, the way you took is written down and goes to Claude with the match log, if you send those.
+- **Body armor** (new, please test): Private Match, Advanced, Health. Half of every hit comes back. And the bots' damage in the Bot Tuner works below 1 now; Easygoing never made it easier.
+- **Bots with rockets stop for tanks** instead of walking past. Rocket launchers on a stand need their time to reload, also with unlimited ammo. Low fences are jumped, not knifed. Quads drive up to the crate. No ammo boxes at a tank's tracks.
+- **Private Match is wider**: Advanced opens beside the map list, not on top of it.
+- **No more idle kick**: watch from the spawn screen as long as you like.
+- **Click the tank** on the Christmas strip: it fires a present. There are new ones. And some bots have new names.
+
 ## 0.38.0
 - **Bots really use tanks now** (Arizona, so the GitHub download): a crew got in, asked for a route and waited a whole minute for an answer that never came, then got out again. It happened 19 times in one match. Each driver asked two questions in turn and the second one deleted the first. In our test matches it went from 10 to 0 on Panama Canal, and tanks and jeeps shoot at each other more often.
 - **Tank battle** (new, please test): Private Match, Bot Tuner, start from **Tank battle**. Everybody who can takes a vehicle. Best with few bots (6 to 8 a team) on a big map such as Harvest Day.

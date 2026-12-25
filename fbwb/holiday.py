@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Around Christmas: a snowy strip on top of the main window, and Santa Claus in the matches with bots (Arizona).
 
-A small tank in a red hat pulls a sleigh through the snow and drops presents. Click one. The x hides it all, App Settings
+A small tank in a red hat pulls a sleigh through the snow and drops presents. Click one, or click the tank: it fires one. The x hides it all, App Settings
 brings it back. Everything here is drawn by this file, there are no pictures."""
 import math
 import random
@@ -27,6 +27,14 @@ GIFTS = (
     'Inside: 41 servers. They are all the same one, it just changes its clothes.',
     'Inside: socks. There are always socks.',
     'Inside: an M-COM that only plays Jingle Bells. Please do not arm it.',
+    'Inside: 19 tank crews who waited a minute for directions. They have a map now.',
+    'Inside: a seat belt for Claude. He kept falling out of your tank.',
+    'Inside: a red dot sight. For what, you ask? Everything.',
+    "Inside: DICE's explosive shotgun shell. It goes pop. We are working on it.",
+    'Inside: a swimming lesson, for everybody who ever stood in the river at Oasis.',
+    'Inside: a pair of wool gloves from Harvest Day. One is missing.',
+    'Inside: a UAV with an exit button.',
+    'Inside: a rocket with a note: "For your tank. Love, four engineers."',
     'Inside: thank you for playing Bad Company, all these years.',
 )
 
@@ -47,10 +55,11 @@ class Strip(tk.Canvas):
         """hide(): the x was clicked."""
         tk.Canvas.__init__(self, parent, height=HIGH, bg='#16233b', highlightthickness=0, bd=0)
         self.hide = hide
-        self.flakes, self.presents, self.lamps = [], [], []
+        self.flakes, self.presents, self.lamps, self.shells, self.kick, self.loaded = [], [], [], [], 0, 0
         self.x, self.step, self.wide, self.gift, self.said = -160.0, 0, 0, random.randrange(len(GIFTS)), 0
         self.next = random.randint(120, 260)
         self.bind('<Configure>', lambda e: self.scene(e.width))
+        self.bind('<Button-1>', self.click)
         self.after(200, self.tick)
 
     # ------------------------------------------------------------------ drawing
@@ -63,7 +72,7 @@ class Strip(tk.Canvas):
             return
         self.wide = w
         self.delete('all')
-        self.flakes, self.presents, self.lamps = [], [], []
+        self.flakes, self.presents, self.lamps, self.shells = [], [], [], []
         for i in range(0, 9):                                 # the evening sky
             c = '#%02x%02x%02x' % (22 + 5 * i, 35 + 5 * i, 59 + 7 * i)
             self.create_rectangle(0, i * 6, w, i * 6 + 6, fill=c, outline='')
@@ -93,6 +102,8 @@ class Strip(tk.Canvas):
             self.flakes.append([self.create_oval(x - r, y - r, x + r, y + r, fill='#ffffff', outline=''), x, y, r, random.random() * 6])
         self.create_text(w - 10, 11, text=u'\u00d7', fill='#c9d6e8', font=('Segoe UI', 11, 'bold'), tags='close')
         self.tag_bind('close', '<Button-1>', lambda _e: self.hide())
+        self.tag_bind('tank', '<Enter>', lambda _e: self.configure(cursor='hand2'))
+        self.tag_bind('tank', '<Leave>', lambda _e: self.configure(cursor=''))
         self.draw_tank()
 
     def draw_tank(self):
@@ -117,7 +128,11 @@ class Strip(tk.Canvas):
             self.create_oval(x + 46 + k * 7.4, y - 8, x + 52 + k * 7.4, y - 2, fill='#6b7560', outline='', tags=t)
         box(46, -13, 83, -7, '#5c6b45')
         box(55, -19, 72, -12, '#6b7b50')
-        self.create_line(x + 72, y - 16 + b, x + 92, y - 17 + b, fill='#4a5738', width=3, tags=t)
+        k = max(0, self.kick)                                 # the barrel jumps back when it fires
+        self.create_line(x + 72, y - 16 + b, x + 92 - 2 * k, y - 20 + b, fill='#4a5738', width=3, tags=t)
+        if k > 2:
+            r = 2 + k
+            self.create_oval(x + 95 - r, y - 21 - r, x + 95 + r, y - 21 + r, fill='#ffd166', outline='#ff8a3d', tags=t)
         self.create_polygon(x + 56, y - 19 + b, x + 71, y - 19 + b, x + 62, y - 29 + b, x + 55, y - 26 + b, fill='#d2323a', outline='', tags=t)
         box(54, -21, 73, -18, '#ffffff')
         self.create_oval(x + 51, y - 28 + b, x + 57, y - 22 + b, fill='#ffffff', outline='', tags=t)
@@ -145,7 +160,9 @@ class Strip(tk.Canvas):
         if self.step % 9 == 0:
             for item, c, n in self.lamps:
                 self.itemconfigure(item, fill=c if (n + self.step // 9) % 3 else DARK[c])
-        self.x += 1.3
+        self.x += 1.3 - .6 * self.kick
+        self.kick = max(0, self.kick - 1)
+        self.fly()
         if self.x > self.wide + 40:
             self.x = -260.0
         self.draw_tank()
@@ -158,9 +175,39 @@ class Strip(tk.Canvas):
         self.tag_raise('wish')                                # the tank drives behind the words
         self.tag_raise('close')
 
-    def drop(self, x):
-        y, tag = self.ground(x) + 3, 'gift%d' % self.step
-        c, r = random.choice((('#b3262e', '#ffd166'), ('#3d7bd9', '#ffffff'), ('#2f9e55', '#ffffff')))
+    def click(self, e):
+        if not set(self.gettags('current')) & {'gift', 'close'} and self.x + 38 < e.x < self.x + 100:
+            self.fire()
+
+    def fire(self):
+        """A click on the tank: a present out of the barrel. It needs a moment to load, and picks up the old ones first."""
+        if self.step < self.loaded or not -40 < self.x < self.wide - 100:
+            return
+        self.loaded, self.kick = self.step + 10, 5
+        if len(self.presents) > 7:
+            self.delete(self.presents.pop(0))
+        x, y = self.x + 94, self.ground(self.x + 60) - 19
+        col = random.choice((('#b3262e', '#ffd166'), ('#3d7bd9', '#ffffff'), ('#2f9e55', '#ffffff')))
+        far = random.uniform(.25, 1) * max(60, min(420, self.wide - x - 20))
+        t = 9 + far / 40.0
+        self.shells.append([x, y, far / t, -.5 * t * .42 + 14 / t, col])
+
+    def fly(self):
+        self.delete('shell')
+        for s in self.shells[:]:
+            s[0], s[1], s[3] = s[0] + s[2], s[1] + s[3], s[3] + .42
+            if s[1] >= self.ground(s[0]) - 4 and s[3] > 0:
+                self.shells.remove(s)
+                self.drop(max(8, min(self.wide - 14, s[0])), s[4])
+                continue
+            self.create_line(s[0] - 2.5 * s[2], s[1] - 2.5 * s[3], s[0], s[1], fill='#9fb0c8', dash=(2, 3), tags='shell')
+            self.create_rectangle(s[0] - 5, s[1] - 5, s[0] + 5, s[1] + 5, fill=s[4][0], outline='', tags='shell')
+            self.create_line(s[0], s[1] - 5, s[0], s[1] + 5, fill=s[4][1], width=2, tags='shell')
+
+    def drop(self, x, colors=None):
+        self.dropped = getattr(self, 'dropped', 0) + 1
+        y, tag = self.ground(x) + 3, 'gift%d' % self.dropped
+        c, r = colors or random.choice((('#b3262e', '#ffd166'), ('#3d7bd9', '#ffffff'), ('#2f9e55', '#ffffff')))
         self.create_rectangle(x - 6, y - 11, x + 6, y, fill=c, outline='', tags=(tag, 'gift'))
         self.create_line(x, y - 11, x, y, fill=r, width=2, tags=(tag, 'gift'))
         self.create_line(x - 6, y - 6, x + 6, y - 6, fill=r, width=2, tags=(tag, 'gift'))

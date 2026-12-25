@@ -27,7 +27,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '87e695883f7b57b6039fe69cce713516b3f1611093216699e0b4ccf02aa56b25'
+ARIZONA_SHA256 = 'b39efccbd01aee22dc722864d39080dfe7808e0d12337f1df44c401047cd8694'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'
@@ -145,6 +145,20 @@ def choose(path, original=False):
         raise PhoenixError('The bots could not be put in place. Is a server from before still running? (%s)' % ex)
 
 
+def give_paths(server_dir):
+    """The paths people drew for everybody (arizona/paths), for maps nobody drew on here. Returns how many files."""
+    src, dst, n = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona', 'paths'), os.path.join(server_dir, 'PhoenixNavcache'), 0
+    if os.path.isdir(src):
+        for name in os.listdir(src):
+            to = os.path.join(dst, name)
+            if name.endswith('.hand') and not os.path.exists(to):
+                if not os.path.isdir(dst):
+                    os.makedirs(dst)
+                shutil.copyfile(os.path.join(src, name), to)
+                n += 1
+    return n
+
+
 def add_maps(path, download, progress=None):
     """Gets the maps the bots know already. Files that are there stay. Returns how many files came."""
     zp, n = path + '.maps', 0
@@ -218,7 +232,7 @@ def set_options(path, **values):
         text = fh.read().decode('utf-8', 'replace')
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
-        if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle'):   # ours, so the author's file does not have them
+        if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle', 'HeadHunters', 'BodyArmor'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:

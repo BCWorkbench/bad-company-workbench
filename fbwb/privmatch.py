@@ -959,7 +959,8 @@ class Match(object):
             put_hook(sd, *self.hook)
         write_maplist(inst, self.level, self.mode)
         self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
-        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + rule_lines(self.rules))
+        # (a day without a move: nobody is thrown out for watching from the spawn screen)
+        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + rule_lines(self.rules))
 
     def _run_server(self):
         """Starts the server program, and whoever brings the bots."""
@@ -1061,7 +1062,13 @@ class Match(object):
             self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
         if not self.phoenix.get('original'):                  # his own file has no such setting
             px.set_options(self.phoenix['dir'], Versus=self.phoenix.get('versus') or 0,
-                           Santa=int(bool(self.phoenix.get('santa'))))
+                           Santa=int(bool(self.phoenix.get('santa'))),
+                           BodyArmor=int(self.phoenix.get('armor') or 0))
+            for d in self._dirs():
+                try:
+                    px.give_paths(d)
+                except (IOError, OSError) as ex:
+                    self.log('Private Match: the drawn paths could not be copied: %s' % ex)
         px.set_options(self.phoenix['dir'], BotsPerTeam=n, FillTeamsTo=0, Difficulty=self.phoenix['difficulty'],
                        GroupSize=px.group_size(n),
                        NavBuildMsPerTick=20 if self.phoenix.get('learn') else 5,
@@ -1155,6 +1162,27 @@ class Match(object):
             return False
         return GAME_EXE.lower() not in _programs()
 
+    def _dirs(self):
+        """The server folders of this match (Every map has more than one)."""
+        out = [self.server['dir']]
+        for e in self.entries or ():
+            home = getattr(e, 'home', None)
+            if home and home['dir'] not in out:
+                out.append(home['dir'])
+        return out
+
+    def player_runs(self):
+        """How the player got to crates and flags in this match: Arizona writes it to <map>.runs."""
+        out = []
+        for d in self._dirs():
+            d = os.path.join(d, 'PhoenixNavcache')
+            for name in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+                p = os.path.join(d, name)
+                if name.endswith('.runs') and os.path.getmtime(p) >= self.started:
+                    with open(p, 'rb') as fh:
+                        out.append('map %s\n%s' % (name[:-5], fh.read()[-40000:].decode('utf-8', 'replace')))
+        return '\n'.join(out)
+
     def logs(self):
         """The server's and the bots' logs of this match, for a report."""
         out = [('This PC', '%s processor cores, %s' % (os.cpu_count() if hasattr(os, 'cpu_count') else '?',
@@ -1170,6 +1198,9 @@ class Match(object):
                 if os.path.isfile(learn) and os.path.getsize(learn) < 1 << 20:
                     with open(learn, 'rb') as fh:
                         out.append(('What they learned: %s.learn' % key.group(1), fh.read().decode('utf-8', 'replace')))
+                runs = self.player_runs()
+                if runs:
+                    out.append(('How the player got there', runs))
                 out.append(('Bot log (start)', text[:15000]))
                 out.append(('Bot log (end)', text[15000:][-45000:]))
         return out

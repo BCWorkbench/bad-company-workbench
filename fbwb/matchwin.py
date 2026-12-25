@@ -22,7 +22,8 @@ from . import holiday, lobby, menufix, napimaps, pathmap, phoenix, privmatch, re
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
-HEALTH = ('Normal', 'Jesus mode', 'God mode')            # DICE's names. Jesus: hits hurt but never kill; god: no damage
+HEALTH = ('Normal', 'Jesus mode', 'God mode', 'Body armor')   # DICE's names (saved by number). Jesus: hits hurt but never kill; god: no
+                                                              # damage; ours: half of every hit comes back (Arizona's BodyArmor)
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
 EVERY, ALL_MAPS, ALL_NAM, ALL_NAPI = '*every', '*all', '*nam', '*napi'       # the rows whose map is picked in the game
@@ -57,6 +58,8 @@ class MatchWindow(object):
                   self.mods_on):
             v.trace('w', self.keep_options)
         h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
+        self.d.update_idletasks()                             # room for Advanced beside the map list, not under it?
+        self.room = d.winfo_screenwidth() >= 540 + self.adv.winfo_reqwidth() + 60
         d.geometry('700x%d+%d+20' % (h, max(0, (d.winfo_screenwidth() - 700) // 2)))
         d.protocol('WM_DELETE_WINDOW', self.close)
         self.search()
@@ -187,7 +190,8 @@ class MatchWindow(object):
         ttk.Checkbutton(r3, text='Instant respawn', variable=self.instant).pack(side='left', padx=(10, 0))
         ttk.Label(r3, text='Health:').pack(side='left', padx=(10, 2))
         self.health = tk.StringVar(value=HEALTH[self.pm.get('health', 0)])
-        ttk.Combobox(r3, textvariable=self.health, values=HEALTH, width=12, state='readonly').pack(side='left')
+        ttk.Combobox(r3, textvariable=self.health, values=[HEALTH[i] for i in ((0, 3, 1, 2) if phoenix.has_arizona() else (0, 1, 2))],
+                     width=12, state='readonly').pack(side='left')
         ttk.Button(a, text='Server List Fix...', command=self.fix_list).grid(row=6, column=2, sticky='ew')
         r4 = ttk.Frame(a)
         r4.grid(row=6, column=1, sticky='w', padx=4)
@@ -275,8 +279,19 @@ class MatchWindow(object):
                 messagebox.showerror(TITLE, str(ex), parent=self.d)
 
     def toggle_advanced(self):
-        if self.adv.winfo_ismapped():
+        d, shown = self.d, self.adv.winfo_ismapped()
+        if self.room and d.state() == 'normal':               # as much wider as it needs, and back
+            d.update_idletasks()
+            more = self.adv.winfo_reqwidth() + 12
+            wide = d.winfo_screenwidth() - 16
+            w = 700 if shown else min(wide, d.winfo_width() + more)
+            high = d.winfo_height() if shown else max(d.winfo_height(), min(740, d.winfo_screenheight() - 80))
+            d.geometry('%dx%d+%d+%d' % (w, high, max(0, min(d.winfo_x() - (w - d.winfo_width()) // 2, d.winfo_screenwidth() - w - 16)),
+                                        min(d.winfo_y(), max(0, d.winfo_screenheight() - high - 75))))
+        if shown:
             self.adv.pack_forget()
+        elif self.room:
+            self.adv.pack(side='right', fill='y', anchor='n', padx=(12, 0), before=self.box)
         else:
             # before the map list, so on a small screen the list gets shorter and nothing here is cut off
             self.adv.pack(side='bottom', fill='x', before=self.box)
@@ -685,12 +700,12 @@ class MatchWindow(object):
                                 m['bots'] or bool(m.get('own')), bot_team=int(self.team.get()), unlock_all=self.unlock.get(),
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
-                                health=HEALTH.index(self.health.get()), join=self.join.get() and not m.get('entries'),
+                                health=HEALTH.index(self.health.get()) % 3, join=self.join.get() and not m.get('entries'),
                                 entries=m.get('entries'), rules=self.pm.get('rules'),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
                                          'versus': side if versus and not learn else 0,
-                                         'santa': holiday.on(self.app.settings),
+                                         'santa': holiday.on(self.app.settings), 'armor': 50 if self.health.get() == HEALTH[3] else 0,
                                          'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()

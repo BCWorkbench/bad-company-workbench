@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona15)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona16)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -55,6 +55,11 @@ What we changed
 - On hard, a tank with a human in it is hunted by up to four engineers.
 - Swimmers: a bank nobody got out at is not chosen again. Bots get points for flags. "diary:" in the log: each kill and death of
   Mikael Hedberg and Claude, with the place and what they were after.
+- The vehicles' search checks at most 40 cells near a blocked edge with rays (it was every one: 20 s for one route, with the other
+  crews waiting). A turret test counts for the vehicle, not for its type, and a gun seat is never given up for good.
+- HeadHunters=0: Mikael Hedberg goes after people instead of flags; -1: nobody; 1 or 2, for testing: every other bot.
+- BodyArmor=0 to 80: this share of each hit (in percent) is given back to humans. BotDamage works below 1 too.
+- <map>.runs: how a human got to a crate he armed or a flag he took. paths\: drawn paths that come with Workbench.
 - DiceTeam=1 or 2, for testing on maps that bring DICE's own AI soldiers: that team is theirs, plus Hedberg.
 - Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
   3 or 4: team 1 or 2 with this version's fighting against the version before.
@@ -65,6 +70,7 @@ What we changed
 Files here
 - PhoenixBC2.zip   the changed PhoenixBC2.dll
 - changes.patch    all our changes to his source code (commit 448d09892cda85f621e6edece56b6c8789bb2bf5)
+- paths            paths drawn by players, copied to maps nobody drew on yet
 - LICENSE.txt      his license, PolyForm Noncommercial 1.0.0. It covers everything in this folder, our changes too:
                    noncommercial use only. (The rest of Bad Company Workbench is GPL v3.)
 
