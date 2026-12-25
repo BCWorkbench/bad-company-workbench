@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona16)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona17)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -65,6 +65,11 @@ What we changed
   3 or 4: team 1 or 2 with this version's fighting against the version before.
 - Some bots are named after people who made Bad Company 1 and 2, from the games' credits. A tribute: DICE and those
   people have nothing to do with this.
+- A learned side-step ("detour" in <map>.learn) is only repeated where something a knife does not open is in the way.
+- Rush lanes: left, right, half left, half right and middle, each with how near its runners got to the crate ("lanes:" in the log).
+- A gun's axes are found by a rhythm test ("the gun follows the beat"), also on the move. Tanks shell the walls around a crate.
+- A bot that walks in circles for 30 s, unseen and far from its goal, redeploys ("mill:").
+- Developers' names carry the tag [DICE]. It is part of the tribute; the bots are not those people.
 - Small changes so that it builds with MinGW.
 
 Files here

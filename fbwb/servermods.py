@@ -2,7 +2,8 @@
 
 The server counts bullets, damage and so on from its own copy of the gun data (its .dbx files), so a bigger magazine in the
 game alone does nothing in a match. Only plain values (numbers, yes/no, names of a choice) are carried over, never models,
-sounds or links to other files: the server does not have those. The server's archives are changed from a copy of the
+sounds or links to other files: the server does not have those. One kind of link is: how a weapon fires and what it fires
+(LINK), when the server has that file too. The server's archives are changed from a copy of the
 original that stays beside them, and undo() puts that back.
 """
 import hashlib
@@ -16,6 +17,7 @@ from . import dbx, dbxedit, fbrb
 KEPT = '.workbench-original'                                   # added to the name of the server's own archive
 MARK = 'workbench_mods.json'                                   # in the server folder: what was put in
 FIELD = re.compile(r'^(\s*<field name="([^"]+)">)([^<]*)(</field>\s*)$')
+LINK = re.compile(r'^(\s*<field ref=")([^"]*)(" name="(WeaponFiring|ProjectileData)" ?/>\s*)$')
 LOOKS = re.compile(r'^(Crosshair|Render|Fov|Zoom.*Fov|Visual|Lod|MinScreenArea)')     # only drawn: nothing the server has to know
 MP_LEVEL = re.compile(r'(?i)(?:^|/)levels/((?!sp_)[^/]+)/level-00\.fbrb$')
 
@@ -40,21 +42,37 @@ def edits(before, after):
         k = seen[n] = seen.get(n, -1) + 1
         if x.group(3) != y.group(3) and not LOOKS.match(n):
             out.append([n, k, total[n], y.group(3)])
+    la, lb = [m for m in (LINK.match(x) for x in a) if m], [m for m in (LINK.match(x) for x in b) if m]
+    if [m.group(4) for m in la] == [m.group(4) for m in lb]:
+        for n in ('WeaponFiring', 'ProjectileData'):
+            pa, pb = [m.group(2) for m in la if m.group(4) == n], [m.group(2) for m in lb if m.group(4) == n]
+            out += [[n, k, len(pa), y, 'link'] for k, (x, y) in enumerate(zip(pa, pb)) if x != y]
     return out
 
 
-def with_edits(data, todo):
-    """(the server's dbx with these values, how many were set). A field the server's copy has a different number of times
+def with_edits(data, todo, known=()):
+    """(the server's dbx with these values, how many were set). known: the names of the files a link may lead to. A field the server's copy has a different number of times
     is left alone: then it is not clear which one is meant."""
     doc = dbxedit.Doc(data)
     text = doc.xml().split('\n')
-    at = {}
+    at, links = {}, {}
     for i, l in enumerate(text):
         m = FIELD.match(l)
         if m:
             at.setdefault(m.group(2), []).append((i, m))
+        m = LINK.match(l)
+        if m:
+            links.setdefault(m.group(4), []).append((i, m))
     done = 0
-    for name, k, total, value in todo:
+    for row in todo:
+        name, k, total, value = row[:4]
+        if row[4:]:                                           # a link: its file has to be there ("path/guid", or a guid in this file)
+            have = links.get(name, [])
+            if len(have) == total and have[k][1].group(2) != value and '/' in value and value.rsplit('/', 1)[0].lower() + '.dbx' in known:
+                i, m = have[k]
+                text[i] = m.group(1) + value + m.group(3)
+                done += 1
+            continue
         have = at.get(name, [])
         if len(have) == total and have[k][1].group(3) != value:
             i, m = have[k]
@@ -87,7 +105,7 @@ def collect(manager, cache_path=None):
         if m and os.path.isfile(old):
             rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
     rels.sort()                                               # Package after Dist: the game takes that one
-    key = [LOOKS.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
+    key = [LOOKS.pattern, LINK.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
     if cache_path:
         try:
             with open(cache_path) as fh:
@@ -160,17 +178,22 @@ def apply(server_dir, changes, log=None):
     for level in sorted(changes, key=lambda l: l == 'mp_common'):
         any_level.update(changes[level])
     done, files = {}, []
+    everywhere = set()                                        # what is loaded on every map
     try:
+        common = _archives(server_dir).get('mp_common')
+        if common:
+            everywhere = set(e.name.lower() for e in fbrb.Archive(common).entries if not e.is_deleted)
         for level, path in sorted(_archives(server_dir).items()):
             arc = fbrb.Archive(path)
             want = [e for e in arc.entries if e.name.lower() in any_level and not e.is_deleted]
             if not want:
                 continue
             got, new = arc.read_many(want), {}
+            known = everywhere | set(e.name.lower() for e in arc.entries if not e.is_deleted)
             for e in want:
                 n = e.name.lower()
                 try:
-                    data, k = with_edits(got[e], changes.get(level, {}).get(n) or any_level[n])
+                    data, k = with_edits(got[e], changes.get(level, {}).get(n) or any_level[n], known)
                 except Exception as ex:                       # a file that cannot be changed stays as it is
                     if log:
                         log('Private Match: %s stays as it is on the server (%s).' % (e.name, ex))

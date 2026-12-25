@@ -1,5 +1,16 @@
-## Bad Company Workbench 0.39.0
+## Bad Company Workbench 0.40.0
 
+- **Fences no longer stop attackers** (Arizona, so the GitHub download): the red dots on Harvest Day were not bushes but a long waist-high fence. A bot once got past it by stepping aside, all others learned that, and walked up and down in front of it instead of jumping. A learned side-step now counts only where something solid is in the way.
+- **Rush: three routes, and the best one wins** (MrMagoo's plan): attackers try left, middle and right, the sides along a road if there is one. How near they get to the crate is counted, and most of the team then takes the best route. The log shows it ("lanes:").
+- **Siege**: a tank that cannot see the crate shells the walls around it, from up to 260 m. When a crate is armed, attackers push past it into the base instead of standing around it.
+- **Claude keeps up**: following you, he could run in circles 130 m behind for two minutes. He no longer should, and any bot that circles for 30 seconds unseen comes in anew.
+- **Gunners find their aim faster** (please test): the gun is tried in a rhythm, also while the tank drives and the driver aims. In our tests most were ready in about 4 seconds. Claude does not need you to stop for it.
+- **Roads in Bot Paths**: the level's own roads are drawn on the map, so you can trace the best ones.
+- **Your way to the crate** is also written down when you begin to arm it.
+- **Mods on your own server**: Workbench now also carries over which shot a weapon fires. Mods like Explosive Shells need that.
+- **Names and tags**: the makers of the game wear [DICE], and there are new names. Say hello to Napoleon Blownapart.
+
+### Also in 0.39.0
 - **Tanks leave the base** (Arizona, so the GitHub download): one crew's route could take the planner 20 seconds, and all the others waited behind it, up to 44. On Harvest Day Rush they stood at the base ("milling"). They drive out now.
 - **Tanks fight more**: with two tanks of the same type, one tested its turret again every 5 seconds and did not move or shoot meanwhile. Now it tests once. Machine guns fire at soldiers from farther and for longer. A tank with nobody to shoot at shells the enemy's crate, one with nothing to do at its own drives to the fight, and near its own crate it spares the houses. Empty enemy tanks are repaired and stolen.
 - **Claude shoots from your tank** (please test): he sat next to the gun, or at one the bots had given up on. He gets the gun now, and it is tried again.

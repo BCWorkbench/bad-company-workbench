@@ -229,6 +229,25 @@ def stuck(base):
     return out
 
 
+def roads(base):
+    """The level's own roads that the bots found drivable: [[(x, z)]]."""
+    out, pts = [], None
+    for line in _lines(base + '.roads'):
+        w = line.split()
+        if w[:1] == ['road']:
+            pts = [] if w[1:2] == ['1'] else None
+        elif w[:1] == ['end']:
+            if pts and len(pts) > 1:
+                out.append(pts)
+            pts = None
+        elif pts is not None and len(w) >= 3:
+            try:
+                pts.append((float(w[0]), float(w[2])))
+            except ValueError:
+                pass
+    return out
+
+
 def load(base):
     """What was drawn: [(kind, points or numbers)]."""
     out = []
@@ -319,6 +338,8 @@ class PathWindow(object):
         self.canvas.pack(fill='both', expand=True, pady=(8, 0))
         self.routes = tk.BooleanVar(value=True)
         ttk.Checkbutton(bottom, text="The bots' own routes", variable=self.routes, command=self.draw).pack(side='left')
+        self.showroads = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bottom, text='Roads', variable=self.showroads, command=self.draw).pack(side='left', padx=(10, 0))
         self.trouble = tk.BooleanVar(value=True)
         ttk.Checkbutton(bottom, text='Where they got stuck', variable=self.trouble, command=self.draw).pack(side='left', padx=(10, 0))
         ttk.Button(bottom, text='Close', command=d.destroy).pack(side='right')
@@ -359,6 +380,7 @@ class PathWindow(object):
             self.base, self.level = self.maps[i][2], self.maps[i][1]
             self.items, self.before = load(self.base), []
             self.things, self.plans, self.jams = objectives(self.base), planned(self.base), stuck(self.base)
+            self.roads = roads(self.base)
             self.draw()
             self.center(sum(t[2] for t in self.things) / len(self.things) if self.things else g.x0 + g.w * g.cell / 2,
                         sum(t[3] for t in self.things) / len(self.things) if self.things else g.z0 + g.h * g.cell / 2)
@@ -387,7 +409,7 @@ class PathWindow(object):
         n = dict((k, sum(1 for x in self.items if x[0] == k)) for k in COLOR)
         self.note.set({'foot': 'Hold the left button and draw where soldiers should walk. They take it when it is not a big detour. A red cross: '
                                'something is in the way there, they go around it.',
-                       'drive': 'Hold the left button and draw where vehicles should drive, best along a road.',
+                       'drive': 'Hold the left button and draw where vehicles should drive, best along a road (the wide sand-coloured lines).',
                        'avoid': 'Press in the middle and pull: nobody walks through this circle if there is another way.',
                        'spot': 'Click where a sniper should lie. In a house it is the highest floor.'}[self.tool.get()] +
                       ' Right-click takes something away; hold the right button to move the map, wheel to zoom. Everything is saved at '
@@ -435,6 +457,10 @@ class PathWindow(object):
         c.delete('all')
         c.configure(scrollregion=(0, 0, g.w * self.px, g.h * self.px))
         c.create_image(0, 0, anchor='nw', image=self.photos[self.px])
+        if self.showroads.get():
+            for p in self.roads:
+                self.line(p, fill='#6b5a3a', width=max(4, 7 * self.px // 3), capstyle='round', joinstyle='round')
+                self.line(p, fill='#c9a45c', width=max(2, 4 * self.px // 3), capstyle='round', joinstyle='round')
         if self.routes.get():
             for p in self.plans:
                 self.line(p, fill='#e9e2c4', width=1, stipple='gray50')
