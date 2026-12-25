@@ -1506,7 +1506,7 @@ class TunerWindow(object):
         ttk.Label(row, text='Start from:').pack(side='left')
         for name, values in phoenix.PRESETS:
             ttk.Button(row, text=name, command=lambda v=values: self.show(phoenix.tuning(v))).pack(side='left', padx=(4, 0))
-        self.vars, groups = {}, {}
+        self.vars, groups, pair = {}, {}, None
         for t in phoenix.TUNE:
             key, group, text = t[:3]
             if group not in groups:
@@ -1515,6 +1515,7 @@ class TunerWindow(object):
                 g.columnconfigure(1, weight=1)
             g = groups[group]
             n = g.grid_size()[1]
+            pair = pair if t[5:] and t[5] == 1 and not isinstance(t[4], tuple) else None
             if isinstance(t[4], tuple):
                 v = tk.StringVar()
                 ttk.Label(g, text=text).grid(row=n, column=0, sticky='w', pady=1)
@@ -1522,7 +1523,17 @@ class TunerWindow(object):
                              ).grid(row=n, column=1, sticky='e')
             elif t[5] == 1:
                 v = tk.BooleanVar()
-                ttk.Checkbutton(g, text=text, variable=v).grid(row=n, column=0, columnspan=2, sticky='w')
+                if pair and pair[1] is g and len(text) < 45:   # two short ones share a row, so Save stays on the screen
+                    ttk.Checkbutton(pair[0], text=text, variable=v).grid(row=0, column=1, sticky='w')
+                    pair = None
+                else:
+                    box = ttk.Frame(g)
+                    box.grid(row=n, column=0, columnspan=2, sticky='ew')
+                    box.columnconfigure((0, 1), weight=1, uniform='two')
+                    ttk.Checkbutton(box, text=text, variable=v).grid(row=0, column=0, columnspan=1 if len(text) < 45 else 2, sticky='w')
+                    pair = (box, g) if len(text) < 45 else None
+                self.vars[key] = v
+                continue
             else:
                 v = tk.DoubleVar()
                 shown = tk.StringVar()
