@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona14)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona15)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -48,6 +48,13 @@ What we changed
 - A spot where one bot alone gets stuck four times is closed like one where two did. Steps are checked for head room (1.72 m).
 - Planes (Napisal's WWII maps) are no cars. A base somebody could not leave on foot in 75 seconds is avoided by his team.
 - Santa=1: around Christmas one bot of the other team is Santa Claus (on foot, a poor shot, rank 50, and he talks).
+- Drivers: a saved road that could not be joined was asked for again on the next tick, which deleted the driver's request for the
+  way to the flag, for 60 s ("waited 60 s for the planner"). This is in 3.1.1 as well. After a failed join only the flag is asked for,
+  for 30 s. The vehicles' search has 2.5 ms a tick and 20 s (was 1.5 ms and 8 s). A route that gets nobody nearer is no route.
+- TankBattle=1: no limit on drivers, vehicles are taken from up to 400 m away. Claude stays in his human's vehicle in any seat.
+- On hard, a tank with a human in it is hunted by up to four engineers.
+- Swimmers: a bank nobody got out at is not chosen again. Bots get points for flags. "diary:" in the log: each kill and death of
+  Mikael Hedberg and Claude, with the place and what they were after.
 - DiceTeam=1 or 2, for testing on maps that bring DICE's own AI soldiers: that team is theirs, plus Hedberg.
 - Versus=1 or 2 in phoenix.ini: that team plays as Arizona, the other one without our changes, with a score in the log.
   3 or 4: team 1 or 2 with this version's fighting against the version before.

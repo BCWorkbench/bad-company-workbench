@@ -12,7 +12,7 @@ ARCHIVE = 'Package/menu/main/mainmenu-00.fbrb'
 INSIDE = 'Menu/server_browser.swfmovie'
 STORED = ('Menu/server_browser.res', INSIDE)
 SHA256 = '8dd1ee7834490700'                                   # how the file of the last game version (R11) starts
-VERSION = '1.2'
+VERSION = '1.3'
 # (offset, bytes in the game, bytes instead)
 CHANGES = (
     # the new layer comes above the white one
@@ -27,9 +27,10 @@ CHANGES = (
     # orange
     (0x5359, 'ffff',
      '961e'),
-    # opening: search one frame later (the filter boxes are not filled in before), instead of a leftover test
+    # opening: one frame later the same search as the Refresh button (doSearch), instead of a leftover test. updateList(0), which
+    # 1.2 called, does not fill in the name filter: it is still `false` then, and the game looks for a favourite named "false"
     (0xa9b7, '9601000000244e0300af097649129d000018000000a20a269601000000284e0300a20959a20b404f9903000000a20c2659ae0db20e59ae0daf0fb20e',
-     '59ae0db20e59ae0daf0fb20eae0da20a9bd8e6030000000000dce603000c0000003254769878563412ae0da20a754f595aae0db20b4f591759175917'),
+     '59ae0db20e59ae0daf0fb20eae0da20a9bd8e6030000000000dce603000d0000003254769878563412ae0da20a754f59ae0daf0fb20b4fb500175917'),
     # double click: half a second instead of a quarter
     (0x1a5e3, '0f',
      '20'),
@@ -45,9 +46,9 @@ CHANGES = (
     # search on every tab
     (0x34a0c, '5967',
      '175a'),
-    # (names for the search: onEnterFrame, updateList)
+    # (names for the search: onEnterFrame, doSearch)
     (0x34e3c, '0a0000000b00',
-     '340500009b21'),
+     '34050000e127'),
 )
 
 

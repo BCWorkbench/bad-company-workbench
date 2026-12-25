@@ -27,7 +27,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '6cd139d574f80ae685cb7494800292802d3cb1af31d5d7e7c8e08971a20ee301'
+ARIZONA_SHA256 = '87e695883f7b57b6039fe69cce713516b3f1611093216699e0b4ccf02aa56b25'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'
@@ -56,12 +56,14 @@ TUNE = (
     ('FrozenRespawn', 'Teamwork', 'Seconds until a stuck bot is sent back', 30, 10, 120, 5),
     ('BotChat', 'Teamwork', 'Chat', 1, ((0, 'Off'), (1, 'Callouts and thanks'), (2, 'Banter too'))),
     ('Vehicles', 'Vehicles', 'Tanks and cars', 2, ((0, 'Never'), (1, 'Passengers only'), (2, 'Drive too'))),
+    ('TankBattle', 'Vehicles', 'Tank battle: everybody who can takes a vehicle (Arizona only)', 0, 0, 1, 1),
     ('Helicopters', 'Vehicles', 'Fly helicopters', 1, 0, 1, 1),
     ('Boats', 'Vehicles', 'Drive boats', 1, 0, 1, 1),
 )
 PRESETS = (('Usual', {}),
            ('Easygoing', {'AimError': 2.0, 'BotDamage': 0.8, 'RespawnDelay': 12}),
            ('Tough', {'AimError': 0.6, 'BotDamage': 1.5, 'RespawnDelay': 3}),
+           ('Tank battle', {'TankBattle': 1, 'RespawnDelay': 3, 'OpeningRush': 0}),
            ('On foot', {'Vehicles': 0, 'Helicopters': 0, 'Boats': 0}),
            ('Last stand', {'GuardEvery': 2, 'RespawnDelay': 3, 'OpeningRush': 0}))
 EXIT = {4: 'the server program was not found', 5: 'the server runs as administrator, so Workbench must too',
@@ -216,7 +218,7 @@ def set_options(path, **values):
         text = fh.read().decode('utf-8', 'replace')
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
-        if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa'):   # ours, so the author's file does not have them
+        if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:

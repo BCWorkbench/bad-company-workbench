@@ -178,13 +178,26 @@ def maps(folders):
 
 
 def objectives(base):
-    """[(kind, label, x, z, team)] from the bots' .objectives file."""
+    """[(kind, label, x, z, team)] from the bots' .objectives file. Its letters only count the entries, and the two bases come
+    first: the letter players see is in the flag's name ("A: Rooftop"), and a base has none."""
     out = []
     for line in _lines(base + '.objectives'):
         w = line.split()
         try:
             if w[:1] == ['flag'] or w[:1] == ['mcom']:
-                out.append((w[0], w[1], float(w[2]), float(w[4]), int(w[5])))
+                kind, label, name = w[0], w[1], ' '.join(w[6:])
+                stage = re.search(r'Stage (\d+) ?([A-D]?)', name)
+                if kind == 'flag':
+                    seen = re.match(r'([A-Z])(?: ?:|$)', name)
+                    if seen:
+                        label = seen.group(1)
+                    elif re.search(r'base\b|^spawn', name, re.I):
+                        kind, label = 'base', 'Spawn' if name.lower().startswith('spawn') else 'Base'
+                    elif re.match(r'CP[1-9]$', name):
+                        label = chr(64 + int(name[2]))
+                elif stage:                                   # a crate: 2B is crate B of the second stage
+                    label = stage.group(1) + stage.group(2)
+                out.append((kind, label, float(w[2]), float(w[4]), int(w[5])))
             elif w[:1] == ['spawn']:
                 out.append(('spawn', '', float(w[2]), float(w[4]), int(w[1])))
         except (IndexError, ValueError):
@@ -433,6 +446,9 @@ class PathWindow(object):
             sx, sy = self.to_screen(x, z)
             if kind == 'spawn':
                 c.create_rectangle(sx - 3, sy - 3, sx + 3, sy + 3, fill=TEAM.get(team, '#d8d8d8'), outline='#101010')
+            elif kind == 'base':
+                c.create_rectangle(sx - 17, sy - 8, sx + 17, sy + 8, fill=TEAM.get(team, '#d8d8d8'), outline='#101010', width=2)
+                c.create_text(sx, sy, text=label, font=('Segoe UI', 8, 'bold'), fill='#101010')
             else:
                 c.create_oval(sx - 10, sy - 10, sx + 10, sy + 10, fill=TEAM.get(team, '#d8d8d8'), outline='#101010', width=2)
                 c.create_text(sx, sy, text=label, font=('Segoe UI', 9, 'bold'), fill='#101010')

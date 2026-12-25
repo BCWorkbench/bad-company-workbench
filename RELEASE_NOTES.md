@@ -1,5 +1,16 @@
-## Bad Company Workbench 0.37.1
+## Bad Company Workbench 0.38.0
 
+- **Bots really use tanks now** (Arizona, so the GitHub download): a crew got in, asked for a route and waited a whole minute for an answer that never came, then got out again. It happened 19 times in one match. Each driver asked two questions in turn and the second one deleted the first. In our test matches it went from 10 to 0 on Panama Canal, and tanks and jeeps shoot at each other more often.
+- **Tank battle** (new, please test): Private Match, Bot Tuner, start from **Tank battle**. Everybody who can takes a vehicle. Best with few bots (6 to 8 a team) on a big map such as Harvest Day.
+- **Claude rides in your tank** (new, please test): an old rule threw him out of every seat but the first gun, so he jumped in and out. Now he stays, and takes the gun (a bot sitting there makes room). If you take the gun, he drives. He may ask you to stop for a few seconds: he has to find out how that gun turns.
+- **On hard, your tank is hunted**: up to four engineers with rockets come for it, and the other team mans its own tanks from further away.
+- **Points for flags**: bots only got points for kills, so their scores were low. Now those who stand at a flag when it is taken get as many as for a kill.
+- **Out of the water**: swimmers chose the same wall again and again (Oasis at Roadside, Panama Canal). A bank nobody gets out at is crossed off for everybody, and they look whether something is in the way first.
+- **Ammo**: bots fetch ammo when they run low, not only when they are out, do not wait in a crowd at a box, and assault soldiers put a box down near the spawn.
+- **Bot Paths shows the right letters**: the two bases counted as A and B, so every flag was two letters off. Bases say Base now, and the crates in Rush 1A, 1B, 2A...
+- **Server List Fix 1.3** (please test): the search that starts by itself still looked for favourites only on the online servers, although we said in 0.37.0 it did not. It does the same as the Refresh button now. Workbench offers the update when you press Play.
+
+### Also in 0.37.1
 - **The bots know Napisal's maps**: all 13 of his maps that have no bots of their own are surveyed already, so the laggy first round is gone. Workbench gets the new map data (20 MB) once, when you press Play. In our test matches they played well on Cao Son Temple, fairly on Sangre del Toro and Snow Blind. On most of the others they hardly get from flag to flag yet: those maps are made for planes and boats, or have ground the bots cannot cross.
 
 ### Also in 0.37.0
