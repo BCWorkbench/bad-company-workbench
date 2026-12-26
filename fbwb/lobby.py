@@ -59,10 +59,19 @@ def shown(level):
 
 
 class Entry(object):
-    def __init__(self, level, mode, name, slots=32, home=None):
-        """home: the server folder (privmatch's description of it) that has this map, when there are several."""
-        self.level, self.mode, self.name, self.home = level, mode, name, home
+    def __init__(self, level, mode, name, slots=32, home=None, side=0):
+        """home: the server folder (privmatch's description of it) that has this map, when there are several.
+        side: the team you are put on when you pick it: 1 attacks in Rush, 2 defends; 0 leaves it to the server."""
+        self.level, self.mode, self.name, self.home, self.side = level, mode, name, home, side
         self.slots = min(slots, SLOTS.get(mode, slots))
+
+
+def lines(m, home=None):
+    """The lines a map gets in the game's list: two in Rush, one for each side. (Not where the map's own bots have one of them.)"""
+    name = '%s - %s' % (m['name'], MODES[m['mode']])
+    if m['mode'] in ('RUSH', 'SQRUSH') and not m.get('bots'):
+        return [Entry(m['level'], m['mode'], '%s (%s)' % (name, word), home=home, side=side) for side, word in ((1, 'attack'), (2, 'defend'))]
+    return [Entry(m['level'], m['mode'], name, home=home)]
 
 
 def half(level):
@@ -99,11 +108,12 @@ def games(address, wait=1.0):
 
 
 class Lobby(object):
-    def __init__(self, entries, switch, current, log, port=PORT, upstream=None, number=None):
+    def __init__(self, entries, switch, current, log, port=PORT, upstream=None, number=None, picked=None):
         """entries: [Entry]. switch(entry) changes the server's map and returns None, or why it did not work.
         current(): the level the server is on, lower case.
         number(n): makes the server use this match number for the join (see serverid.py); None, or why it did not work."""
         self.number = number or (lambda n: None)
+        self.picked = picked or (lambda e: None)              # told which entry somebody joins, before the map changes
         self.entries, self.switch, self.current, self.log = entries, switch, current, log
         self.port, self.upstream = port, upstream or ('127.0.0.2', port)
         self.sock, self.closed = None, False
@@ -243,6 +253,7 @@ class Link(object):
         if kind == 'EGAM':
             t0 = time.time()
             with lob.busy:
+                lob.picked(e)
                 if lob.current() != e.level.lower():
                     lob.log('Server browser: you picked %s. Changing the map...' % e.name)
                     why = lob.switch(e)

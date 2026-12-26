@@ -1,5 +1,8 @@
-## Bad Company Workbench 0.42.0
+## Bad Company Workbench 0.43.0
 
+- **Attack or defend: you choose** (MrMagoo's idea): in the game's own server list, every Rush map now has two lines, "(attack)" and "(defend)". Pick one, and the server puts you on that side when you come in, and again when a new round starts. In between you can still change sides in the game. For a single map, the choice is in Private Match under Advanced: "Your side in Rush". Maps with their own bots have one line as before.
+
+### Also in 0.42.0
 - **Rush attackers finish the job** (Arizona, so the GitHub download): in one test match they came within 18 meters of a crate 27 times, stayed 20 seconds on average, and never armed it. Some stood right beside the crate that was not "theirs", the others were busy shooting. Now the nearest one takes the crate in front of him and goes through with it, while the rest cover him. In five test matches on three maps they armed six times and five crates were destroyed, on Isla Inocentes both of the first stage.
 - **Arming in secret** (MrMagoo's idea): the hidden recon arms the crate himself when it is close and nobody is near.
 - A crate a bot had just armed counted as not armed for a second, so he started again.

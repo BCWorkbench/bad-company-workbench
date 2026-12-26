@@ -806,6 +806,65 @@ class TeamGuard(threading.Thread):
         self.stop_event.set()
 
 
+class SidePicker(threading.Thread):
+    """Puts you on the side you picked when you come in, and again when a new round starts. In between it leaves you alone, so you can
+    still change sides in the game."""
+
+    def __init__(self, match):
+        threading.Thread.__init__(self)
+        self.daemon = True
+        self.match, self.stop_event = match, threading.Event()
+        self.done, self.tries = None, 0
+
+    def run(self):
+        conn = at = None
+        while not self.stop_event.is_set():
+            try:
+                side, port = self.match.side, self.match.server['rcon']
+                if conn and at != port:                       # another server folder since
+                    conn.close()
+                    conn = None
+                if side:
+                    if conn is None:
+                        conn, at = Rcon('127.0.0.1', port[0]), port
+                        conn.login(port[1])
+                    self.look(conn, side)
+            except Exception:
+                if conn:
+                    conn.close()
+                conn = None                                   # the server is still starting, or changes its map
+            self.stop_event.wait(1.0)
+        if conn:
+            conn.close()
+
+    def look(self, conn, side):
+        me = self.match.account[0].lower()
+        mine = [p for p in parse_players(conn.cmd('admin.listPlayers', 'all')) if (p.get('name') or '').lower() == me]
+        if not mine:
+            self.done, self.tries = None, 0
+            return
+        info = conn.cmd('serverInfo')
+        now = tuple(info[5:7]) + (side,)                      # the level and its round
+        team = mine[0].get('teamId')
+        if now == self.done or team not in ('1', '2'):
+            return
+        word = 'attack' if side == 1 else 'defend'
+        if team == str(side):
+            self.done, self.tries = now, 0
+            self.match.log('Private Match: you %s, as you picked.' % word)
+            return
+        for squad in ('1', '0'):                              # the bots leave the first squad to you
+            if conn.cmd('admin.movePlayer', mine[0]['name'], str(side), squad, 'true')[0] == 'OK':
+                break
+        self.tries += 1
+        if self.tries >= 6:
+            self.done, self.tries = now, 0
+            self.match.log('Private Match: the server did not let you %s. Is that side full?' % word)
+
+    def stop(self):
+        self.stop_event.set()
+
+
 # ------------------------------------------------------------------ running a match
 def _answers(port):
     for host in ('127.0.0.1', 'localhost'):
@@ -860,9 +919,10 @@ def server_ready(instance, since):
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
-                 phoenix=None, account=None, health=0, join=False, entries=None, rules=None):
+                 phoenix=None, account=None, health=0, join=False, entries=None, rules=None, side=0):
         """rules: {name: bool} that differ from RULES. health: 0 normal, 1 or 2: DICE's two test modes, passed on by MASE's hook. join: the game goes straight into the
         match (the game's own -requestState option; the emulator gives its first server the number 1).
+        side: your team in Rush, 1 attacks and 2 defends, 0 is up to the server (an entry of the list has its own).
         entries: [lobby.Entry]: the game's server list shows all of these; the server changes to the one that is picked.
         account: (player name, password) to have ready in the emulator. phoenix: None, or {'dir': its folder, 'bots': per team, 'difficulty': 1-3, 'learn': True to only learn the map}."""
         self.game_exe, self.server, self.program = game_exe, server, program
@@ -871,7 +931,8 @@ class Match(object):
         self.unlock_all, self.instant, self.ammo = unlock_all, instant_spawn, unlimited_ammo
         self.log = log or (lambda m: None)
         self.procs = []
-        self.guard = None
+        self.guard = self.picker = None
+        self.side = side if mode in ('RUSH', 'SQRUSH') and not entries and not bots else 0
         self.running = False
         self.phoenix = phoenix
         self.signs_in = False              # the game skips its sign-in screen
@@ -939,10 +1000,10 @@ class Match(object):
             self.log('Private Match: this server program is not one Workbench knows, so the game lists one map.')
         elif self.entries:
             self.lobby = lobby.Lobby(self.entries, lambda e: self.switch(e.level, e.mode, home=e.home), lambda: self.level.lower(),
-                                     self.log, number=lambda n: serverid.set_number(self.server_pid, self.places, n))
+                                     self.log, number=lambda n: serverid.set_number(self.server_pid, self.places, n), picked=self._picked)
             try:
                 self.lobby.start()
-                self.log('Private Match: the game will list %d maps.' % len(self.entries))
+                self.log('Private Match: the game will list %d maps.' % len(set(e.level for e in self.entries)))
             except OSError as ex:
                 self.lobby = None
                 self.log('Private Match: the server browser could not start (%s). The game lists one map.' % ex)
@@ -950,11 +1011,17 @@ class Match(object):
         self.log('Private Match: started the emulator (%s).' % self.mase_exe)
         time.sleep(2.0)
         self._run_server()
+        if self.account:
+            self.picker = SidePicker(self)
+            self.picker.start()
         if start_game:
             time.sleep(3.0)
             go = ['-requestState', 'State_ConnectToGameId', '-requestStateParams', "<data gameid='1'/>"]
             self._start([self.game_exe] + (go if self.join and self.signs_in else []), game_dir, console=False)
             self.log('Private Match: started the game.')
+
+    def _picked(self, e):
+        self.side = e.side
 
     def _prepare(self):
         """The server folder's files, for the map it starts on."""
@@ -1252,6 +1319,8 @@ class Match(object):
             self.lobby.stop()
         if self.guard:
             self.guard.stop()
+        if self.picker:
+            self.picker.stop()
         for p in self.procs + ([self.phoenix_proc] if self.phoenix_proc else []):
             if p.poll() is None:
                 try:

@@ -25,6 +25,7 @@ TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
 HEALTH = ('Normal', 'Jesus mode', 'God mode', 'Body armor')   # DICE's names (saved by number). Jesus: hits hurt but never kill; god: no
                                                               # damage; ours: half of every hit comes back (Arizona's BodyArmor)
+SIDES = ('The server decides', 'Attack', 'Defend')             # by the team's number
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
 EVERY, ALL_MAPS, ALL_NAM, ALL_NAPI = '*every', '*all', '*nam', '*napi'       # the rows whose map is picked in the game
@@ -194,8 +195,13 @@ class MatchWindow(object):
                       ).grid(row=0, column=1, columnspan=2, sticky='w')
         self.health = tk.StringVar(value=HEALTH[pm.get('health', 0)])
         label(g, 1, 'Health:')
-        ttk.Combobox(g, textvariable=self.health, values=[HEALTH[i] for i in ((0, 3, 1, 2) if phoenix.has_arizona() else (0, 1, 2))],
-                     width=14, state='readonly').grid(row=1, column=1, sticky='w', pady=3)
+        r = ttk.Frame(g)
+        r.grid(row=1, column=1, columnspan=2, sticky='ew', pady=3)
+        ttk.Combobox(r, textvariable=self.health, values=[HEALTH[i] for i in ((0, 3, 1, 2) if phoenix.has_arizona() else (0, 1, 2))],
+                     width=14, state='readonly').pack(side='left')
+        self.side = tk.StringVar(value=SIDES[pm.get('side', 0)])
+        ttk.Combobox(r, textvariable=self.side, values=SIDES, width=16, state='readonly').pack(side='right')
+        ttk.Label(r, text='Your side in Rush:').pack(side='right', padx=(12, 6))
         self.mode = tk.StringVar(value='')
         self.team = tk.StringVar(value='2')
         label(g, 2, 'Mode:')
@@ -496,7 +502,7 @@ class MatchWindow(object):
                                         'client': False, 'maps': [], 'entries': []})
                 continue
             maps.sort(key=lambda m: (MODE_ORDER.index(m['mode']), m['name']))
-            entries = [lobby.Entry(m['level'], m['mode'], '%s - %s' % (m['name'], lobby.MODES[m['mode']])) for m in maps]
+            entries = [e for m in maps for e in lobby.lines(m)]
             m = {'level': level, 'start': start if any(x['level'].lower() == start for x in maps) else maps[0]['level'],
                  'name': '%s (%d)' % (name, len(maps)), 'mode': 'CONQUEST', 'bots': False, 'bot_team': 2, 'client': True,
                  'entries': entries, 'maps': maps, 'own': napi}
@@ -528,7 +534,7 @@ class MatchWindow(object):
         self.rows[i] = (s, {
             'level': EVERY, 'start': start[0], 'name': 'Every map (%d)' % len(maps), 'mode': 'CONQUEST', 'bots': False, 'bot_team': 2,
             'client': True, 'maps': [m for x, m in maps if x is s], 'homes': homes,
-            'entries': [lobby.Entry(m['level'], m['mode'], '%s - %s' % (m['name'], lobby.MODES[m['mode']]), home=x) for x, m in maps]})
+            'entries': [e for x, m in maps for e in lobby.lines(m, x)]})
         return (s['dir'], EVERY) == last
 
     def browser_row(self):
@@ -620,6 +626,7 @@ class MatchWindow(object):
                         'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
                         'phoenix_versus': self.px_who.get() == WHO[2], 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
+                        'side': SIDES.index(self.side.get()),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get()})
         self.app._save_settings()
         self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
@@ -724,6 +731,7 @@ class MatchWindow(object):
                         'phoenix_difficulty': diff, 'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
                         'phoenix_versus': versus, 'versus_side': side,
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
+                        'side': SIDES.index(self.side.get()),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'show_all': self.show.get() == ALL,
                         'last': {'server_dir': s['dir'], 'instance': s['instance'], 'mase': self.mase,
                                  'rcon': s['rcon'][0],
@@ -735,7 +743,7 @@ class MatchWindow(object):
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
                                 health=HEALTH.index(self.health.get()) % 3, join=self.join.get() and not m.get('entries'),
-                                entries=m.get('entries'), rules=self.pm.get('rules'),
+                                entries=m.get('entries'), rules=self.pm.get('rules'), side=SIDES.index(self.side.get()),
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
                                          'versus': side if versus and not learn else 0,
@@ -912,7 +920,7 @@ class MatchWindow(object):
             'moved you off the bot team' if mt.guard and mt.guard.moved else 'bots are in the map' if mt.bots else '')
         label = self.label
         if mt.entries:
-            label = next((e.name for e in mt.entries if e.level.lower() == mt.level.lower()), label)
+            label = next((e.name for e in mt.entries if e.level.lower() == mt.level.lower() and e.side == mt.side), label)
         score = mt.score() if mt.phoenix and mt.phoenix.get('versus') else ''
         self.status.set('Running: %s%s' % (label, ' - ' + (score or extra) if score or extra else ''))
         self.d.after(2000, self.watch)
