@@ -74,6 +74,13 @@ def lines(m, home=None):
     return [Entry(m['level'], m['mode'], name, home=home)]
 
 
+def with_side(entries, side):
+    """The side chosen in Workbench goes for every Rush map, so each needs one line; 3 leaves the choice to the game's list."""
+    if not entries or side == 3:
+        return entries
+    return [Entry(e.level, e.mode, e.name[:e.name.rindex(' (')], home=e.home, side=side) if e.side else e for e in entries if e.side != 2]
+
+
 def half(level):
     """Which half of the game a level belongs to, by the server's and the game's name for it."""
     return 'VIETNAM' if level.lower().startswith('nam_mp_') else 'BC2'

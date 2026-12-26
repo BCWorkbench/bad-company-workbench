@@ -27,7 +27,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '7b86d16a8dfdbccfe5a36ead16a354aeb0b3884ebcb9ffeff9f537d9f515666e'
+ARIZONA_SHA256 = '91d0ad3aa6cb627f8310bc92a9b7ef18f299d9232d1cae4e164ebcf07f0e8b08'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'
@@ -49,6 +49,7 @@ TUNE = (
     ('StationaryWeapons', 'Fighting', 'Use mounted guns', 1, 0, 1, 1),
     ('OpeningRush', 'Teamwork', 'Opening rush: % that run to the nearest flag (Arizona only)', 90, 0, 100, 10),
     ('SquadClaude', 'Teamwork', 'A medic called Claude in your squad (Arizona only)', 1, 0, 1, 1),
+    ('Magoo', 'Teamwork', 'A bot that plays like you, in your squad (Arizona only)', 0, 0, 1, 1),
     ('BestBot', 'Teamwork', 'Best bot, Mikael Hedberg: % of matches (Arizona only)', 33, 0, 100, 1),
     ('SquadSpawn', 'Teamwork', 'Squad spawns: % that deploy beside a squadmate (Arizona only)', 45, 0, 100, 5),
     ('DefenderSight', 'Teamwork', 'Rush: how far defenders see, in % (Arizona only)', 80, 30, 150, 5),
@@ -235,7 +236,7 @@ def set_options(path, **values):
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
         if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle', 'HeadHunters', 'BodyArmor',
-                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit'):   # ours, so the author's file does not have them
+                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit', 'Magoo'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:

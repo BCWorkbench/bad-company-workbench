@@ -25,7 +25,7 @@ TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
 HEALTH = ('Normal', 'Jesus mode', 'God mode', 'Body armor')   # DICE's names (saved by number). Jesus: hits hurt but never kill; god: no
                                                               # damage; ours: half of every hit comes back (Arizona's BodyArmor)
-SIDES = ('The server decides', 'Attack', 'Defend')             # by the team's number
+SIDES = ('The server decides', 'Attack', 'Defend', 'Ask in the list')    # by the team's number; 3: two lines a map in the game's list
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
 EVERY, ALL_MAPS, ALL_NAM, ALL_NAPI = '*every', '*all', '*nam', '*napi'       # the rows whose map is picked in the game
@@ -755,7 +755,8 @@ class MatchWindow(object):
                                 log=lambda t: self.app.q.put(('log', t)), account=(player, self.pm['login']),
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
                                 health=HEALTH.index(self.health.get()) % 3, join=self.join.get() and not m.get('entries'),
-                                entries=m.get('entries'), rules=self.pm.get('rules'), side=SIDES.index(self.side.get()),
+                                entries=lobby.with_side(m.get('entries'), SIDES.index(self.side.get())), rules=self.pm.get('rules'),
+                                side=SIDES.index(self.side.get()) % 3,
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
                                          'versus': side if versus and not learn else 0,

@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona21)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona22)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -86,6 +86,9 @@ What we changed
   ClanTag= is the human's, if his account has none.
 - SquadMates=1: the same two bots beside Claude in the human's squad ("squad:"). EnemyAmmoLimit=1: his enemies count their
   rockets and grenades when unlimited ammo is on. RespawnDelay is 10.
+- Magoo=1: a bot in the human's squad who plays his recorded runs (<map>.runs) and tank posts ("magoo:"). Claude follows him while
+  the human is dead or idle.
+- Armour is not left between two stages of Rush. Saved roads that end no nearer to the goal are not taken.
 - Small changes so that it builds with MinGW.
 
 Files here

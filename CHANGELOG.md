@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.45.0
+- **A bot that plays like you** (MrMagoo's idea; Arizona, so the GitHub download): switch "A bot that plays like you" on in the Bot Tuner, and Mr. Magoo takes John Hargelid's place in your squad. He starts in a tank, drives to your tank posts, takes the ways you took to a crate (every run on which you arm one is remembered) and arms it himself. While you are dead or stand still for 40 seconds, Claude follows him, so you can watch the squad.
+- **Tanks stay crewed between two bases**: for the 40 seconds in which the next base opens, every bot got out of his tank.
+- **Drawn roads only when they lead there**: tanks drove short pieces of saved roads to and fro behind Harvest Day's first base. In our tests they now reach the post across the river without a detour.
+- **Tanks at a post find more to shoot at**: any wall of the base, not only those next to the crate. A post with nothing in view is left alone for 90 seconds.
+- **The game's server list is short again**: one line for each Rush map. "Your side in Rush" under Advanced goes for the list too, and "Ask in the list" brings back the two lines (attack) and (defend).
+- The log's "squad:" lines say what a driver is doing.
+
 ## 0.44.0
 - **Harvest Day: bots play every base now** (Arizona, so the GitHub download): once the first base had fallen, both teams went for the LAST one. The game leaves two switches on there that look like an armed crate, and nobody gets into a tank for an armed crate. In MrMagoo's match no bot drove one for ten minutes. Now they follow stage by stage and take the tanks at the new base.
 - **Tank posts** (MrMagoo's idea): tanks drive to a good firing position and shell the base from there. Harvest Day comes with his six, across the river and along both sides. Bots learn new ones on any Rush map from you: stand still in a tank for 20 seconds with a crate 40 to 200 meters away.
