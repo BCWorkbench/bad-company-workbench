@@ -16,6 +16,20 @@ HIGH = 54
 LIGHTS = ('#ff5a4d', '#ffd166', '#5ad17a', '#5ab0ff', '#ff8ad8')
 DARK = {'#ff5a4d': '#6e2a28', '#ffd166': '#6d5b33', '#5ad17a': '#2b5a3c', '#5ab0ff': '#2b4a6d', '#ff8ad8': '#6d3f5f'}
 GIFTS = (
+    'Inside: a pair of keys to a T-90. Mr. Magoo, the bot, says the left road is the good one.',
+    'Inside: a hill. MrMagoo camped on it for three minutes, and now 15 bots know the way.',
+    'Inside: a back door. It leads round the edge of the map and comes out behind the crate.',
+    'Inside: two switches from the last base of Harvest Day. They fooled 30 bots for weeks.',
+    'Inside: a clan tag that is not "Invalid". Type yours under Private Match, Advanced.',
+    'Inside: a parking spot across the river, with a view of two crates.',
+    'Inside: a quad with a note: "For the sniper. Be there before breakfast."',
+    'Inside: an engineer. He rides in your tank and gets out when it smokes.',
+    'Inside: a machine gun, slightly used. The defenders finally found out that it shoots.',
+    'Inside: a bench for the second wave. They wait until the tank is in place.',
+    'Inside: a steering wheel. Mr. Magoo and Claude each waited four minutes for the other to take it.',
+    'Inside: a squad spawn. The bus from the base was late anyway.',
+    'Inside: a receipt. Harvest Day, first base, both crates, paid by bots alone in seven minutes.',
+    'Inside: a pair of socks for Paige Turret. She armed a crate on her first day in your squad.',
     'Inside: a dog tag cleaner. Santa Claus plays on the other team these days. Knife him, and his tag is yours.',
     "Inside: a map of Las Montanas. Our bots met DICE's own AI soldiers there: 69 kills to 20 for ours.",
     'Inside: a very small Claude. Look at a flag in a match and press the spot key: he goes there.',

@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona22)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona23)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -89,6 +89,10 @@ What we changed
 - Magoo=1: a bot in the human's squad who plays his recorded runs (<map>.runs) and tank posts ("magoo:"). Claude follows him while
   the human is dead or idle.
 - Armour is not left between two stages of Rush. Saved roads that end no nearer to the goal are not taken.
+- Rush: flanks from 90 m, a back door ("back door"), a second wave, camps (<map>.camps, "x y z : x,z ..."), at most two men in hiding
+  and one tank at a post, so that enough of them storm. areas.txt in PhoenixNavcache holds the combat zones.
+- Rush, defence: up to three guns manned ("guns:"), tanks 35 to 85 m in front of the crate.
+- Attack tanks that stand still say why ("standing:").
 - Small changes so that it builds with MinGW.
 
 Files here

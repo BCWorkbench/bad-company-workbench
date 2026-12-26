@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.46.0
+Almost all of this comes from MrMagoo's notes while he played (Arizona, so the GitHub download). In our last test on Harvest Day the attacking bots blew up both crates of the first base without a human, in seven minutes.
+
+- **Attackers come from more sides**: nobody runs up the middle in a base's first minute, and flanks are used on short distances too (at Harvest Day's last base everybody came through one gap). Some take **the back door**, along the edge of the combat zone and in behind the crate, more of them the longer a base holds.
+- **A second wave**: one group waits up to 50 seconds for a tank in position or a hidden sniper, and deploys then.
+- **Your camp is their spawn point**: stay 45 seconds on foot in one place 40 to 170 meters from a crate, and the bots remember it and the way you took. Snipers go there, shoot from there, and their squad deploys there. MrMagoo's hill on Harvest Day is included. At the start the quads are for the snipers.
+- **Safe squad spawns first**: attackers always deploy with a squadmate who has no enemy near him and saves them 90 meters.
+- **Defenders use the machine guns and rocket launchers** near their crates, up to three men, and **their tanks stand in front of the crate**, not beside it.
+- **Tanks think again**: 25 seconds of shelling without a kill, and they move. A tank that stands for no reason forgets its plan after 40 seconds; its driver leaves it after 80.
+- **The second man takes the tank**: when two attackers are at a base, one takes an empty tank nearby to cover the other. Only tanks are stolen, no quads.
+- **Engineers ride along** in a tank and get out to repair it. Riders jump off a quad as soon as they see an enemy.
+- **Mr. Magoo always drives**: he could end up on the gun with Claude at the wheel, each waiting for the other. He also gets in faster.
+- **New presents** in the snow.
+
 ## 0.45.0
 - **A bot that plays like you** (MrMagoo's idea; Arizona, so the GitHub download): switch "A bot that plays like you" on in the Bot Tuner, and Mr. Magoo takes John Hargelid's place in your squad. He starts in a tank, drives to your tank posts, takes the ways you took to a crate (every run on which you arm one is remembered) and arms it himself. While you are dead or stand still for 40 seconds, Claude follows him, so you can watch the squad.
 - **Tanks stay crewed between two bases**: for the 40 seconds in which the next base opens, every bot got out of his tank.
