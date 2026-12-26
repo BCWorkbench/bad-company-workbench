@@ -9,6 +9,7 @@ into the running server; no game file is changed.
 import base64
 import calendar
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -27,8 +28,12 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '61f5961c6782f7c7672988cbae8c522c7f163c7e724521c12125e191064a2802'
+ARIZONA_SHA256 = 'b5ae38d69a2b99323a37a5378a016490c9307dd66422c72fb6b081dc71f5e57b'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
+ARIZONA_NUMBER = 25                                             # the Arizona that comes with this Workbench
+# Newer Arizonas between two Workbench versions: public.json (for everybody) and test.json, each {number, sha256 of the dll,
+# zip, needs (Workbench version), what}. They come from Workbench's own page, like its updates
+BOTS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/bots/'
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'
 MAPS_SHA256 = '34af60a1fd0bff263d2557c040d2a353aa8fbef4a5d5b43ff5fbe6a8f6d4f286'
@@ -56,6 +61,7 @@ TUNE = (
     ('GuardEvery', 'Teamwork', 'Guards on flags they hold', 0, ((-1, 'None'), (0, 'As needed'), (4, '1 in 4 bots'), (2, 'Half the team'))),
     ('Revive', 'Teamwork', 'Medics revive you', 1, 0, 1, 1),
     ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 10, 1, 30, 1),
+    ('CrateSplash', 'Teamwork', 'Rush: blasts hurt M-COMs, in % (Arizona only)', 35, 0, 100, 5),
     ('FrozenRespawn', 'Teamwork', 'Seconds until a stuck bot is sent back', 30, 10, 120, 5),
     ('BotChat', 'Teamwork', 'Chat', 1, ((0, 'Off'), (1, 'Callouts and thanks'), (2, 'Banter too'))),
     ('Vehicles', 'Vehicles', 'Tanks and cars', 2, ((0, 'Never'), (1, 'Passengers only'), (2, 'Drive too'))),
@@ -92,7 +98,7 @@ def folder(tools_dir):
 
 def problem(path):
     """None if Phoenix in this folder is complete and unchanged, else what is wrong."""
-    for n, known in ((ATTACH, (ATTACH_SHA256,)), (DLL, (ORIGINAL_SHA256, ARIZONA_SHA256))):
+    for n, known in ((ATTACH, (ATTACH_SHA256,)), (DLL, (ORIGINAL_SHA256, ARIZONA_SHA256, arizona(path)['sha256']))):
         p = os.path.join(path, 'bin', n)
         if not os.path.isfile(p):
             return '%s is missing (an antivirus may have removed it).' % n
@@ -119,6 +125,73 @@ def has_arizona():
     return os.path.isfile(os.path.join(ARIZONA, 'PhoenixBC2.zip'))
 
 
+def _bots(data):
+    """A bots .json as a dict, or None if something in it is not what it should be."""
+    try:
+        d = json.loads(data.decode('utf-8'))
+        good = (isinstance(d['number'], int) and re.match(r'^[0-9a-f]{64}$', d['sha256']) and re.match(r'^arizona[0-9]{1,4}\.zip$', d['zip'])
+                and re.match(r'^[0-9.]{1,12}$', d['needs']))
+        return {'number': d['number'], 'sha256': d['sha256'], 'zip': d['zip'], 'needs': d['needs'],
+                'what': [str(x)[:300] for x in d.get('what', [])][:12]} if good else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def arizona(path):
+    """The Arizona to play with: {number, sha256, file}. The one that came with Workbench, or a newer one from get_bots."""
+    best = {'number': ARIZONA_NUMBER, 'sha256': ARIZONA_SHA256, 'file': os.path.join(ARIZONA, 'PhoenixBC2.zip')}
+    try:
+        with open(os.path.join(path, 'arizona', 'bots.json'), 'rb') as fh:
+            d = _bots(fh.read(65536))
+    except (IOError, OSError):
+        return best
+    got = os.path.join(path, 'arizona', d['zip']) if d else ''
+    return {'number': d['number'], 'sha256': d['sha256'], 'file': got} if d and d['number'] > ARIZONA_NUMBER and os.path.isfile(got) else best
+
+
+def find_bots(path, download, test=False):
+    """The newest Arizona on Workbench's page if it is newer than the one here, else None. test: look at the test ones too."""
+    tmp, best = os.path.join(path, 'arizona', 'look.tmp'), None
+    if not os.path.isdir(os.path.dirname(tmp)):
+        os.makedirs(os.path.dirname(tmp))
+    for name in ('public.json', 'test.json')[:2 if test else 1]:
+        try:
+            download(BOTS_URL + name, tmp)
+            with open(tmp, 'rb') as fh:
+                d = _bots(fh.read(65536))
+        finally:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        if d and d['number'] > (best or arizona(path))['number']:
+            best = d
+    return best
+
+
+def get_bots(path, d, download, progress=None):
+    """Downloads an Arizona found by find_bots, checks it and keeps it for the next match."""
+    home = os.path.join(path, 'arizona')
+    tmp = os.path.join(home, 'new.tmp')
+    try:
+        download(BOTS_URL + d['zip'], tmp, progress)
+        try:
+            with zipfile.ZipFile(tmp) as z:
+                data = z.read(DLL)
+        except (KeyError, zipfile.BadZipfile) as ex:
+            raise PhoenixError('The new bots did not arrive whole: %s' % ex)
+        if hashlib.sha256(data).hexdigest() != d['sha256']:
+            raise PhoenixError('The new bots are not the ones Workbench\'s page describes, so they are not used. Try again in some minutes.')
+        old = [n for n in os.listdir(home) if n.endswith('.zip')]
+        shutil.move(tmp, os.path.join(home, d['zip']))
+        with open(os.path.join(home, 'bots.json'), 'wb') as fh:
+            fh.write(json.dumps(d).encode('utf-8'))
+        for n in old:
+            if n != d['zip']:
+                os.remove(os.path.join(home, n))
+    finally:
+        if os.path.isfile(tmp):
+            os.remove(tmp)
+
+
 def choose(path, original=False):
     """Puts Arizona's or the author's PhoenixBC2.dll in place. The original is kept in bin\\original."""
     dll, kept = os.path.join(path, 'bin', DLL), os.path.join(path, 'bin', 'original', DLL)
@@ -127,7 +200,16 @@ def choose(path, original=False):
         if not os.path.isdir(os.path.dirname(kept)):
             os.makedirs(os.path.dirname(kept))
         shutil.copyfile(dll, kept)
-    want = ORIGINAL_SHA256 if original else ARIZONA_SHA256
+    az = arizona(path)
+    if az['number'] != ARIZONA_NUMBER and not original:         # downloaded bots that got damaged: back to the ones Workbench brought
+        try:
+            with zipfile.ZipFile(az['file']) as z:
+                if hashlib.sha256(z.read(DLL)).hexdigest() != az['sha256']:
+                    raise KeyError(DLL)
+        except (IOError, OSError, KeyError, zipfile.BadZipfile):
+            os.remove(az['file'])
+            az = arizona(path)
+    want = ORIGINAL_SHA256 if original else az['sha256']
     if now == want:
         return
     try:
@@ -135,7 +217,7 @@ def choose(path, original=False):
             with open(kept, 'rb') as fh:
                 data = fh.read()
         else:
-            with zipfile.ZipFile(os.path.join(ARIZONA, 'PhoenixBC2.zip')) as z:
+            with zipfile.ZipFile(az['file']) as z:
                 data = z.read(DLL)
     except (IOError, OSError, KeyError, zipfile.BadZipfile) as ex:
         raise PhoenixError('The bots\' program file could not be read: %s' % ex)
@@ -241,7 +323,7 @@ def set_options(path, **values):
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
         if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle', 'HeadHunters', 'BodyArmor',
-                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit', 'Magoo'):   # ours, so the author's file does not have them
+                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit', 'Magoo', 'CrateSplash'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:

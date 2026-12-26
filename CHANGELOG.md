@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.48.0
+Crates can now be shot down, and the bots get their own updates (the bot parts are in Arizona, so the GitHub download).
+
+- **Blasts hurt M-COMs** (MrMagoo's idea): the game's damage table has a zero there. Rockets, grenades, mortars, tank shells and C4 now count like on a player: more the closer they land, a third behind a wall, nothing from the crate's own side. It is 35% of what a player would take; the Bot Tuner has it from 0 (as in the original game) to 100.
+- **Finishing a crate** (MrMagoo's idea): when the attackers run out of tickets, or a crate has little health left, bots with rockets and tanks fire at it from farther away.
+- **No shots wasted** on steel containers, concrete and stone, which nothing breaks.
+- **New bots without a new Workbench** (MrMagoo's idea): "Bots..." on the Multiplayer window gets a newer Arizona by itself. The button says "New Bots!" when there is one. Test versions are there too if you tick the box.
+- **A crash fixed**: in rare cases the bots read a wrong address and the server closed.
+
 ## 0.47.0
 This one is about crates, tanks and the first half minute (the bot parts are in Arizona, so the GitHub download).
 

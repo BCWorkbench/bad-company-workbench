@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona24)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona25)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -95,6 +95,8 @@ What we changed
 - Attack tanks that stand still say why ("standing:").
 - Arizona 24: one common wall target for rockets and tanks, the health of the M-COMs in the log, mortars only on defenders in the open,
   quads, cars and tanks start in that order, phoenix.ini is read again when it changes during a match.
+- Arizona 25: blasts hurt M-COMs (CrateSplash in phoenix.ini, in %), attackers fire at a crate from farther when it is nearly gone or
+  their tickets are, walls no shell can break are left alone, a wrong address in the program's own stack no longer ends the server.
 - Small changes so that it builds with MinGW.
 
 Files here

@@ -84,6 +84,10 @@ class MatchWindow(object):
         if phoenix.has_arizona():
             ttk.Button(bottom, text='Dog Tags...', command=lambda: TagsWindow(self)).pack(side='left')
             ttk.Button(bottom, text='Bot Paths...', command=self.paths).pack(side='left', padx=(6, 0))
+            self.btn_bots = ttk.Button(bottom, text='Bots...', command=lambda: BotsWindow(self))
+            self.btn_bots.pack(side='left', padx=(6, 0))
+            if self.app.settings.get('check_updates', True):
+                self.look_for_bots()
         ttk.Label(f, textvariable=self.status, wraplength=680, justify='left').pack(side='bottom', anchor='w', pady=(6, 0))
         main = ttk.Frame(f)                                   # the maps on the left, Advanced beside them, from top to bottom
         main.pack(fill='both', expand=True)
@@ -831,6 +835,30 @@ class MatchWindow(object):
         self.status.set('Getting the bots...')
         self.app._run('Downloading Project Phoenix...', work, done)
 
+    def look_for_bots(self):
+        """Once, when the window opens: are there newer bots? Says so on the button, nothing else."""
+        path, box = phoenix.folder(self.tools), []
+        if not phoenix.installed(self.tools):
+            return
+
+        def work():
+            try:
+                box.append(phoenix.find_bots(path, updater.download, self.pm.get('test_bots', False)))
+            except Exception:
+                box.append(None)
+
+        def done():
+            if not self.d.winfo_exists():
+                return
+            if not box:
+                self.d.after(400, done)
+            elif box[0]:
+                self.btn_bots.configure(text='New Bots!')
+        t = threading.Thread(target=work)
+        t.daemon = True
+        t.start()
+        self.d.after(400, done)
+
     def get_maps(self):
         self.maps_tried = self.fetching = True
         path = phoenix.folder(self.tools)
@@ -1504,6 +1532,101 @@ class TagsWindow(object):
         self.tv.delete(*self.tv.get_children())
         for name, you, they, when in table:
             self.tv.insert('', 'end', text=name, values=(you, they, when))
+
+
+class BotsWindow(object):
+    """New bots (Arizona) without a new Workbench."""
+
+    def __init__(self, mw):
+        self.mw, self.path, self.new = mw, phoenix.folder(mw.tools), None
+        old = getattr(mw, 'bots_window', None)
+        if old and old.d.winfo_exists():
+            old.d.lift()
+            return
+        mw.bots_window = self
+        self.d = d = tk.Toplevel(mw.d)
+        d.title('Update Bots - Private Match')
+        d.transient(mw.d)
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill='both', expand=True)
+        self.head, self.text = tk.StringVar(), tk.StringVar()
+        ttk.Label(f, textvariable=self.head, font=('Segoe UI', 11, 'bold')).pack(anchor='w')
+        ttk.Label(f, textvariable=self.text, wraplength=460, justify='left').pack(anchor='w', pady=(6, 10))
+        self.test = tk.BooleanVar(value=mw.pm.get('test_bots', False))
+        ttk.Checkbutton(f, text='Test versions too (the newest work, hardly tried)', variable=self.test, command=self.look).pack(anchor='w')
+        r = ttk.Frame(f, padding=(0, 10, 0, 0))
+        r.pack(fill='x')
+        ttk.Button(r, text='Close', command=d.destroy).pack(side='right')
+        self.btn = ttk.Button(r, text='Get Them', command=self.get)
+        self.btn.pack(side='right', padx=(0, 6))
+        self.look()
+
+    def look(self):
+        self.mw.pm['test_bots'] = bool(self.test.get())
+        self.mw.app._save_settings()
+        self.btn.state(['disabled'])
+        self.head.set('You have Arizona %d' % phoenix.arizona(self.path)['number'])
+        if not phoenix.installed(self.mw.tools):
+            self.text.set('The bots are not here yet. They come when you press Play the first time.')
+            return
+        self.text.set('Looking for newer ones...')
+        box, test = [], bool(self.test.get())
+
+        def work():
+            try:
+                box.append(phoenix.find_bots(self.path, updater.download, test))
+            except Exception as ex:
+                box.append(ex)
+
+        def done():
+            if not self.d.winfo_exists() or test != bool(self.test.get()):
+                return
+            if not box:
+                self.d.after(200, done)
+                return
+            new = box[0]
+            if isinstance(new, Exception):
+                self.text.set('Could not look for newer ones: %s' % new)
+            elif not new:
+                self.text.set('These are the newest bots.')
+            elif updater.is_newer(new['needs'], self.mw.app.VERSION):
+                self.text.set('Arizona %d is there, but it needs Bad Company Workbench %s. Update Workbench first.' % (new['number'], new['needs']))
+            else:
+                self.new = new
+                self.head.set('Arizona %d is ready (you have %d)' % (new['number'], phoenix.arizona(self.path)['number']))
+                self.text.set('\n'.join('- ' + x for x in new['what']) or 'Newer bots.')
+                self.btn.state(['!disabled'])
+        t = threading.Thread(target=work)
+        t.daemon = True
+        t.start()
+        self.d.after(200, done)
+
+    def get(self):
+        new, app = self.new, self.mw.app
+        self.btn.state(['disabled'])
+
+        def work():
+            try:
+                phoenix.get_bots(self.path, new, updater.download, lambda g, t: app._progress(g, t))
+            except Exception as ex:
+                return ex
+
+        def done(res):
+            app.status_var.set('Ready')
+            if isinstance(res, Exception):
+                app.log('The new bots did not come: %s' % res)
+                if self.d.winfo_exists():
+                    self.text.set('That did not work: %s' % res)
+                    self.btn.state(['!disabled'])
+                return
+            app.log('The bots are now Arizona %d.' % new['number'])
+            if self.mw.d.winfo_exists():
+                self.mw.btn_bots.configure(text='Bots...')
+                self.mw.status.set('The bots are now Arizona %d%s.' % (new['number'], ', from the next match on' if self.mw.match else ''))
+            if self.d.winfo_exists():
+                self.d.destroy()
+        app._run('Getting the new bots...', work, done)
 
 
 class TunerWindow(object):

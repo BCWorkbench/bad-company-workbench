@@ -1,0 +1,10 @@
+{
+ "number": 25,
+ "sha256": "b5ae38d69a2b99323a37a5378a016490c9307dd66422c72fb6b081dc71f5e57b",
+ "zip": "arizona25.zip",
+ "needs": "0.48.0",
+ "what": [
+  "Blasts hurt M-COMs",
+  "Rockets and tanks finish a crate from farther away"
+ ]
+}
