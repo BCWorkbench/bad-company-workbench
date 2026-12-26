@@ -27,7 +27,7 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '967ceda0ad8c229770c42eccbd49034e71de9cb2a1cf3fad9577739f880c1519'
+ARIZONA_SHA256 = '7b86d16a8dfdbccfe5a36ead16a354aeb0b3884ebcb9ffeff9f537d9f515666e'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
 # What the bots know about all 61 maps (see arizona_maps.txt in it; same license as Phoenix)
 MAPS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/arizona_maps_2.zip'
@@ -54,7 +54,7 @@ TUNE = (
     ('DefenderSight', 'Teamwork', 'Rush: how far defenders see, in % (Arizona only)', 80, 30, 150, 5),
     ('GuardEvery', 'Teamwork', 'Guards on flags they hold', 0, ((-1, 'None'), (0, 'As needed'), (4, '1 in 4 bots'), (2, 'Half the team'))),
     ('Revive', 'Teamwork', 'Medics revive you', 1, 0, 1, 1),
-    ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 6, 1, 30, 1),
+    ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 10, 1, 30, 1),
     ('FrozenRespawn', 'Teamwork', 'Seconds until a stuck bot is sent back', 30, 10, 120, 5),
     ('BotChat', 'Teamwork', 'Chat', 1, ((0, 'Off'), (1, 'Callouts and thanks'), (2, 'Banter too'))),
     ('Vehicles', 'Vehicles', 'Tanks and cars', 2, ((0, 'Never'), (1, 'Passengers only'), (2, 'Drive too'))),
@@ -63,8 +63,8 @@ TUNE = (
     ('Boats', 'Vehicles', 'Drive boats', 1, 0, 1, 1),
 )
 PRESETS = (('Usual', {}),
-           ('Easygoing', {'AimError': 2.0, 'BotDamage': 0.8, 'RespawnDelay': 12}),
-           ('Tough', {'AimError': 0.6, 'BotDamage': 1.5, 'RespawnDelay': 3}),
+           ('Easygoing', {'AimError': 2.0, 'BotDamage': 0.8, 'RespawnDelay': 14}),
+           ('Tough', {'AimError': 0.6, 'BotDamage': 1.5, 'RespawnDelay': 6}),
            ('Tank battle', {'TankBattle': 1, 'RespawnDelay': 3, 'OpeningRush': 0}),
            ('On foot', {'Vehicles': 0, 'Helicopters': 0, 'Boats': 0}),
            ('Last stand', {'GuardEvery': 2, 'RespawnDelay': 3, 'OpeningRush': 0}))
@@ -235,7 +235,7 @@ def set_options(path, **values):
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
         if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle', 'HeadHunters', 'BodyArmor',
-                           'SquadSpawn', 'DefenderSight'):   # ours, so the author's file does not have them
+                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:

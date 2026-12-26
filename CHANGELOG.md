@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.44.0
+- **Harvest Day: bots play every base now** (Arizona, so the GitHub download): once the first base had fallen, both teams went for the LAST one. The game leaves two switches on there that look like an armed crate, and nobody gets into a tank for an armed crate. In MrMagoo's match no bot drove one for ten minutes. Now they follow stage by stage and take the tanks at the new base.
+- **Tank posts** (MrMagoo's idea): tanks drive to a good firing position and shell the base from there. Harvest Day comes with his six, across the river and along both sides. Bots learn new ones on any Rush map from you: stand still in a tank for 20 seconds with a crate 40 to 200 meters away.
+- **Real clan tags** (MrMagoo's idea): [DICE], [MEDIC] and the others stand before the name, where the game puts clan tags. Yours said "Invalid"; type your own under Advanced, or leave it empty.
+- **Two regular squadmates**: John Hargelid (engineer) and Paige Turret (assault) are always in your squad, beside Claude. The log notes every ten seconds where the three are and what they do.
+- **Unlimited ammo is for your side**: enemy bots carry five rockets or 40 mm grenades and two hand grenades, and get one more every 40 seconds. Before, they had no end of them too.
+- **Bots come back after 10 to 12 seconds**, not 6 to 8 (Bot Tuner, "Seconds until they come back"). If you changed that setting, yours stays.
+- **The right map for the mode**: Harvest Day as Conquest with the mode set to Rush started some other map, because Rush is a map file of its own. Workbench picks that one now.
+- "Go straight into the match" is gone: the game's launch option for it did nothing.
+
 ## 0.43.0
 - **Attack or defend: you choose** (MrMagoo's idea): in the game's own server list, every Rush map now has two lines, "(attack)" and "(defend)". Pick one, and the server puts you on that side when you come in, and again when a new round starts. In between you can still change sides in the game. For a single map, the choice is in Private Match under Advanced: "Your side in Rush". Maps with their own bots have one line as before.
 

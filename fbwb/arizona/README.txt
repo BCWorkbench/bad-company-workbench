@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona20)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona21)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -79,6 +79,13 @@ What we changed
 - Chest-high fences are cut, not jumped. Cells cut from the drive map come back after 90 s, up to twice.
 - Rush: the attacker nearest to a crate (18 m) takes it, whichever crate he was sent to, and does not stop to fight; the others cover
   him ("goes for" in the log). After 9 seconds without getting nearer it is somebody else's turn.
+- An M-COM is in play once its arm interaction has been on. Harvest Day has the defuse interactions of its last base on from the
+  start; they passed for armed M-COMs of the next stage.
+- Tank posts ("tank posts:"): <map>.guns, x y z a line, learned from a human who sits still in a tank near an enemy crate.
+- ClanTags=1: the tag goes into the game's clan tag (ServerPlayer +0xC1C, set by 0x62D250) and no longer into the name.
+  ClanTag= is the human's, if his account has none.
+- SquadMates=1: the same two bots beside Claude in the human's squad ("squad:"). EnemyAmmoLimit=1: his enemies count their
+  rockets and grenades when unlimited ammo is on. RespawnDelay is 10.
 - Small changes so that it builds with MinGW.
 
 Files here

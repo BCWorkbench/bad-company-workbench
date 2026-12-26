@@ -1134,7 +1134,8 @@ class Match(object):
         if not self.phoenix.get('original'):                  # his own file has no such setting
             px.set_options(self.phoenix['dir'], Versus=self.phoenix.get('versus') or 0,
                            Santa=int(bool(self.phoenix.get('santa'))),
-                           BodyArmor=int(self.phoenix.get('armor') or 0))
+                           BodyArmor=int(self.phoenix.get('armor') or 0),
+                           ClanTag=re.sub(r'[^!-Z^-~]', '', self.phoenix.get('clan') or '')[:8], EnemyAmmoLimit=int(bool(self.ammo)))
             for d in self._dirs():
                 try:
                     px.give_paths(d)

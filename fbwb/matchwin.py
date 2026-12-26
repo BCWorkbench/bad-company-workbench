@@ -213,9 +213,9 @@ class MatchWindow(object):
         self.ammo = tk.BooleanVar(value=pm.get('ammo', False))
         self.instant = tk.BooleanVar(value=pm.get('instant', False))
         self.mods_on = tk.BooleanVar(value=pm.get('mods_count', True))
-        self.join = tk.BooleanVar(value=pm.get('join', False))
-        ticks(g, 3, ('Unlimited ammo', self.ammo), ('Instant respawn', self.instant))
-        ticks(g, 4, ('My mods count in matches', self.mods_on), ('Go straight into the match (single maps)', self.join))
+        self.join = tk.BooleanVar(value=False)
+        ticks(g, 3, ('Unlimited ammo' + (' for your side' if phoenix.has_arizona() else ''), self.ammo), ('Instant respawn', self.instant))
+        ticks(g, 4, ('My mods count in matches', self.mods_on))    # (self.join: the game's launch option for it does nothing)
 
         # what it runs on
         g = group('Server')
@@ -248,6 +248,10 @@ class MatchWindow(object):
         r.grid(row=3, column=1, columnspan=2, sticky='w', pady=3)
         ttk.Entry(r, textvariable=self.password, width=17).pack(side='left')
         ttk.Label(r, text='for this PC only', style='Hint.TLabel').pack(side='left', padx=(8, 0))
+        self.clan = tk.StringVar(value=pm.get('clan', ''))
+        if phoenix.has_arizona():                             # shown before the name on the scoreboard
+            ttk.Entry(r, textvariable=self.clan, width=9).pack(side='right')
+            ttk.Label(r, text='Clan tag:').pack(side='right', padx=(12, 4))
         self.autoclose = tk.BooleanVar(value=pm.get('autoclose', True))
         ticks(g, 4, ('Close the server and emulator when I quit', self.autoclose, self.keep_ticks))
         self.sendlogs = tk.BooleanVar(value=bool(pm.get('sendlogs', False) and research.find_gh()))
@@ -654,6 +658,14 @@ class MatchWindow(object):
         if not c or self.match or self.fetching:              # fetching: it starts by itself in a moment
             return
         s, m = c
+        want = self.mode.get()
+        if want and want != m['mode'] and not m.get('entries'):
+            # another mode is another map file (Harvest Day: ..._cq and ..._gr): the server takes any other map for one that does not go together
+            other = [x for x in s['maps'] if x['mode'] == want and x['name'] == m['name'] and x['bots'] == m['bots']]
+            if not other:
+                self.tell('%s has no %s on this server. Choose another mode under Advanced.' % (m['name'], want.title()))
+                return
+            m = dict(m, level=other[0]['level'], mode=want, client=other[0]['client'], start=None)
         if not m['client'] and not self.learn_only:
             self.tell("Your game does not have this map, so it could not join. It comes with Napisal's "
                       "ModPack v5 (Advanced, Napisal's Maps).")
@@ -726,7 +738,7 @@ class MatchWindow(object):
         self.pm.setdefault('programs', {})[s['dir']] = program
         versus = self.px_who.get() == WHO[2]                  # the two sides change every match: some maps favor one
         side = 3 - self.pm.get('versus_side', 2) if versus and use_px and not learn else self.pm.get('versus_side', 2)
-        self.pm.update({'player': player, 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
+        self.pm.update({'player': player, 'clan': self.clan.get().strip()[:8], 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
                         'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
                         'phoenix_difficulty': diff, 'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
                         'phoenix_versus': versus, 'versus_side': side,
@@ -748,7 +760,7 @@ class MatchWindow(object):
                                          'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
                                          'versus': side if versus and not learn else 0,
                                          'santa': holiday.on(self.app.settings), 'armor': 50 if self.health.get() == HEALTH[3] else 0,
-                                         'tune': self.pm.get('tune')} if use_px else None)
+                                         'clan': self.pm.get('clan'), 'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
         try:
