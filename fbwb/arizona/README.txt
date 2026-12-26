@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona23)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona24)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -93,6 +93,8 @@ What we changed
   and one tank at a post, so that enough of them storm. areas.txt in PhoenixNavcache holds the combat zones.
 - Rush, defence: up to three guns manned ("guns:"), tanks 35 to 85 m in front of the crate.
 - Attack tanks that stand still say why ("standing:").
+- Arizona 24: one common wall target for rockets and tanks, the health of the M-COMs in the log, mortars only on defenders in the open,
+  quads, cars and tanks start in that order, phoenix.ini is read again when it changes during a match.
 - Small changes so that it builds with MinGW.
 
 Files here

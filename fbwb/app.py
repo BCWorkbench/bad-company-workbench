@@ -15,6 +15,7 @@ import traceback
 import zlib
 import zipfile
 import shutil
+import tempfile
 
 try:  # Python 3
     import tkinter as tk
@@ -59,7 +60,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.46.0'
+VERSION = '0.47.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -359,6 +360,7 @@ class App(object):
         self.left_tabs = left
         bf = ttk.Frame(left)
         left.add(bf, text='Game Files')
+        self._files_tab = bf
         ebar = ttk.Frame(bf)
         ebar.pack(fill='x', pady=(2, 2))
         self.easy_var = tk.BooleanVar(value=bool(self.settings.get('easy_names', False)))
@@ -396,7 +398,7 @@ class App(object):
         ttk.Button(rbar, text='Save List...', command=self.save_results).pack(side='left', pady=(4, 0))
         ttk.Button(rbar, text='Copy List', command=self.copy_results).pack(side='left', padx=(4, 0), pady=(4, 0))
         # the Search tab only shows while there are results (Find files, top right); Close hides it again
-        ttk.Button(rbar, text=u'Close Results \u2715', command=lambda: (self.left_tabs.select(0),
+        ttk.Button(rbar, text=u'Close Results \u2715', command=lambda: (self.left_tabs.select(self._files_tab),
                                                                         self.left_tabs.hide(sf))).pack(
             side='right', pady=(4, 0))
         self._search_frame = sf
@@ -452,6 +454,12 @@ class App(object):
         ttk.Button(mbar2, text='Create Mod Package...', command=self.create_mod_dialog).pack(side='left')
         ttk.Button(mbar2, text='Import from Mod Loader...', command=self.import_dialog).pack(side='left', padx=(4, 0))
         ttk.Button(mbar2, text='Export for Mod Loader...', command=self.export_modloader).pack(side='left', padx=(4, 0))
+        self.found_bar = ttk.Frame(mf)                        # a mod that waits in Downloads
+        self.found_text = tk.StringVar()
+        ttk.Label(self.found_bar, textvariable=self.found_text).pack(side='left')
+        ttk.Button(self.found_bar, text='Install It', command=self.install_found).pack(side='left', padx=(8, 0))
+        ttk.Button(self.found_bar, text='Not Now', command=self.skip_found).pack(side='left', padx=(4, 0))
+        self.found, self.found_after = None, mbar2
         mbox = self._scrolled_box(mf)
         self.mod_list = ttk.Treeview(mbox, columns=('on', 'upd', 'num', 'mv', 'name', 'version', 'author', 'archives', 'when'),
                                      show='tree headings', selectmode='extended')
@@ -518,6 +526,12 @@ class App(object):
         # Weapons, Vehicles, Assets, Campaign, Multiplayer, Unused
         self.extra = browse.ExtraTabs(self, left, (detect_game, game_label, settings_dir, human_size))
         left.hide(self._search_frame)
+        # the ones used most come first: mods, then multiplayer
+        for t in left.tabs():
+            if left.tab(t, 'text') == 'Multiplayer':
+                left.insert(0, t)
+        left.insert(0, mtop)
+        left.select(mtop)
 
         # right: details + actions + preview
         right = ttk.Frame(top)
@@ -2590,6 +2604,7 @@ class App(object):
 
     def _fill_mods(self):
         self.mod_list.delete(*self.mod_list.get_children())
+        self.root.after(1500, self.look_in_downloads)
         if not self.mods:
             return
         self._row_pkg = {}
@@ -2662,13 +2677,61 @@ class App(object):
                               (m.get('summary') or '') + '\n\nArchives changed:\n' +
                               '\n'.join('  ' + a for a in m['archives']))
 
+    def _mods_from(self):
+        """Where to look for mod packages: where the last one came from, but not the temp folder."""
+        d, down = self.settings.get('mod_dir') or '', os.path.join(os.path.expanduser('~'), 'Downloads')
+        temp = os.path.normcase(os.path.abspath(tempfile.gettempdir()))
+        if not os.path.isdir(d) or os.path.normcase(os.path.abspath(d)).startswith(temp):
+            d = down
+        return d if os.path.isdir(d) else None
+
+    def look_in_downloads(self):
+        """Offers a mod from the last two weeks that lies in Downloads and is not installed."""
+        d = os.path.join(os.path.expanduser('~'), 'Downloads')
+        self.found = None
+        if self.mods and os.path.isdir(d):
+            have = set((m.get('name') or '').lower() for m in self.mods.installed)
+            skip, new = self.settings.get('skipped_zips') or [], []
+            for n in os.listdir(d):
+                p = os.path.join(d, n)
+                try:
+                    if n.lower().endswith('.zip') and n not in skip and time.time() - os.path.getmtime(p) < 14 * 86400:
+                        new.append((os.path.getmtime(p), p))
+                except OSError:
+                    pass
+            for _t, p in sorted(new, reverse=True)[:25]:
+                try:
+                    with zipfile.ZipFile(p) as z:
+                        ini = sorted((x for x in z.namelist() if x.replace('\\', '/').split('/')[-1].lower() == 'modinfo.ini'), key=len)
+                        info = mods.read_modinfo(z.read(ini[0]).decode('utf-8', 'replace')) if ini else {}
+                except Exception:                             # not a zip, still downloading, or no mod
+                    continue
+                if info.get('name') and info['name'].lower() not in have:
+                    self.found = p
+                    self.found_text.set('In your Downloads: "%s"%s' % (info['name'], (' ' + info['version']) if info.get('version') else ''))
+                    break
+        if self.found:
+            self.found_bar.pack(fill='x', pady=(0, 4), after=self.found_after)
+        else:
+            self.found_bar.pack_forget()
+
+    def install_found(self):
+        if self.found:
+            self.install_mod(self.found)
+
+    def skip_found(self):
+        if self.found:
+            self.settings['skipped_zips'] = ((self.settings.get('skipped_zips') or []) + [os.path.basename(self.found)])[-40:]
+            self._save_settings()
+        self.look_in_downloads()
+
     def install_mod(self, path=None):
         if not self.mods:
             messagebox.showinfo(APP_NAME, 'Open the game folder first.')
             return
         if path is None:
             path = filedialog.askopenfilename(title='Choose a mod package (.zip)',
-                                              initialdir=self.settings.get('mod_dir') or None,
+                                              initialdir=self._mods_from(),
                                               filetypes=[('Mod package', '*.zip'), ('All files', '*.*')])
         if not path:
             return

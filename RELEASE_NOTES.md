@@ -1,5 +1,14 @@
-## Bad Company Workbench 0.46.0
+## Bad Company Workbench 0.47.0
 
+This one is about crates, tanks and the first half minute (the bot parts are in Arizona, so the GitHub download).
+
+- **What hurts an M-COM, measured**: no rocket, grenade or mortar blast does, at any distance, only a direct hit, C4, or its building coming down. So rockets and tanks now all shoot at **the same piece of wall** until it is gone, then at the next one, and mortars are kept for defenders in the open.
+- **Fast ones first** (MrMagoo's idea): at the start of a round quads leave first, then cars, then tanks, so nobody blocks the tanks' way.
+- **The Bot Tuner works during a match**: Save, and the bots change within seconds.
+- **Mods and Multiplayer are the first two tabs**, and Workbench opens on Mods (MrMagoo's idea).
+- **Mods in your Downloads**: a downloaded mod that is not installed yet shows up in a bar on the Mods tab, with Install It. "Install Mod..." opens in Downloads.
+
+### Also in 0.46.0
 Almost all of this comes from MrMagoo's notes while he played (Arizona, so the GitHub download). In our last test on Harvest Day the attacking bots blew up both crates of the first base without a human, in seven minutes.
 
 - **Attackers come from more sides**: nobody runs up the middle in a base's first minute, and flanks are used on short distances too (at Harvest Day's last base everybody came through one gap). Some take **the back door**, along the edge of the combat zone and in behind the crate, more of them the longer a base holds.

@@ -1507,7 +1507,7 @@ class TagsWindow(object):
 
 
 class TunerWindow(object):
-    """The Bot Tuner: the bots' own settings (phoenix.TUNE), used from the next match on."""
+    """The Bot Tuner: the bots' own settings (phoenix.TUNE), used at once, also in a match."""
 
     def __init__(self, mw):
         self.mw = mw
@@ -1601,6 +1601,14 @@ class TunerWindow(object):
         usual, now = phoenix.tuning(None), self.values()
         self.mw.pm['tune'] = dict((k, v) for k, v in now.items() if v != usual[k])
         self.mw.app._save_settings()
-        self.mw.status.set('The bots are tuned. It counts from the next match on.' if self.mw.match else
+        match, live = self.mw.match, False
+        if match and getattr(match, 'with_phoenix', False) and not match.phoenix.get('original') and not match.phoenix.get('learn'):
+            try:                                              # Arizona reads the file again when it changes
+                phoenix.set_options(match.phoenix['dir'], **phoenix.tuning(self.mw.pm['tune']))
+                live = True
+            except (phoenix.PhoenixError, IOError, OSError):
+                pass
+        self.mw.status.set('The bots are tuned, also in the match that is running.' if live else
+                           'The bots are tuned. It counts from the next match on.' if self.mw.match else
                            'The bots are tuned.' if self.mw.pm['tune'] else 'The bots are back to their usual settings.')
         self.d.destroy()
