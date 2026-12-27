@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.49.0
+Tanks, boats, helicopters and mounted guns: almost all of this comes from MrMagoo's notes while he played Oasis (the bot parts are in Arizona 33, so the GitHub download).
+
+- **More time to attack** (MrMagoo's idea): attackers in Rush get 25 more tickets at every base. The Bot Tuner has the number; 0 is the game's own count.
+- **Mounted guns are no longer the end of every attack**: they made more than half of the defenders' kills in one of our tests. Snipers, mortars, rockets, tanks and boats go for them first, gunners aim less perfectly, and a badly hurt gunner leaves his gun for cover.
+- **Tanks hit, and tanks are used**: every T-90 fired 20 degrees beside its target. Gunners now watch where their shell lands and correct. An empty tank at a base gets the next free man, on both sides, and crews drive on to the next base.
+- **Boats** know how deep the water is: they follow the channel, slow down for bends, park near the crate, and their grenade gun shells it. They remember where they ran aground.
+- **Helicopters** attack instead of hovering at the edge of the map, go for anti-aircraft guns first, land when they are hurt, get repaired and take off again. They still do not live long.
+- **Engineers repair**, up close and on the side away from the enemy. Ask for repairs, a medic or ammo in the game's chat menu, and somebody close comes.
+- **Claude with rockets** (MrMagoo's idea): carry the tracer dart, and he comes as an engineer and fires at what you tag, crates too. He gets out to repair your tank when you stop.
+- **They learn from you**: places where you get kills or damage a crate are remembered, and bots use them.
+- **Houses come down on their crate**: rockets and tanks bring its building down. Hand grenades and reloaded rockets really get fired now.
+- **Choose your bots** (MrMagoo's idea): "Bots..." on the Multiplayer window lists the last versions of Arizona, and gets new ones by itself if you tick the box.
+- **The loading screen** has a tip or some news about the bots in its empty spot (MrMagoo's idea).
+- **Presents**: one of them goes off.
+
 ## 0.48.0
 Crates can now be shot down, and the bots get their own updates (the bot parts are in Arizona, so the GitHub download).
 

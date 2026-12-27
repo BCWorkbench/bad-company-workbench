@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona25)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona33)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -97,6 +97,33 @@ What we changed
   quads, cars and tanks start in that order, phoenix.ini is read again when it changes during a match.
 - Arizona 25: blasts hurt M-COMs (CrateSplash in phoenix.ini, in %), attackers fire at a crate from farther when it is nearly gone or
   their tickets are, walls no shell can break are left alone, a wrong address in the program's own stack no longer ends the server.
+- Arizona 26: houses fall by the server's own rule (a share of the pieces that count), bots shoot only those pieces, an M-COM goes with its
+  house, attackers use the ways the player has shown, defenders' tanks are called back and go for a tank in their base, a player without a
+  squad is put into Claude's.
+- Arizona 27: launchers and 40 mm grenades stay in hand until they are reloaded, the health of vehicles is read where it is, so engineers
+  repair, drivers stop for them, bots answer the game's calls for repairs, medic and ammo, a seat is kept for a player who is about to
+  deploy, bots walk through a gap in a fence instead of cutting it.
+- Arizona 28: hand grenades leave the hand and are thrown at the crate first, helicopter pilots fire (their look began inside their own hull)
+  and hold their aim, fly home for repairs, anti-aircraft guns first.
+- Arizona 29: an empty tank, helicopter or boat at an own spawn gets a driver from the next bots that deploy ("tank spawn:"). The patrol
+  boat goes to its place (<map>.boats, x y z a line, learned from the player) and its grenade gun shells the M-COM in an arc; the mounted
+  grenade launchers aim the same way ("boat:"). Helicopters land, are repaired at the nose and take off again. Repairs: close up, at the
+  middle, on the side away from the enemy, round to the other sides. Swimmers choose banks above the water and wade on to them ("water:").
+- Arizona 30: sights ("sights:"): the gunner sees where his shell comes down (the server's own blasts) and corrects his aim. The T-90's turret part
+  stands 160 degrees off its gun; that was rounded to 180 and every T-90 fired 20 degrees beside its target. Shells fly as the game's
+  files have them (tanks and IFVs 150 m/s, helicopter rockets about 250). Crews stay in their seats when a base falls and drive on to the next
+  one; engineers who join a crew are not thrown out again; pilots fly in before they aim; bots with rifles shoot the man at a mounted gun,
+  a gun that killed two comes first ("nest:"), and men at mounted guns sway a little. VehiclesOnly=1 in phoenix.ini: nobody advances on foot.
+- Arizona 31: pilots fire only when the nose is steady and learn from their impacts how low the rockets come down; one who got out to mend
+  his helicopter does not climb back in before it is done.
+- Arizona 32: the attackers of Rush get 25 more tickets at each base (AttackerTickets in phoenix.ini, 0 = the game's own count). Mounted guns:
+  gunners aim less perfectly at long range, and rockets, tanks, boats and helicopters go for a gun after its first kill. A tank whose driver
+  fell is free for the next one at once. Claude comes as an engineer when his human carries the tracer dart (or on "claude engineer") and
+  fires rockets at what was darted. Places where the player gets kills or hurts a crate are kept (.play, .trails) and become posts for bots.
+- Arizona 33: boats know how deep the water is, find their way along the channel, slow down for bends, back off when they touch ground and
+  remember where that was (.shallows). Snipers, mortars and rockets take mounted guns first, a badly hurt gunner leaves his gun for cover, and
+  rockets are aimed low at the man. An own tank that stands empty gets the nearest free man, defenders too. Claude leaves a gun when his human
+  darts something (crates too) and gets out to repair his human's tank under 70 percent.
 - Small changes so that it builds with MinGW.
 
 Files here

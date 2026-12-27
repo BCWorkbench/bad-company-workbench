@@ -28,9 +28,18 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = 'b5ae38d69a2b99323a37a5378a016490c9307dd66422c72fb6b081dc71f5e57b'
+ARIZONA_SHA256 = 'f655041579ca1faa7d6736c6cc03b9d0c4975c27d7b1e07f4d729a754301319d'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
-ARIZONA_NUMBER = 25                                             # the Arizona that comes with this Workbench
+ARIZONA_NUMBER = 33                                             # the Arizona that comes with this Workbench
+ARIZONA_NEWS = ('Rush attackers get 25 more tickets at every base',        # for the game's loading screen
+                'Snipers, mortars and rockets take mounted guns first',
+                'Empty tanks get the nearest free man, on defense too',
+                'Boats follow the deep channel and shell the crate from the river',
+                'Helicopters land when they are hurt, get repaired and take off again',
+                'Carry the tracer dart: Claude fires rockets at what you tag',
+                'Claude repairs your tank when you stop',
+                'Ask for repairs, a medic or ammo in the chat menu, and somebody close comes',
+                'Bots remember the places where you do well')
 # Newer Arizonas between two Workbench versions: public.json (for everybody) and test.json, each {number, sha256 of the dll,
 # zip, needs (Workbench version), what}. They come from Workbench's own page, like its updates
 BOTS_URL = 'https://raw.githubusercontent.com/BCWorkbench/bad-company-workbench/main/packs/bots/'
@@ -62,6 +71,7 @@ TUNE = (
     ('Revive', 'Teamwork', 'Medics revive you', 1, 0, 1, 1),
     ('RespawnDelay', 'Teamwork', 'Seconds until they come back', 10, 1, 30, 1),
     ('CrateSplash', 'Teamwork', 'Rush: blasts hurt M-COMs, in % (Arizona only)', 35, 0, 100, 5),
+    ('AttackerTickets', 'Teamwork', 'Rush: extra tickets for the attackers at every base (Arizona only)', 25, 0, 200, 5),
     ('FrozenRespawn', 'Teamwork', 'Seconds until a stuck bot is sent back', 30, 10, 120, 5),
     ('BotChat', 'Teamwork', 'Chat', 1, ((0, 'Off'), (1, 'Callouts and thanks'), (2, 'Banter too'))),
     ('Vehicles', 'Vehicles', 'Tanks and cars', 2, ((0, 'Never'), (1, 'Passengers only'), (2, 'Drive too'))),
@@ -139,7 +149,8 @@ def _bots(data):
 
 def arizona(path):
     """The Arizona to play with: {number, sha256, file}. The one that came with Workbench, or a newer one from get_bots."""
-    best = {'number': ARIZONA_NUMBER, 'sha256': ARIZONA_SHA256, 'file': os.path.join(ARIZONA, 'PhoenixBC2.zip')}
+    best = {'number': ARIZONA_NUMBER, 'sha256': ARIZONA_SHA256, 'file': os.path.join(ARIZONA, 'PhoenixBC2.zip'),
+            'what': ARIZONA_NEWS}
     try:
         with open(os.path.join(path, 'arizona', 'bots.json'), 'rb') as fh:
             d = _bots(fh.read(65536))
