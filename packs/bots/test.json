@@ -1,14 +1,14 @@
 {
- "number": 29,
- "sha256": "5fc0db9f43d8d0d985a0d29efdb62f231d913302109315ff7136754bc0a391fc",
- "zip": "arizona29.zip",
+ "number": 30,
+ "sha256": "397bfc69af01c3b203049f9dedeb1e3e252e7c6d7c7dc97a97b6468bde99c637",
+ "zip": "arizona30.zip",
  "needs": "0.48.0",
  "what": [
-  "Empty tanks, helicopters and boats at a base get a driver from the next bots to spawn",
-  "The patrol boat parks and its grenade gun shells the crate; Claude fires it too",
-  "Helicopters land, get repaired and take off again",
-  "Bots repair like you do: close up, at the middle, away from the enemy",
-  "Attackers get out of the river on Oasis instead of falling back in",
-  "Hedberg attacks with a rifle, not as a sniper"
+  "Tanks hit: every T-90 fired 20 degrees beside its target. Gunners now watch their shell land and correct",
+  "Crews stay in tanks, boats and jeeps when a base falls and drive on to the next one",
+  "Pilots fly in to attack instead of hovering at the edge of the map, and their gunner's cannon works",
+  "Bots shoot machine gunners, and go for a gun that keeps killing them",
+  "Machine gunners no longer aim perfectly",
+  "From 29: boat grenade gun, repairs like yours, helicopters land and get repaired, out of the river"
  ]
 }
