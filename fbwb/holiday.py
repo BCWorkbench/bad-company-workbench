@@ -16,8 +16,8 @@ HIGH = 54
 LIGHTS = ('#ff5a4d', '#ffd166', '#5ad17a', '#5ab0ff', '#ff8ad8')
 DARK = {'#ff5a4d': '#6e2a28', '#ffd166': '#6d5b33', '#5ad17a': '#2b5a3c', '#5ab0ff': '#2b4a6d', '#ff8ad8': '#6d3f5f'}
 GIFTS = (                                                     # one that starts with ! goes off
-    '!Inside: a rocket launcher that was finally reloaded. The bots fired one rocket a life and then an empty tube, for years.',
-    'Inside: a wrench. Until Christmas 2026 no bot had ever repaired anything. Now they fight over who may.',
+    '!Inside: a rocket launcher that was finally reloaded. The bots fired one rocket a life and then an empty tube. MrMagoo saw it.',
+    'Inside: a wrench. Until yesterday no bot had ever repaired anything. Now they fight over who may.',
     '!Inside: 17 of 23 wall pieces. That is what it takes, and then the house comes down on the crate.',
     'Inside: a staircase at the last base of Harvest Day. MrMagoo found it, now everybody is on it.',
     '!Inside: splash damage. It was missing from every crate.',
