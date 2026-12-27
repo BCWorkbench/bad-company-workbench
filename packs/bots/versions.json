@@ -1,5 +1,16 @@
 [
  {
+  "number": 38,
+  "sha256": "b3c3cc5b6e7eeeef8b0fbb5ba244fa2cc96320488b3dca0aec8e1b7c29e5b6a7",
+  "zip": "arizona38.zip",
+  "needs": "0.48.0",
+  "what": [
+   "LilTankTaker joins your squad: tanks, SVU, mortar, and she steals enemy tanks for the last crate",
+   "Tanks no longer get held up at the start on Harvest Day"
+  ],
+  "test": true
+ },
+ {
   "number": 37,
   "sha256": "bd5d2d350437ff7f692df0b9c967c73b3dc3139f8273cd0eb6c8cc54dd573889",
   "zip": "arizona37.zip",
@@ -49,19 +60,6 @@
    "Engineers on your side carry the tracer dart and tag vehicles for you",
    "Every other tank takes a way you have driven, also across the river",
    "A boat stuck on the bank is left alone, so a new one comes"
-  ],
-  "test": true
- },
- {
-  "number": 33,
-  "sha256": "f655041579ca1faa7d6736c6cc03b9d0c4975c27d7b1e07f4d729a754301319d",
-  "zip": "arizona33.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Boats follow the deep channel, slow down for bends and back off when they touch ground",
-   "Snipers, mortars and rockets take mounted guns first; badly hurt gunners leave the gun",
-   "Empty tanks get the nearest free man, on defense too",
-   "Claude gets off a gun when you dart something (crates too) and repairs your tank under 70%"
   ],
   "test": true
  },
