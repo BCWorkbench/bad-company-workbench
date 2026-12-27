@@ -132,7 +132,7 @@ def _bots(data):
         good = (isinstance(d['number'], int) and re.match(r'^[0-9a-f]{64}$', d['sha256']) and re.match(r'^arizona[0-9]{1,4}\.zip$', d['zip'])
                 and re.match(r'^[0-9.]{1,12}$', d['needs']))
         return {'number': d['number'], 'sha256': d['sha256'], 'zip': d['zip'], 'needs': d['needs'],
-                'what': [str(x)[:300] for x in d.get('what', [])][:12]} if good else None
+                'what': [str(x)[:300] for x in d.get('what', [])][:12], 'test': bool(d.get('test')), 'pick': bool(d.get('pick'))} if good else None
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -146,11 +146,33 @@ def arizona(path):
     except (IOError, OSError):
         return best
     got = os.path.join(path, 'arizona', d['zip']) if d else ''
-    return {'number': d['number'], 'sha256': d['sha256'], 'file': got} if d and d['number'] > ARIZONA_NUMBER and os.path.isfile(got) else best
+    return {'number': d['number'], 'sha256': d['sha256'], 'file': got, 'what': d['what'], 'pick': d['pick']} \
+        if d and (d['number'] > ARIZONA_NUMBER or d['pick']) and os.path.isfile(got) else best
 
 
-def find_bots(path, download, test=False):
-    """The newest Arizona on Workbench's page if it is newer than the one here, else None. test: look at the test ones too."""
+def list_bots(path, download, test=False):
+    """The Arizonas on Workbench's page to choose from (versions.json), newest first. test: the test ones too."""
+    tmp = os.path.join(path, 'arizona', 'list.tmp')
+    if not os.path.isdir(os.path.dirname(tmp)):
+        os.makedirs(os.path.dirname(tmp))
+    try:
+        download(BOTS_URL + 'versions.json', tmp)
+        with open(tmp, 'rb') as fh:
+            raw = json.loads(fh.read(262144).decode('utf-8'))
+    except ValueError:
+        return []
+    finally:
+        if os.path.isfile(tmp):
+            os.remove(tmp)
+    found = [_bots(json.dumps(x).encode('utf-8')) for x in raw[:40]] if isinstance(raw, list) else []
+    return sorted((x for x in found if x and (test or not x['test'])), key=lambda x: -x['number'])
+
+
+def find_bots(path, download, test=False, picked=False):
+    """The newest Arizona on Workbench's page if it is newer than the one here, else None. test: look at the test ones too.
+    Who picked a version stays with it: None then, unless picked."""
+    if arizona(path).get('pick') and not picked:
+        return None
     tmp, best = os.path.join(path, 'arizona', 'look.tmp'), None
     if not os.path.isdir(os.path.dirname(tmp)):
         os.makedirs(os.path.dirname(tmp))
@@ -162,13 +184,27 @@ def find_bots(path, download, test=False):
         finally:
             if os.path.isfile(tmp):
                 os.remove(tmp)
-        if d and d['number'] > (best or arizona(path))['number']:
+        if d and (d['number'] > (best or arizona(path))['number'] or (picked and not best and arizona(path).get('pick') and d['number'] != arizona(path)['number'])):
             best = d
     return best
 
 
-def get_bots(path, d, download, progress=None):
-    """Downloads an Arizona found by find_bots, checks it and keeps it for the next match."""
+def unpick(path):
+    """Newer bots again for somebody who had stayed with one version."""
+    p = os.path.join(path, 'arizona', 'bots.json')
+    try:
+        with open(p, 'rb') as fh:
+            d = _bots(fh.read(65536))
+        if d and d['pick']:
+            with open(p, 'wb') as fh:
+                fh.write(json.dumps(dict(d, pick=False)).encode('utf-8'))
+    except (IOError, OSError):
+        pass
+
+
+def get_bots(path, d, download, progress=None, pick=False):
+    """Downloads an Arizona found by find_bots or list_bots, checks it and keeps it for the next match. pick: stay with this one."""
+    d = dict(d, pick=pick)
     home = os.path.join(path, 'arizona')
     tmp = os.path.join(home, 'new.tmp')
     try:

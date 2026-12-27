@@ -511,8 +511,11 @@ TIPS = ('A house falls when enough of its wall pieces are gone. The crate inside
         'Bots learn the ways you take to a crate. Show them the stairs.')
 
 
-def tip_line():
-    """vars.serverDescription for this match: a tip."""
+def tip_line(bots=None):
+    """vars.serverDescription for this match: a tip, or something new about the bots (phoenix.arizona(), MrMagoo's idea)."""
+    news = [re.sub(r'[^ -~]|["|]', '', x)[:150].strip() for x in (bots or {}).get('what', [])]
+    if any(news) and random.random() < 0.6:
+        return 'vars.serverDescription "New in the bots, Arizona %d:|%s."' % (bots['number'], random.choice([x for x in news if x]).rstrip('.'))
     return 'vars.serverDescription "Offline match with bots.|%s"' % random.choice(TIPS)
 
 
@@ -1046,7 +1049,7 @@ class Match(object):
         write_maplist(inst, self.level, self.mode)
         self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
         # (a day without a move: nobody is thrown out for watching from the spawn screen)
-        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + ([tip_line()] if self.phoenix and not self.phoenix.get('original') else []) + rule_lines(self.rules))
+        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + ([tip_line(px.arizona(self.phoenix['dir']))] if self.phoenix and not self.phoenix.get('original') else []) + rule_lines(self.rules))
 
     def _run_server(self):
         """Starts the server program, and whoever brings the bots."""

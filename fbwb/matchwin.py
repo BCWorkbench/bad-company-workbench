@@ -853,7 +853,37 @@ class MatchWindow(object):
             if not box:
                 self.d.after(400, done)
             elif box[0]:
+                if self.pm.get('auto_bots', False) and not self.match and not updater.is_newer(box[0]['needs'], self.app.VERSION):
+                    self.auto_bots(path, box[0])
+                else:
+                    self.btn_bots.configure(text='New Bots!')
+        t = threading.Thread(target=work)
+        t.daemon = True
+        t.start()
+        self.d.after(400, done)
+
+    def auto_bots(self, path, new):
+        """New bots by themselves (MrMagoo's idea), without a question. A match that is started meanwhile keeps the old ones."""
+        box = []
+
+        def work():
+            try:
+                phoenix.get_bots(path, new, updater.download)
+                box.append(None)
+            except Exception as ex:
+                box.append(ex)
+
+        def done():
+            if not self.d.winfo_exists():
+                return
+            if not box:
+                self.d.after(400, done)
+            elif box[0]:
+                self.app.log('The new bots did not come: %s' % box[0])
                 self.btn_bots.configure(text='New Bots!')
+            else:
+                self.app.log('The bots are now Arizona %d: %s' % (new['number'], '; '.join(new['what'])))
+                self.status.set('The bots are now Arizona %d.' % new['number'])
         t = threading.Thread(target=work)
         t.daemon = True
         t.start()
@@ -1534,11 +1564,18 @@ class TagsWindow(object):
             self.tv.insert('', 'end', text=name, values=(you, they, when))
 
 
+NEWEST = 'Newest'
+
+
+def bot_name(d):
+    return 'Arizona %d%s' % (d['number'], ' (test)' if d['test'] else '')
+
+
 class BotsWindow(object):
     """New bots (Arizona) without a new Workbench."""
 
     def __init__(self, mw):
-        self.mw, self.path, self.new = mw, phoenix.folder(mw.tools), None
+        self.mw, self.path, self.new, self.picked = mw, phoenix.folder(mw.tools), None, False
         old = getattr(mw, 'bots_window', None)
         if old and old.d.winfo_exists():
             old.d.lift()
@@ -1555,12 +1592,47 @@ class BotsWindow(object):
         ttk.Label(f, textvariable=self.text, wraplength=460, justify='left').pack(anchor='w', pady=(6, 10))
         self.test = tk.BooleanVar(value=mw.pm.get('test_bots', False))
         ttk.Checkbutton(f, text='Test versions too (the newest work, hardly tried)', variable=self.test, command=self.look).pack(anchor='w')
+        self.auto = tk.BooleanVar(value=mw.pm.get('auto_bots', False))
+        ttk.Checkbutton(f, text='Get new bots automatically when the Multiplayer window opens', variable=self.auto, command=self.save_auto).pack(anchor='w')
+        r = ttk.Frame(f, padding=(0, 10, 0, 0))
+        r.pack(fill='x')
+        ttk.Label(r, text='Version:').pack(side='left')
+        self.pick = ttk.Combobox(r, state='readonly', width=34, values=[NEWEST])
+        self.pick.set(NEWEST)
+        self.pick.pack(side='left', padx=(6, 0))
+        self.pick.bind('<<ComboboxSelected>>', lambda e: self.show())
+        self.versions, self.newest = [], None
         r = ttk.Frame(f, padding=(0, 10, 0, 0))
         r.pack(fill='x')
         ttk.Button(r, text='Close', command=d.destroy).pack(side='right')
         self.btn = ttk.Button(r, text='Get Them', command=self.get)
         self.btn.pack(side='right', padx=(0, 6))
         self.look()
+
+    def save_auto(self):
+        self.mw.pm['auto_bots'] = bool(self.auto.get())
+        self.mw.app._save_settings()
+
+    def show(self):
+        """What the chosen version is, and whether there is something to get."""
+        if self.pick.get() == NEWEST and not self.newest:
+            phoenix.unpick(self.path)
+        here, name = phoenix.arizona(self.path), self.pick.get()
+        d = next((x for x in self.versions if bot_name(x) == name), None)
+        self.new, self.picked = d or self.newest, bool(d)
+        self.head.set('You have Arizona %d' % here['number'] + (', your pick' if here.get('pick') else ''))
+        self.btn.state(['disabled'])
+        if self.new and updater.is_newer(self.new['needs'], self.mw.app.VERSION):
+            self.text.set('Arizona %d needs Bad Company Workbench %s. Update Workbench first.' % (self.new['number'], self.new['needs']))
+        elif d and d['number'] == here['number'] and here.get('pick'):
+            self.text.set('Workbench stays with this version until you choose "%s".' % NEWEST)
+        elif self.new:
+            if not d:
+                self.head.set('Arizona %d is ready (you have %d)' % (self.new['number'], here['number']))
+            self.text.set('\n'.join('- ' + x for x in self.new['what']) or 'Arizona %d.' % self.new['number'])
+            self.btn.state(['!disabled'])
+        else:
+            self.text.set('These are the newest bots.')
 
     def look(self):
         self.mw.pm['test_bots'] = bool(self.test.get())
@@ -1575,7 +1647,12 @@ class BotsWindow(object):
 
         def work():
             try:
-                box.append(phoenix.find_bots(self.path, updater.download, test))
+                new = phoenix.find_bots(self.path, updater.download, test, picked=True)
+                try:
+                    some = phoenix.list_bots(self.path, updater.download, test)
+                except Exception:                              # the list is an extra
+                    some = []
+                box.append((new, some))
             except Exception as ex:
                 box.append(ex)
 
@@ -1588,27 +1665,24 @@ class BotsWindow(object):
             new = box[0]
             if isinstance(new, Exception):
                 self.text.set('Could not look for newer ones: %s' % new)
-            elif not new:
-                self.text.set('These are the newest bots.')
-            elif updater.is_newer(new['needs'], self.mw.app.VERSION):
-                self.text.set('Arizona %d is there, but it needs Bad Company Workbench %s. Update Workbench first.' % (new['number'], new['needs']))
             else:
-                self.new = new
-                self.head.set('Arizona %d is ready (you have %d)' % (new['number'], phoenix.arizona(self.path)['number']))
-                self.text.set('\n'.join('- ' + x for x in new['what']) or 'Newer bots.')
-                self.btn.state(['!disabled'])
+                self.newest, self.versions = new
+                here = phoenix.arizona(self.path)
+                self.pick.configure(values=[NEWEST] + [bot_name(x) for x in self.versions])
+                self.pick.set(next((bot_name(x) for x in self.versions if here.get('pick') and x['number'] == here['number']), NEWEST))
+                self.show()
         t = threading.Thread(target=work)
         t.daemon = True
         t.start()
         self.d.after(200, done)
 
     def get(self):
-        new, app = self.new, self.mw.app
+        new, app, picked = self.new, self.mw.app, self.picked
         self.btn.state(['disabled'])
 
         def work():
             try:
-                phoenix.get_bots(self.path, new, updater.download, lambda g, t: app._progress(g, t))
+                phoenix.get_bots(self.path, new, updater.download, lambda g, t: app._progress(g, t), pick=picked)
             except Exception as ex:
                 return ex
 

@@ -1,0 +1,55 @@
+[
+ {
+  "number": 33,
+  "sha256": "f655041579ca1faa7d6736c6cc03b9d0c4975c27d7b1e07f4d729a754301319d",
+  "zip": "arizona33.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Boats follow the deep channel, slow down for bends and back off when they touch ground",
+   "Snipers, mortars and rockets take mounted guns first; badly hurt gunners leave the gun",
+   "Empty tanks get the nearest free man, on defense too",
+   "Claude gets off a gun when you dart something (crates too) and repairs your tank under 70%"
+  ],
+  "test": true
+ },
+ {
+  "number": 32,
+  "sha256": "a71860929203605cb648f6936e1c4cde8dfb4b86b4f2233d535b8aab79808009",
+  "zip": "arizona32.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Rush attackers get 25 more tickets at every base",
+   "Rockets, tanks, boats and helicopters go for mounted guns after their first kill, and gunners aim less perfectly",
+   "Empty tanks are taken again right after the last driver fell",
+   "Claude is an engineer when you carry the tracer dart and rockets what you dart",
+   "Your good spots are remembered and bots use them"
+  ],
+  "test": true
+ },
+ {
+  "number": 31,
+  "sha256": "7c59916f6ed10805cac9d930289208baaa8face76b0f4cdd18d4984f3151d720",
+  "zip": "arizona31.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Tanks hit: every T-90 fired 20 degrees beside its target. Gunners now watch their shell land and correct",
+   "Crews stay in tanks, boats and jeeps when a base falls and drive on to the next one",
+   "The patrol boat parks and its grenade gun shells the crate; Claude fires it too",
+   "Helicopters fly in, land hurt, get repaired and take off again",
+   "Bots shoot machine gunners, and machine gunners no longer aim perfectly",
+   "Attackers get out of the river on Oasis; Hedberg attacks with a rifle"
+  ],
+  "test": true
+ },
+ {
+  "number": 25,
+  "sha256": "b5ae38d69a2b99323a37a5378a016490c9307dd66422c72fb6b081dc71f5e57b",
+  "zip": "arizona25.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Blasts hurt M-COMs",
+   "Rockets and tanks finish a crate from farther away"
+  ],
+  "test": false
+ }
+]
