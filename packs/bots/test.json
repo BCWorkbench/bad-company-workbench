@@ -1,13 +1,12 @@
 {
- "number": 32,
- "sha256": "a71860929203605cb648f6936e1c4cde8dfb4b86b4f2233d535b8aab79808009",
- "zip": "arizona32.zip",
+ "number": 33,
+ "sha256": "f655041579ca1faa7d6736c6cc03b9d0c4975c27d7b1e07f4d729a754301319d",
+ "zip": "arizona33.zip",
  "needs": "0.48.0",
  "what": [
-  "Rush attackers get 25 more tickets at every base",
-  "Rockets, tanks, boats and helicopters go for mounted guns after their first kill, and gunners aim less perfectly",
-  "Empty tanks are taken again right after the last driver fell",
-  "Claude is an engineer when you carry the tracer dart and rockets what you dart",
-  "Your good spots are remembered and bots use them"
+  "Boats follow the deep channel, slow down for bends and back off when they touch ground",
+  "Snipers, mortars and rockets take mounted guns first; badly hurt gunners leave the gun",
+  "Empty tanks get the nearest free man, on defense too",
+  "Claude gets off a gun when you dart something (crates too) and repairs your tank under 70%"
  ]
 }
