@@ -1,10 +1,13 @@
 {
- "number": 25,
- "sha256": "b5ae38d69a2b99323a37a5378a016490c9307dd66422c72fb6b081dc71f5e57b",
- "zip": "arizona25.zip",
+ "number": 26,
+ "sha256": "faab0c0e0a58c535b3dea58cd0f3d1f089cdc577bcca0165fe67e433daadefff",
+ "zip": "arizona26.zip",
  "needs": "0.48.0",
  "what": [
-  "Blasts hurt M-COMs",
-  "Rockets and tanks finish a crate from farther away"
+  "Rockets and tanks bring the crate's house down, and the crate goes with it",
+  "Attackers use the ways you have shown them, like your stairs",
+  "A stolen tank near a crate is hunted first, and the defenders' tanks come back",
+  "You get into Claude's squad by yourself if you forget to join one",
+  "The final push at a crate starts in time"
  ]
 }

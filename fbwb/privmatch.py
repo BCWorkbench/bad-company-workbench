@@ -15,6 +15,7 @@ A small admin connection (the server's RCON, the same one PRoCon uses) moves pla
 Credits: MASE and its hook by Zapeth; bot maps by Napisal (and Diesel); DICE's admin protocol.
 """
 import os
+import random
 import re
 import shutil
 import socket
@@ -499,6 +500,20 @@ def rules(changed):
 
 def rule_lines(changed):
     return ['vars.%s %s' % (k, 'true' if rules(changed)[k] else 'false') for k, _t, _u in RULES]
+
+
+# The game shows the server's own description in its loading screen; without one that box is empty
+TIPS = ('A house falls when enough of its wall pieces are gone. The crate inside goes with it.',
+        'Rockets, grenades and mortars hurt a crate too, more the closer they land.',
+        'Stay 45 seconds near an enemy crate and your bots remember the place and the way there.',
+        'Park a tank for 20 seconds where it hits a crate, and your bots park theirs there later.',
+        'Steal the enemy tank beside the crate. The defenders come for you, and your team can arm.',
+        'Bots learn the ways you take to a crate. Show them the stairs.')
+
+
+def tip_line():
+    """vars.serverDescription for this match: a tip."""
+    return 'vars.serverDescription "Offline match with bots.|%s"' % random.choice(TIPS)
 
 
 def ensure_startup(instance, lines):
@@ -1031,7 +1046,7 @@ class Match(object):
         write_maplist(inst, self.level, self.mode)
         self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
         # (a day without a move: nobody is thrown out for watching from the spawn screen)
-        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + rule_lines(self.rules))
+        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + ([tip_line()] if self.phoenix and not self.phoenix.get('original') else []) + rule_lines(self.rules))
 
     def _run_server(self):
         """Starts the server program, and whoever brings the bots."""
