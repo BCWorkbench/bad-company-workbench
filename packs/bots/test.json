@@ -1,13 +1,11 @@
 {
- "number": 35,
- "sha256": "3c7fd391641b1724190b6aa4aaa256fb8b9feca2b897392ce0902e36622e840f",
- "zip": "arizona35.zip",
+ "number": 36,
+ "sha256": "8816892f709db39baaff689c4966c6d98e15360dbc0f5891a6b8c41e4e481344",
+ "zip": "arizona36.zip",
  "needs": "0.48.0",
  "what": [
-  "The last tickets count: rockets and mortars go for the crate",
-  "Whoever defuses your charge is shot first",
-  "Engineers dart a target, wait for the lock, then fire",
-  "Recons throw motion sensors to the crate",
-  "Extra tickets by skill: Easy 50, Normal 25, Hard none"
+  "One attacker flies the UAV: darted targets first, then helicopters, AA guns, and support over the crate",
+  "He leaves the drone to you when you walk up to the station",
+  "Bots fire at drones less, yours too"
  ]
 }

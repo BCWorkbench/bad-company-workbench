@@ -1,5 +1,17 @@
 [
  {
+  "number": 36,
+  "sha256": "8816892f709db39baaff689c4966c6d98e15360dbc0f5891a6b8c41e4e481344",
+  "zip": "arizona36.zip",
+  "needs": "0.48.0",
+  "what": [
+   "One attacker flies the UAV: darted targets first, then helicopters, AA guns, and support over the crate",
+   "He leaves the drone to you when you walk up to the station",
+   "Bots fire at drones less, yours too"
+  ],
+  "test": true
+ },
+ {
   "number": 35,
   "sha256": "3c7fd391641b1724190b6aa4aaa256fb8b9feca2b897392ce0902e36622e840f",
   "zip": "arizona35.zip",
@@ -50,21 +62,6 @@
    "Empty tanks are taken again right after the last driver fell",
    "Claude is an engineer when you carry the tracer dart and rockets what you dart",
    "Your good spots are remembered and bots use them"
-  ],
-  "test": true
- },
- {
-  "number": 31,
-  "sha256": "7c59916f6ed10805cac9d930289208baaa8face76b0f4cdd18d4984f3151d720",
-  "zip": "arizona31.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Tanks hit: every T-90 fired 20 degrees beside its target. Gunners now watch their shell land and correct",
-   "Crews stay in tanks, boats and jeeps when a base falls and drive on to the next one",
-   "The patrol boat parks and its grenade gun shells the crate; Claude fires it too",
-   "Helicopters fly in, land hurt, get repaired and take off again",
-   "Bots shoot machine gunners, and machine gunners no longer aim perfectly",
-   "Attackers get out of the river on Oasis; Hedberg attacks with a rifle"
   ],
   "test": true
  },
