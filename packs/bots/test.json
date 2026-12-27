@@ -1,14 +1,13 @@
 {
- "number": 27,
- "sha256": "f88f189e8152c73d6990df0e703102ca62bb0de5bbb24ca269ae6e24a80b8145",
- "zip": "arizona27.zip",
+ "number": 28,
+ "sha256": "78e0bc6e3cc59726048bf9f5338fece7cf03e25ffc7cb9e483185d439af85fd6",
+ "zip": "arizona28.zip",
  "needs": "0.48.0",
  "what": [
-  "Rockets and underbarrel grenades are really reloaded: bots used to fire one a life",
-  "Engineers repair tanks and quads (before, never), and the driver stops for them",
-  "Ask for repairs, a medic or ammo in the game's chat menu: somebody close comes",
-  "Your squad's full tank frees a seat when you are about to deploy",
-  "Houses come down on their crate, a stolen tank near a crate is hunted first",
-  "Bots use a gap in the fence, and the ways you have shown them"
+  "Hand grenades really leave the hand, and go to the crate first",
+  "Helicopter pilots fire: they never did, their own hull was in the way",
+  "Hurt helicopters fly home for repairs",
+  "Anti-aircraft guns are the first target for pilots, and for tanks and engineers when their helicopter is near",
+  "From 27: rockets reload, engineers repair, calls for repairs, medic and ammo"
  ]
 }
