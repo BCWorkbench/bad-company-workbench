@@ -323,7 +323,7 @@ def set_options(path, **values):
     for k, v in values.items():
         text, n = re.subn(r'(?m)^%s=[^\r\n]*' % re.escape(k), '%s=%s' % (k, v), text)
         if not n and k in ('OpeningRush', 'Versus', 'BestBot', 'SquadClaude', 'DiceTeam', 'Santa', 'TankBattle', 'HeadHunters', 'BodyArmor',
-                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit', 'Magoo', 'CrateSplash', 'VehiclesOnly'):   # ours, so the author's file does not have them
+                           'SquadSpawn', 'DefenderSight', 'ClanTag', 'EnemyAmmoLimit', 'Magoo', 'CrateSplash', 'VehiclesOnly', 'AttackerTickets'):   # ours, so the author's file does not have them
             text = re.sub(r'(?m)^(\[Behaviour\][^\n]*\n)', lambda m: m.group(1) + '%s=%s%s' % (
                 k, v, '\r\n' if m.group(1).endswith('\r\n') else '\n'), text, count=1)
         elif not n:
