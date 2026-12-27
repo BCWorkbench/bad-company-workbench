@@ -15,7 +15,13 @@ except ImportError:                                           # Python 2.7
 HIGH = 54
 LIGHTS = ('#ff5a4d', '#ffd166', '#5ad17a', '#5ab0ff', '#ff8ad8')
 DARK = {'#ff5a4d': '#6e2a28', '#ffd166': '#6d5b33', '#5ad17a': '#2b5a3c', '#5ab0ff': '#2b4a6d', '#ff8ad8': '#6d3f5f'}
-GIFTS = (
+GIFTS = (                                                     # one that starts with ! goes off
+    '!Inside: a rocket launcher that was finally reloaded. The bots fired one rocket a life and then an empty tube, for years.',
+    'Inside: a wrench. Until Christmas 2026 no bot had ever repaired anything. Now they fight over who may.',
+    '!Inside: 17 of 23 wall pieces. That is what it takes, and then the house comes down on the crate.',
+    'Inside: a staircase at the last base of Harvest Day. MrMagoo found it, now everybody is on it.',
+    '!Inside: splash damage. It was missing from every crate.',
+    'Inside: a gap in the fence. Mr. Magoo, the bot, walked past it to cut himself a new one.',
     'Inside: a pair of keys to a T-90. Mr. Magoo, the bot, says the left road is the good one.',
     'Inside: a hill. MrMagoo camped on it for three minutes, and now 15 bots know the way.',
     'Inside: a back door. It leads round the edge of the map and comes out behind the crate.',
@@ -69,7 +75,7 @@ class Strip(tk.Canvas):
         """hide(): the x was clicked."""
         tk.Canvas.__init__(self, parent, height=HIGH, bg='#16233b', highlightthickness=0, bd=0)
         self.hide = hide
-        self.flakes, self.presents, self.lamps, self.shells, self.kick, self.loaded = [], [], [], [], 0, 0
+        self.flakes, self.presents, self.lamps, self.shells, self.kick, self.loaded, self.booms = [], [], [], [], 0, 0, []
         self.x, self.step, self.wide, self.gift, self.said = -160.0, 0, 0, random.randrange(len(GIFTS)), 0
         self.next = random.randint(120, 260)
         self.bind('<Configure>', lambda e: self.scene(e.width))
@@ -206,7 +212,31 @@ class Strip(tk.Canvas):
         t = 9 + far / 40.0
         self.shells.append([x, y, far / t, -.5 * t * .42 + 14 / t, col])
 
+    def boom(self, x):
+        """A present that goes off: a flash, a ring and bits of paper."""
+        self.kick = 5
+        self.booms.append([x, self.ground(x) - 6, 0, [[random.uniform(-6, 6), random.uniform(-8, -2), random.choice(LIGHTS)] for _ in range(26)]])
+
+    def burn(self):
+        self.delete('boom')
+        for b in self.booms[:]:
+            x, y, t, bits = b
+            b[2] += 1
+            if t > 26:
+                self.booms.remove(b)
+                continue
+            if t < 7:
+                for size, col in ((8 + t * 5, '#ff8a3d'), (4 + t * 3, '#ffd166'), (2 + t, '#ffffff')):
+                    self.create_oval(x - size, y - size * .8, x + size, y + size * .8, fill=col, outline='', tags='boom')
+            elif t < 14:
+                q = 20 + t * 4
+                self.create_oval(x - q, y - q * .5, x + q, y + q * .5, outline='#9fb0c8', width=2, tags='boom')
+            for vx, vy, col in bits:
+                px, py = x + vx * t, min(self.ground(x), y + vy * t + .3 * t * t)
+                self.create_rectangle(px - 2, py - 2, px + 2, py + 2, fill=col, outline='', tags='boom')
+
     def fly(self):
+        self.burn()
         self.delete('shell')
         for s in self.shells[:]:
             s[0], s[1], s[3] = s[0] + s[2], s[1] + s[3], s[3] + .42
@@ -239,8 +269,11 @@ class Strip(tk.Canvas):
     def unwrap(self, tag):
         if tag in self.presents:
             self.presents.remove(tag)
+            at = self.bbox(tag)
             self.delete(tag)
             self.configure(cursor='')
             self.gift = (self.gift + 1) % len(GIFTS)
-            self.wish(GIFTS[self.gift], 10)
+            if GIFTS[self.gift].startswith('!') and at:
+                self.boom((at[0] + at[2]) / 2.0)
+            self.wish(GIFTS[self.gift].lstrip('!'), 10)
             self.said = self.step + 170                       # about twelve seconds
