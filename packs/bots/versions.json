@@ -1,5 +1,19 @@
 [
  {
+  "number": 37,
+  "sha256": "bd5d2d350437ff7f692df0b9c967c73b3dc3139f8273cd0eb6c8cc54dd573889",
+  "zip": "arizona37.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Attacker tanks take your road to your best parking spot and shell from there",
+   "Tank and mounted guns are ready at once",
+   "Claude turns engineer when you drive a tank",
+   "Knife attacks up close",
+   "Less walking in circles, less swimming"
+  ],
+  "test": true
+ },
+ {
   "number": 36,
   "sha256": "8816892f709db39baaff689c4966c6d98e15360dbc0f5891a6b8c41e4e481344",
   "zip": "arizona36.zip",
@@ -48,20 +62,6 @@
    "Snipers, mortars and rockets take mounted guns first; badly hurt gunners leave the gun",
    "Empty tanks get the nearest free man, on defense too",
    "Claude gets off a gun when you dart something (crates too) and repairs your tank under 70%"
-  ],
-  "test": true
- },
- {
-  "number": 32,
-  "sha256": "a71860929203605cb648f6936e1c4cde8dfb4b86b4f2233d535b8aab79808009",
-  "zip": "arizona32.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Rush attackers get 25 more tickets at every base",
-   "Rockets, tanks, boats and helicopters go for mounted guns after their first kill, and gunners aim less perfectly",
-   "Empty tanks are taken again right after the last driver fell",
-   "Claude is an engineer when you carry the tracer dart and rockets what you dart",
-   "Your good spots are remembered and bots use them"
   ],
   "test": true
  },

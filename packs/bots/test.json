@@ -1,11 +1,13 @@
 {
- "number": 36,
- "sha256": "8816892f709db39baaff689c4966c6d98e15360dbc0f5891a6b8c41e4e481344",
- "zip": "arizona36.zip",
+ "number": 37,
+ "sha256": "bd5d2d350437ff7f692df0b9c967c73b3dc3139f8273cd0eb6c8cc54dd573889",
+ "zip": "arizona37.zip",
  "needs": "0.48.0",
  "what": [
-  "One attacker flies the UAV: darted targets first, then helicopters, AA guns, and support over the crate",
-  "He leaves the drone to you when you walk up to the station",
-  "Bots fire at drones less, yours too"
+  "Attacker tanks take your road to your best parking spot and shell from there",
+  "Tank and mounted guns are ready at once",
+  "Claude turns engineer when you drive a tank",
+  "Knife attacks up close",
+  "Less walking in circles, less swimming"
  ]
 }
