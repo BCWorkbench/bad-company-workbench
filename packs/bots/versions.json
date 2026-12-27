@@ -1,5 +1,18 @@
 [
  {
+  "number": 34,
+  "sha256": "dae06598aa62b013c60e50d37904af46692586f184e83af2b4e51751b00c9dcb",
+  "zip": "arizona34.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Rockets and 40 mm grenades fly at their real speed now and hit",
+   "Engineers on your side carry the tracer dart and tag vehicles for you",
+   "Every other tank takes a way you have driven, also across the river",
+   "A boat stuck on the bank is left alone, so a new one comes"
+  ],
+  "test": true
+ },
+ {
   "number": 33,
   "sha256": "f655041579ca1faa7d6736c6cc03b9d0c4975c27d7b1e07f4d729a754301319d",
   "zip": "arizona33.zip",
