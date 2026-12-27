@@ -190,10 +190,12 @@ class MatchWindow(object):
         g = group('Match')
         self.px_who = tk.StringVar(value=WHO[0 if not phoenix.has_arizona() else 2 if pm.get('phoenix_versus') else
                                              0 if pm.get('phoenix_original') else 1])
+        self.who_box = None
         label(g, 0, 'Bots:')
         if phoenix.has_arizona():
-            ttk.Combobox(g, textvariable=self.px_who, values=[WHO[1], WHO[0], WHO[2]], width=38, state='readonly'
-                         ).grid(row=0, column=1, columnspan=2, sticky='ew', pady=3)
+            self.who_box = ttk.Combobox(g, textvariable=self.px_who, values=[WHO[1], WHO[0], WHO[2]], width=38, state='readonly')
+            self.who_box.grid(row=0, column=1, columnspan=2, sticky='ew', pady=3)
+            self.name_bots()
         else:
             ttk.Label(g, text='Project Phoenix. Our version, Arizona, comes with the GitHub download.', style='Hint.TLabel'
                       ).grid(row=0, column=1, columnspan=2, sticky='w')
@@ -600,7 +602,7 @@ class MatchWindow(object):
 
     def bots_by(self):
         return ('Project Phoenix', 'Arizona, our version of Project Phoenix',
-                'Arizona, against a team that plays like Project Phoenix')[WHO.index(self.px_who.get())]
+                'Arizona, against a team that plays like Project Phoenix')[self.who()]
 
     def knows(self, s, m):
         if m.get('entries'):                                  # no learning first: the map is picked later
@@ -631,8 +633,8 @@ class MatchWindow(object):
             return
         self.pm.update({'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
                         'phoenix_difficulty': phoenix.DIFFICULTY.index(self.px_diff.get()) + 1,
-                        'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
-                        'phoenix_versus': self.px_who.get() == WHO[2], 'unlock_all': self.unlock.get(),
+                        'phoenix_original': self.who() == 0 and phoenix.has_arizona(),
+                        'phoenix_versus': self.who() == 2, 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'side': SIDES.index(self.side.get()),
                         'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get()})
@@ -740,11 +742,11 @@ class MatchWindow(object):
         program = self.prog.get().split('  (')[0] or privmatch.SERVER_EXE
         diff = phoenix.DIFFICULTY.index(self.px_diff.get()) + 1
         self.pm.setdefault('programs', {})[s['dir']] = program
-        versus = self.px_who.get() == WHO[2]                  # the two sides change every match: some maps favor one
+        versus = self.who() == 2                  # the two sides change every match: some maps favor one
         side = 3 - self.pm.get('versus_side', 2) if versus and use_px and not learn else self.pm.get('versus_side', 2)
         self.pm.update({'player': player, 'clan': self.clan.get().strip()[:8], 'server_dir': s['dir'], 'level': m['level'], 'unlock_all': self.unlock.get(),
                         'phoenix_default': self.px_on.get(), 'phoenix_bots': int(self.px_bots.get()),
-                        'phoenix_difficulty': diff, 'phoenix_original': self.px_who.get() == WHO[0] and phoenix.has_arizona(),
+                        'phoenix_difficulty': diff, 'phoenix_original': self.who() == 0 and phoenix.has_arizona(),
                         'phoenix_versus': versus, 'versus_side': side,
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'side': SIDES.index(self.side.get()),
@@ -762,7 +764,7 @@ class MatchWindow(object):
                                 entries=lobby.with_side(m.get('entries'), SIDES.index(self.side.get())), rules=self.pm.get('rules'),
                                 side=SIDES.index(self.side.get()) % 3,
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
-                                         'difficulty': diff, 'learn': learn, 'original': self.px_who.get() == WHO[0],
+                                         'difficulty': diff, 'learn': learn, 'original': self.who() == 0,
                                          'versus': side if versus and not learn else 0,
                                          'santa': holiday.on(self.app.settings), 'armor': 50 if self.health.get() == HEALTH[3] else 0,
                                          'clan': self.pm.get('clan'), 'tune': self.pm.get('tune')} if use_px else None)
@@ -835,6 +837,24 @@ class MatchWindow(object):
         self.status.set('Getting the bots...')
         self.app._run('Downloading Project Phoenix...', work, done)
 
+    def who(self):
+        """Which bots are chosen, as a number of WHO (Arizona's text has its version in it)."""
+        now = self.px_who.get()
+        return WHO.index(now) if now in WHO else 1
+
+    def name_bots(self):
+        """Arizona's version number in the Bots box (MrMagoo's idea)."""
+        if self.who_box is None:
+            return
+        try:
+            n = phoenix.arizona(phoenix.folder(self.tools))
+        except Exception:
+            return
+        text, mine = 'Arizona %d%s (AZ Bots, our version)' % (n['number'], ', your pick' if n.get('pick') else ''), self.who() == 1
+        self.who_box.configure(values=[text, WHO[0], WHO[2]])
+        if mine:
+            self.px_who.set(text)
+
     def look_for_bots(self):
         """Once, when the window opens: are there newer bots? Says so on the button, nothing else."""
         path, box = phoenix.folder(self.tools), []
@@ -884,6 +904,7 @@ class MatchWindow(object):
             else:
                 self.app.log('The bots are now Arizona %d: %s' % (new['number'], '; '.join(new['what'])))
                 self.status.set('The bots are now Arizona %d.' % new['number'])
+                self.name_bots()
         t = threading.Thread(target=work)
         t.daemon = True
         t.start()
@@ -1617,6 +1638,7 @@ class BotsWindow(object):
         """What the chosen version is, and whether there is something to get."""
         if self.pick.get() == NEWEST and not self.newest:
             phoenix.unpick(self.path)
+            self.mw.name_bots()
         here, name = phoenix.arizona(self.path), self.pick.get()
         d = next((x for x in self.versions if bot_name(x) == name), None)
         self.new, self.picked = d or self.newest, bool(d)
@@ -1697,6 +1719,7 @@ class BotsWindow(object):
             app.log('The bots are now Arizona %d.' % new['number'])
             if self.mw.d.winfo_exists():
                 self.mw.btn_bots.configure(text='Bots...')
+                self.mw.name_bots()
                 self.mw.status.set('The bots are now Arizona %d%s.' % (new['number'], ', from the next match on' if self.mw.match else ''))
             if self.d.winfo_exists():
                 self.d.destroy()
