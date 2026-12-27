@@ -512,11 +512,15 @@ TIPS = ('A house falls when enough of its wall pieces are gone. The crate inside
 
 
 def tip_line(bots=None):
-    """vars.serverDescription for this match: a tip, or something new about the bots (phoenix.arizona(), MrMagoo's idea)."""
-    news = [re.sub(r'[^ -~]|["|]', '', x)[:150].strip() for x in (bots or {}).get('what', [])]
-    if any(news) and random.random() < 0.6:
-        return 'vars.serverDescription "New in the bots, Arizona %d:|%s."' % (bots['number'], random.choice([x for x in news if x]).rstrip('.'))
-    return 'vars.serverDescription "Offline match with bots.|%s"' % random.choice(TIPS)
+    """vars.serverDescription for this match: "Bots by Workbench", what is new about them (phoenix.arizona()) and a tip (MrMagoo's
+    ideas). The game starts a new line at each |, and takes 400 characters."""
+    news = [x for x in (re.sub(r'[^ -~]|["|]', '', x)[:100].strip().rstrip('.') for x in (bots or {}).get('what', [])) if x]
+    lines = ['Bots by Workbench: Arizona %d' % bots['number'] if bots else 'Offline match with bots.']
+    lines += ['- %s' % x for x in random.sample(news, min(3, len(news)))]
+    tip = 'Tip: ' + random.choice(TIPS)
+    if len('|'.join(lines + [tip])) <= 390:
+        lines.append(tip)
+    return 'vars.serverDescription "%s"' % '|'.join(lines)[:390]
 
 
 def ensure_startup(instance, lines):
