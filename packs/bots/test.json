@@ -1,12 +1,13 @@
 {
- "number": 34,
- "sha256": "dae06598aa62b013c60e50d37904af46692586f184e83af2b4e51751b00c9dcb",
- "zip": "arizona34.zip",
+ "number": 35,
+ "sha256": "3c7fd391641b1724190b6aa4aaa256fb8b9feca2b897392ce0902e36622e840f",
+ "zip": "arizona35.zip",
  "needs": "0.48.0",
  "what": [
-  "Rockets and 40 mm grenades fly at their real speed now and hit",
-  "Engineers on your side carry the tracer dart and tag vehicles for you",
-  "Every other tank takes a way you have driven, also across the river",
-  "A boat stuck on the bank is left alone, so a new one comes"
+  "The last tickets count: rockets and mortars go for the crate",
+  "Whoever defuses your charge is shot first",
+  "Engineers dart a target, wait for the lock, then fire",
+  "Recons throw motion sensors to the crate",
+  "Extra tickets by skill: Easy 50, Normal 25, Hard none"
  ]
 }
