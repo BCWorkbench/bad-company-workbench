@@ -28,13 +28,13 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '756e3883264cd9b112273672bb1132bb149d2e4b89d10757960c780d741fd4d0'
+ARIZONA_SHA256 = 'b87d411f1fef38227ccb57386f4813641db5cb441fb7bb843751cdd476bbdff2'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
-ARIZONA_NUMBER = 42                                             # the Arizona that comes with this Workbench
+ARIZONA_NUMBER = 45                                             # the Arizona that comes with this Workbench
 ARIZONA_NEWS = ('Attackers come in waves and go for the weaker crate',      # for the game's loading screen
                 'Snipers take the roofs, medics and assault the houses',
-                'Empty tanks at your base get a driver now',
-                'Tanks at a good spot shell the crate',
+                'Watch for mines on the roads you like to drive',
+                'Guard an armed crate: three attackers do it with you now',
                 'A bot flies the UAV: walk up to its station and it is yours',
                 'Some recons carry C4: watch your parked tank',
                 'Carry the tracer dart: Claude fires rockets at what you tag',

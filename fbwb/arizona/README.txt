@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona42)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona45)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -148,12 +148,19 @@ What we changed
 - Arizona 40, Rush: defending bots stand by class: recons on roofs, towers and at the edge of the base, assault and medics in the houses up to 60 m out,
   engineers at guns and vehicles. The blasts of a defending bot's mounted grenade launcher count half, defenders come back later, the attacking bots
   have body armor, their helicopter and drone take more, and when one crate is much weaker everybody goes for that one. RushHelp in phoenix.ini adds
-  up what is on: 8 waves, 16 grenade launcher, 32 later defenders, 64 weaker crate, 128 places by class, 256 armor; 504 is all of these, and with 512 and 1024 from Arizona 42 it is 2040.
+  up what is on: 8 waves, 16 grenade launcher, 32 later defenders, 64 weaker crate, 128 places by class, 256 armor; 504 is all of these.
 - Arizona 41: a defending bot at a mounted grenade launcher fires half as often (40 halved only its blast, the direct hit stayed).
 - Arizona 42: bots only reserve a tank they can really reach, and only for their own side. Defenders up to 470 m away had been reserving the attackers' tanks, which then stood empty at the base for minutes.
 - Attackers' tanks at a post shell the crate before infantry far away, prefer a crate they can see, and stay as long as it loses health (RushHelp 512).
 - The attackers' tanks get 40% of non-lethal damage back (RushHelp 1024).
 - Gunners correct their sights only when three shells in a row landed off the same way.
+- Arizona 43 (MrMagoo's idea): in Rush every other engineer of the defenders carries anti-tank mines, not the Carl Gustav, and lays them on the roads
+  tanks take: those the player drove in earlier matches, and where enemy tanks drove in this one (RushHelp 2048; all of it is 4088).
+- Arizona 44 (MrMagoo's idea): on Easy and Normal no bot mans a mounted grenade launcher, on either team; on Hard they do. A player may always use it
+  (RushHelp 4096; all of it is 8184).
+- Arizona 45 (MrMagoo's way to hold a crate): when a charge ticks, three attackers near it take a corner or an upper floor with a view of the crate and watch it;
+  grenades, mortars, rockets, tanks and boat guns go for the armed crate (they used to stop as soon as it was armed), and tanks stay at their posts
+  (RushHelp 8192; all of it is 16376).
 - Small changes so that it builds with MinGW.
 
 Files here

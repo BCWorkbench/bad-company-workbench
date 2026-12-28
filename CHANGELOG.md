@@ -1,10 +1,12 @@
 # Changelog
 
 ## 0.50.0
-Attackers have a real chance in Rush now, and the bots fly the UAV (the bot parts are in Arizona 42, so the GitHub download).
+Attackers have a real chance in Rush now, and the bots fly the UAV (the bot parts are in Arizona 45, so the GitHub download).
 
 - **Attackers push harder** (MrMagoo's ideas): they come in waves of up to five, all go for the crate that is weaker, and wear body armor. Their tanks, helicopter and drone take more hits too.
-- **Fairer defenders** (MrMagoo's ideas): defending bots fire the mounted grenade launcher half as often and come back a little later. They spread out by class: snipers on roofs and towers, assault and medics in houses, engineers at guns and vehicles.
+- **Attackers hold the crate** (MrMagoo's way to do it): once a crate is armed, three of them watch it from corners or upstairs, and grenades, mortars, rockets, tanks and boats all fire at it. Bots used to stop shooting at a crate the moment it was armed.
+- **Mines** (MrMagoo's idea): in Rush half of the defending engineers lay anti-tank mines on the roads that tanks take, yours too, and leave the Carl Gustav at home.
+- **Fairer defenders** (MrMagoo's ideas): bots man the mounted grenade launcher only on Hard, and defending bots come back a little later. They spread out by class: snipers on roofs and towers, assault and medics in houses, engineers at guns and vehicles.
 - **Tanks get used**: bots far away used to reserve a tank they never reached, and it stood empty at the base for minutes. Tanks at a good spot now shell the crate, and drive the roads you drove.
 - **The UAV has a pilot** (MrMagoo's idea): an attacking bot flies it, goes for what a tracer dart sticks to, then aircraft, anti-aircraft guns and vehicles. Walk up to its station and he leaves it to you.
 - **C4 and knives** (MrMagoo's ideas): some recons carry C4 for parked tanks and as a trap near their crate, and bots use the knife up close.
@@ -13,7 +15,7 @@ Attackers have a real chance in Rush now, and the bots fly the UAV (the bot part
 - **More tickets, by difficulty**: the attackers' extra tickets are 50 on Easy, 25 on Normal and none on Hard. Any other number in the Bot Tuner is used as it is.
 - **The bots box shows which Arizona you play with**, and the loading screen says "Bots by Workbench" with news and a tip.
 
-The bots are still a work in progress. In our tests on Oasis without a human the attackers now take two or three of the eight crates in half an hour (on Easy); a good player makes the difference.
+The bots are still a work in progress. In our tests without a human (on Easy) the attackers take about three of the eight crates on Oasis in half an hour, and five to seven on Atacama Desert; a good player makes the difference.
 
 ## 0.49.0
 Tanks, boats, helicopters and mounted guns: almost all of this comes from MrMagoo's notes while he played Oasis (the bot parts are in Arizona 33, so the GitHub download).
