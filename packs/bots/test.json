@@ -1,10 +1,12 @@
 {
- "number": 39,
- "sha256": "9941b7128a95516e0686fee257f8813deef95ab1939c2e3fd33e0113095977a5",
- "zip": "arizona39.zip",
+ "number": 40,
+ "sha256": "8fab2a7386531f16ed382d889f81583c9c4eb52a2d44009f81d6b6e5b7e70a6d",
+ "zip": "arizona40.zip",
  "needs": "0.48.0",
  "what": [
-  "Attackers come in waves and go for the same crate together",
-  "Some recons carry C4: for parked tanks, and as traps near a crate they defend"
+  "Rush: defenders spread out by class: snipers on roofs and towers, others in houses further out",
+  "The attackers have body armor and a tougher helicopter and drone",
+  "Defending bots: the mounted grenade launcher does half its blast damage, and they come back later",
+  "When one crate is much weaker, everybody goes for it"
  ]
 }

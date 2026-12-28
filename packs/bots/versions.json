@@ -1,5 +1,18 @@
 [
  {
+  "number": 40,
+  "sha256": "8fab2a7386531f16ed382d889f81583c9c4eb52a2d44009f81d6b6e5b7e70a6d",
+  "zip": "arizona40.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Rush: defenders spread out by class: snipers on roofs and towers, others in houses further out",
+   "The attackers have body armor and a tougher helicopter and drone",
+   "Defending bots: the mounted grenade launcher does half its blast damage, and they come back later",
+   "When one crate is much weaker, everybody goes for it"
+  ],
+  "test": true
+ },
+ {
   "number": 39,
   "sha256": "9941b7128a95516e0686fee257f8813deef95ab1939c2e3fd33e0113095977a5",
   "zip": "arizona39.zip",
@@ -44,20 +57,6 @@
    "One attacker flies the UAV: darted targets first, then helicopters, AA guns, and support over the crate",
    "He leaves the drone to you when you walk up to the station",
    "Bots fire at drones less, yours too"
-  ],
-  "test": true
- },
- {
-  "number": 35,
-  "sha256": "3c7fd391641b1724190b6aa4aaa256fb8b9feca2b897392ce0902e36622e840f",
-  "zip": "arizona35.zip",
-  "needs": "0.48.0",
-  "what": [
-   "The last tickets count: rockets and mortars go for the crate",
-   "Whoever defuses your charge is shot first",
-   "Engineers dart a target, wait for the lock, then fire",
-   "Recons throw motion sensors to the crate",
-   "Extra tickets by skill: Easy 50, Normal 25, Hard none"
   ],
   "test": true
  },
