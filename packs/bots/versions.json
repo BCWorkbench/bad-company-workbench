@@ -1,5 +1,16 @@
 [
  {
+  "number": 41,
+  "sha256": "d24d5c80d4475787ad38cdb222c1e2c8e7604a1001132ad8025e87502a3bf6d3",
+  "zip": "arizona41.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Defending bots fire the mounted grenade launcher half as often: the attackers get much further",
+   "Everything from 40: defenders by class in houses and on roofs, armor for the attackers, everybody to the weaker crate"
+  ],
+  "test": true
+ },
+ {
   "number": 40,
   "sha256": "8fab2a7386531f16ed382d889f81583c9c4eb52a2d44009f81d6b6e5b7e70a6d",
   "zip": "arizona40.zip",
@@ -45,18 +56,6 @@
    "Claude turns engineer when you drive a tank",
    "Knife attacks up close",
    "Less walking in circles, less swimming"
-  ],
-  "test": true
- },
- {
-  "number": 36,
-  "sha256": "8816892f709db39baaff689c4966c6d98e15360dbc0f5891a6b8c41e4e481344",
-  "zip": "arizona36.zip",
-  "needs": "0.48.0",
-  "what": [
-   "One attacker flies the UAV: darted targets first, then helicopters, AA guns, and support over the crate",
-   "He leaves the drone to you when you walk up to the station",
-   "Bots fire at drones less, yours too"
   ],
   "test": true
  },

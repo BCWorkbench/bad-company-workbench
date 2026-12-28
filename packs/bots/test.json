@@ -1,12 +1,10 @@
 {
- "number": 40,
- "sha256": "8fab2a7386531f16ed382d889f81583c9c4eb52a2d44009f81d6b6e5b7e70a6d",
- "zip": "arizona40.zip",
+ "number": 41,
+ "sha256": "d24d5c80d4475787ad38cdb222c1e2c8e7604a1001132ad8025e87502a3bf6d3",
+ "zip": "arizona41.zip",
  "needs": "0.48.0",
  "what": [
-  "Rush: defenders spread out by class: snipers on roofs and towers, others in houses further out",
-  "The attackers have body armor and a tougher helicopter and drone",
-  "Defending bots: the mounted grenade launcher does half its blast damage, and they come back later",
-  "When one crate is much weaker, everybody goes for it"
+  "Defending bots fire the mounted grenade launcher half as often: the attackers get much further",
+  "Everything from 40: defenders by class in houses and on roofs, armor for the attackers, everybody to the weaker crate"
  ]
 }
