@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona45)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona48)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -148,7 +148,7 @@ What we changed
 - Arizona 40, Rush: defending bots stand by class: recons on roofs, towers and at the edge of the base, assault and medics in the houses up to 60 m out,
   engineers at guns and vehicles. The blasts of a defending bot's mounted grenade launcher count half, defenders come back later, the attacking bots
   have body armor, their helicopter and drone take more, and when one crate is much weaker everybody goes for that one. RushHelp in phoenix.ini adds
-  up what is on: 8 waves, 16 grenade launcher, 32 later defenders, 64 weaker crate, 128 places by class, 256 armor; 504 is all of these.
+  up what is on: 8 waves, 16 grenade launcher, 32 later defenders, 64 weaker crate, 128 places by class, 256 armor; 504 is all of it.
 - Arizona 41: a defending bot at a mounted grenade launcher fires half as often (40 halved only its blast, the direct hit stayed).
 - Arizona 42: bots only reserve a tank they can really reach, and only for their own side. Defenders up to 470 m away had been reserving the attackers' tanks, which then stood empty at the base for minutes.
 - Attackers' tanks at a post shell the crate before infantry far away, prefer a crate they can see, and stay as long as it loses health (RushHelp 512).
@@ -161,6 +161,17 @@ What we changed
 - Arizona 45 (MrMagoo's way to hold a crate): when a charge ticks, three attackers near it take a corner or an upper floor with a view of the crate and watch it;
   grenades, mortars, rockets, tanks and boat guns go for the armed crate (they used to stop as soon as it was armed), and tanks stay at their posts
   (RushHelp 8192; all of it is 16376).
+- Arizona 46 (all MrMagoo's ideas): with an empty magazine and an enemy within 30 m a bot draws his pistol, and reloads after the fight. Whoever was killed by a
+  tank, helicopter or mounted gun brings the tracer dart gun until that one is gone. While one crate ticks, the four nearest stay with it and the others go for
+  the second one. More grenades at an armed crate, one grenade and one rocket more for attackers, their mortar 10% sooner. Some medics and assaults bring the
+  USAS or the Saiga to a crate with a roof over it. Idle tanks: a bot who sits in another tank is no longer sent
+  (RushHelp 16384 shotguns, 32768 second crate, 65536 pistol, darts and more to throw; all of it is 131064).
+- Arizona 47: Rush lists the two crates of a base the other way round after a round, so one map had two names, and in every other match the bots knew nothing of
+  what the player had taught them there. Now it is one name, and what was saved under the other is added once. The player's spots count for both teams
+  (<map>.camps for attackers, <map>.holds for defenders): 20 s in one place, 8 m apart, 48 a map. Snipers use them while there is a floor under them and a way
+  there on foot. On Easy and Normal the defenders reload in a fight as before, on Hard they draw the pistol; attackers always do. The log has a "setup:" line
+  for every kit.
+- Arizona 48: Kenny (MrMagoo's idea) plays on the other team when it is not Christmas (Santa=2): as poor a shot as Santa Claus, and unlucky.
 - Small changes so that it builds with MinGW.
 
 Files here

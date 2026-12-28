@@ -81,6 +81,24 @@ def with_side(entries, side):
     return [Entry(e.level, e.mode, e.name[:e.name.rindex(' (')], home=e.home, side=side) if e.side else e for e in entries if e.side != 2]
 
 
+def short(name):
+    """The name without the mode, which has its own column: "Oasis - Rush (attack)" is "Oasis (attack)"."""
+    return re.sub(' - (%s)(?= \\(|$)' % '|'.join(re.escape(x) for x in MODES.values()), '', name)
+
+
+def description(pairs):
+    """The server puts each piece of its description in quotes, and the emulator glues them together and cuts them anew every 63 characters. The game
+    stops at the first closing quote, so it showed one line and a half. Here every piece gets its own quotes again."""
+    text = ''.join(v for k, v in pairs if re.match(r'D-ServerDescription\d+$', k))
+    if text.count('"') < 2:
+        return pairs
+    text, room = text.replace('"', ''), 61
+    cells = [text[i:i + room] for i in range(0, len(text), room)]
+    out = [(k, v) for k, v in pairs if not k.startswith('D-ServerDescription')]
+    at = next(i for i, (k, v) in enumerate(pairs) if k.startswith('D-ServerDescription'))
+    return out[:at] + [('D-ServerDescription%d' % i, '"%s"' % c) for i, c in enumerate(cells)] + [('D-ServerDescriptionCount', str(len(cells)))] + out[at:]
+
+
 def half(level):
     """Which half of the game a level belongs to, by the server's and the game's name for it."""
     return 'VIETNAM' if level.lower().startswith('nam_mp_') else 'BC2'
@@ -122,6 +140,7 @@ class Lobby(object):
         self.number = number or (lambda n: None)
         self.picked = picked or (lambda e: None)              # told which entry somebody joins, before the map changes
         self.entries, self.switch, self.current, self.log = entries, switch, current, log
+        self.bots = 0                                         # how many play in a match, for the list
         self.port, self.upstream = port, upstream or ('127.0.0.2', port)
         self.sock, self.closed = None, False
         self.busy = threading.Lock()                          # one map change at a time
@@ -274,6 +293,10 @@ class Link(object):
 
     # -------------------------------------------------------------- emulator -> game
     def _answer(self, kind, flags, pairs, raw):
+        if kind == 'GDET':                                    # the text of the loading screen
+            fixed = description(pairs)
+            if fixed != pairs:
+                pairs, raw = fixed, pack(kind, flags, fixed)
         d = dict(pairs)
         if kind == 'GLST' and 'NUM-GAMES' in d:
             self.shown = None
@@ -295,8 +318,8 @@ class Link(object):
         return raw
 
     def _list(self):
-        """[(index, entry)] for this menu of the game."""
-        every = sorted(enumerate(self.lobby.entries), key=lambda t: t[1].name.lower(), reverse=True)     # the game shows the last one on top
+        """[(index, entry)] for this menu of the game, A to Z (MrMagoo's screenshot: the game keeps our order)."""
+        every = sorted(enumerate(self.lobby.entries), key=lambda t: t[1].name.lower())
         return [t for t in every if not self.vietnam or half(t[1].level) == 'VIETNAM'] or every
 
     def _as(self, pairs, num, e):
@@ -307,7 +330,7 @@ class Link(object):
             if k == 'GID':
                 v = num
             elif k == 'N':
-                v = ('"%s"' if v.startswith('"') else '%s') % e.name
+                v = ('"%s"' if v.startswith('"') else '%s') % short(e.name)
             elif k == 'B-U-level':
                 v = re.sub(r'[^/"]+("?)$', lambda m: shown(e.level) + m.group(1), v) if '/' in v else 'Levels/' + shown(e.level)
             elif k == 'B-U-gameMod':                          # the game loads this half of itself for the join
@@ -316,7 +339,7 @@ class Link(object):
                 v = ('"%s"' if v.startswith('"') else '%s') % e.mode
             elif k == 'MP' and not here:
                 v = str(e.slots)
-            elif k in ('AP', 'JP') and not here:
-                v = '0'
+            elif k in ('AP', 'JP') and not here:              # the players of a match that is not running: its bots
+                v = str(min(self.lobby.bots, e.slots - 2)) if k == 'AP' and self.lobby.bots else '0'
             out.append((k, v))
         return out

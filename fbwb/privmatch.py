@@ -505,7 +505,7 @@ def rule_lines(changed):
 # The game shows the server's own description in its loading screen; without one that box is empty
 TIPS = ('A house falls when enough of its wall pieces are gone. The crate inside goes with it.',
         'Rockets, grenades and mortars hurt a crate too, more the closer they land.',
-        'Stay 45 seconds near an enemy crate and your bots remember the place and the way there.',
+        'Stay 20 seconds in a good spot, in attack or defense, and your bots remember it.',
         'Park a tank for 20 seconds where it hits a crate, and your bots park theirs there later.',
         'Steal the enemy tank beside the crate. The defenders come for you, and your team can arm.',
         'Bots learn the ways you take to a crate. Show them the stairs.')
@@ -1023,6 +1023,7 @@ class Match(object):
         elif self.entries:
             self.lobby = lobby.Lobby(self.entries, lambda e: self.switch(e.level, e.mode, home=e.home), lambda: self.level.lower(),
                                      self.log, number=lambda n: serverid.set_number(self.server_pid, self.places, n), picked=self._picked)
+            self.lobby.bots = 2 * int(self.phoenix['bots']) if self.phoenix else 0
             try:
                 self.lobby.start()
                 self.log('Private Match: the game will list %d maps.' % len(set(e.level for e in self.entries)))
@@ -1155,7 +1156,7 @@ class Match(object):
             self.log('Private Match: the server has %d places, so %d bots a team.' % (slots, n))
         if not self.phoenix.get('original'):                  # his own file has no such setting
             px.set_options(self.phoenix['dir'], Versus=self.phoenix.get('versus') or 0,
-                           Santa=int(bool(self.phoenix.get('santa'))),
+                           Santa=int(self.phoenix.get('santa') or 0),
                            BodyArmor=int(self.phoenix.get('armor') or 0),
                            ClanTag=re.sub(r'[^!-Z^-~]', '', self.phoenix.get('clan') or '')[:8], EnemyAmmoLimit=int(bool(self.ammo)))
             for d in self._dirs():

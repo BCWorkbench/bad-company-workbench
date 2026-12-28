@@ -1,11 +1,18 @@
 ## Bad Company Workbench 0.50.1
 
-Better bots for Rush: Arizona 45 (in the GitHub download).
+Better bots for Rush: Arizona 48 (in the GitHub download).
 
 - **Attackers hold the crate** (MrMagoo's way to do it): once a crate is armed, three of them watch it from corners or upstairs, and grenades, mortars, rockets, tanks and boats all fire at it. Bots used to stop shooting at a crate the moment it was armed.
 - **Mines** (MrMagoo's idea): in Rush half of the defending engineers lay anti-tank mines on the roads that tanks take, yours too, and leave the Carl Gustav at home.
 - **The mounted grenade launcher is for Hard** (MrMagoo's idea): on Easy and Normal the bots leave it alone. You can always use it.
 
+- **Two crates at once** (MrMagoo's idea): while one crate ticks, the attackers who don't guard it go for the other one.
+- **Pistols and darts** (MrMagoo's ideas): with an empty gun and you in front of them, attackers draw the pistol instead of reloading; on Hard the defenders do too. Whoever was killed by a tank or a mounted gun comes back with a tracer dart until it is gone.
+- **More to throw** (MrMagoo's idea): more grenades at an armed crate, and some medics and assaults bring an automatic shotgun to a crate inside a house.
+- **Your sniper spots**: stand 20 seconds in a good place, in attack or in defense, and the bots remember it. They also know what you taught them on a map in every match now. It was missing in every other one.
+- **The game's server list** (MrMagoo's idea) runs from A to Z, has shorter names, shows how many bots play, and leaves the squad modes out unless Workbench shows all modes.
+- **The loading screen** shows the whole text. It stopped in the middle of the first line.
+- **Kenny** joins the other team when it is not Christmas. He is not a good shot, and he is not lucky.
 - **Winter on top** (MrMagoo's idea): the Christmas tank is packed up until next December. Until spring a tank in winter paint drives through the White Pass and fires supply crates. Click them. The x hides it all, as before.
 
 In our tests without a human (on Easy) about one charge in three now blows up the crate, up from one in eight.

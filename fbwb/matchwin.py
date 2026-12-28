@@ -494,13 +494,17 @@ class MatchWindow(object):
             tv.see(pick)
         self.on_select()
 
+    def modes(self):
+        """The game's own list is long: without the squad modes, unless all modes are shown here too."""
+        return MODE_ORDER if self.show.get() == ALL else MODE_ORDER[:2]
+
     def fill_browser(self, s, last):
         """The rows that put every map in the game's own server list."""
         pick, napi = None, s['title'] != 'Normal maps'
         normal = set(m['level'].lower() for x in self.servers if x['title'] == 'Normal maps' for m in x['maps'])
         for level, start, nam, name in ((ALL_NAPI, '', False, "All of Napisal's own maps"),) if napi else (
                 (ALL_MAPS, 'mp_001', False, 'All normal maps'), (ALL_NAM, 'nam_mp_002cq', True, 'All Vietnam maps')):
-            maps = [m for m in s['maps'] if m['mode'] in MODE_ORDER and
+            maps = [m for m in s['maps'] if m['mode'] in self.modes() and
                     m['level'].lower().startswith('nam_mp_') == nam and
                     (m['level'].lower() not in normal if napi else not m['bots'])]
             total, maps = len(maps), [m for m in maps if m['client']]
@@ -528,7 +532,7 @@ class MatchWindow(object):
         maps, have = [], set()
         for x in [s] + [x for x in self.servers if x['title'] == "Napisal's maps"]:
             for m in x['maps']:
-                if m['mode'] in MODE_ORDER and m['client'] and m['level'].lower() not in have and not (x is s and m['bots']):
+                if m['mode'] in self.modes() and m['client'] and m['level'].lower() not in have and not (x is s and m['bots']):
                     have.add(m['level'].lower())
                     maps.append((x, m))
         kinds = [k for k, some in (('normal', [1 for x, m in maps if x is s and lobby.half(m['level']) == 'BC2']),
@@ -766,7 +770,7 @@ class MatchWindow(object):
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.who() == 0,
                                          'versus': side if versus and not learn else 0,
-                                         'santa': holiday.on(self.app.settings), 'armor': 50 if self.health.get() == HEALTH[3] else 0,
+                                         'santa': 1 if holiday.on(self.app.settings) and not holiday.winter() else 2, 'armor': 50 if self.health.get() == HEALTH[3] else 0,
                                          'clan': self.pm.get('clan'), 'tune': self.pm.get('tune')} if use_px else None)
         self.status.set('Starting...')
         self.d.update_idletasks()
