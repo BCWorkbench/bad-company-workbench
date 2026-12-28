@@ -1,5 +1,16 @@
 [
  {
+  "number": 46,
+  "sha256": "4a1d9917a1c7167618dc26dd1e5acdb245297ff17ba77cb47a74ebff1765956b",
+  "zip": "arizona46.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots draw the pistol instead of reloading in front of you",
+   "While one crate ticks, the others go for the second one, and more grenades fly"
+  ],
+  "test": true
+ },
+ {
   "number": 45,
   "sha256": "b87d411f1fef38227ccb57386f4813641db5cb441fb7bb843751cdd476bbdff2",
   "zip": "arizona45.zip",
@@ -40,17 +51,6 @@
   "what": [
    "Empty tanks at your base get a driver: enemies far away had been reserving them",
    "Attacker tanks shell the crate from their post and take more hits; gunners keep their sights straight"
-  ],
-  "test": true
- },
- {
-  "number": 41,
-  "sha256": "d24d5c80d4475787ad38cdb222c1e2c8e7604a1001132ad8025e87502a3bf6d3",
-  "zip": "arizona41.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Defending bots fire the mounted grenade launcher half as often: the attackers get much further",
-   "Everything from 40: defenders by class in houses and on roofs, armor for the attackers, everybody to the weaker crate"
   ],
   "test": true
  },
