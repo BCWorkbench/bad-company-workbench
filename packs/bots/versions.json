@@ -1,5 +1,16 @@
 [
  {
+  "number": 43,
+  "sha256": "a8a92c190a349b12f2b20c3347ca21b9eabd1b82dec5e05521d4d039c1dfe954",
+  "zip": "arizona43.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Half of the defending engineers in Rush lay mines on the tank roads and leave the Carl Gustav at home",
+   "Watch the roads you like to drive when you attack: they know them"
+  ],
+  "test": true
+ },
+ {
   "number": 42,
   "sha256": "756e3883264cd9b112273672bb1132bb149d2e4b89d10757960c780d741fd4d0",
   "zip": "arizona42.zip",
@@ -42,17 +53,6 @@
   "what": [
    "Attackers come in waves and go for the same crate together",
    "Some recons carry C4: for parked tanks, and as traps near a crate they defend"
-  ],
-  "test": true
- },
- {
-  "number": 38,
-  "sha256": "b3c3cc5b6e7eeeef8b0fbb5ba244fa2cc96320488b3dca0aec8e1b7c29e5b6a7",
-  "zip": "arizona38.zip",
-  "needs": "0.48.0",
-  "what": [
-   "LilTankTaker joins your squad: tanks, SVU, mortar, and she steals enemy tanks for the last crate",
-   "Tanks no longer get held up at the start on Harvest Day"
   ],
   "test": true
  },
