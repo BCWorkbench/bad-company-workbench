@@ -1,10 +1,10 @@
 {
- "number": 43,
- "sha256": "a8a92c190a349b12f2b20c3347ca21b9eabd1b82dec5e05521d4d039c1dfe954",
- "zip": "arizona43.zip",
+ "number": 44,
+ "sha256": "6698ba69d8aa23e70c35c0125fc4db94305bfd1ae9285e1e4e581b0e54072560",
+ "zip": "arizona44.zip",
  "needs": "0.48.0",
  "what": [
-  "Half of the defending engineers in Rush lay mines on the tank roads and leave the Carl Gustav at home",
-  "Watch the roads you like to drive when you attack: they know them"
+  "Bots man the mounted grenade launcher only on Hard",
+  "Half of the defending engineers in Rush lay mines on the tank roads"
  ]
 }

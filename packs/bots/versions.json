@@ -1,5 +1,16 @@
 [
  {
+  "number": 44,
+  "sha256": "6698ba69d8aa23e70c35c0125fc4db94305bfd1ae9285e1e4e581b0e54072560",
+  "zip": "arizona44.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots man the mounted grenade launcher only on Hard",
+   "Half of the defending engineers in Rush lay mines on the tank roads"
+  ],
+  "test": true
+ },
+ {
   "number": 43,
   "sha256": "a8a92c190a349b12f2b20c3347ca21b9eabd1b82dec5e05521d4d039c1dfe954",
   "zip": "arizona43.zip",
@@ -42,17 +53,6 @@
    "The attackers have body armor and a tougher helicopter and drone",
    "Defending bots: the mounted grenade launcher does half its blast damage, and they come back later",
    "When one crate is much weaker, everybody goes for it"
-  ],
-  "test": true
- },
- {
-  "number": 39,
-  "sha256": "9941b7128a95516e0686fee257f8813deef95ab1939c2e3fd33e0113095977a5",
-  "zip": "arizona39.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Attackers come in waves and go for the same crate together",
-   "Some recons carry C4: for parked tanks, and as traps near a crate they defend"
   ],
   "test": true
  },
