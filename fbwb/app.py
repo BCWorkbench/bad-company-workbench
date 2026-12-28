@@ -298,7 +298,7 @@ class App(object):
         self.gbar = gbar = ttk.Frame(self.root, padding=(6, 6, 6, 0))
         gbar.pack(fill='x')
         self.strip = None
-        self.show_holiday(holiday.on(self.settings))
+        self.show_holiday(holiday.strip(self.settings))
         self.game_tabs = ttk.Notebook(gbar, height=0)
         self.game_tabs.pack(side='left', fill='x', expand=True)
         self._tab_folders = []           # folder per tab, in tab order
@@ -783,7 +783,7 @@ class App(object):
         self.settings['holiday'] = False
         self._save_settings()
         self.show_holiday(False)
-        self.log('The snow is off, and Santa stays home. App Settings brings both back.')
+        self.log('The snow is off%s. App Settings brings it back.' % (', and Santa stays home' if holiday.season() else ''))
 
     def app_settings(self):
         d = tk.Toplevel(self.root)
@@ -801,8 +801,8 @@ class App(object):
                   style='Hint.TLabel', wraplength=380, justify='left').pack(anchor='w', pady=(6, 0))
         before = self.settings.get('theme', 'system')
         snow = tk.BooleanVar(value=self.settings.get('holiday', True))
-        if holiday.season():
-            ttk.Checkbutton(box, text='Snow on top, and Santa Claus in matches with bots', variable=snow).pack(anchor='w', pady=(6, 0))
+        if holiday.season() or holiday.winter():
+            ttk.Checkbutton(box, text='Snow on top' + (', and Santa Claus in matches with bots' if holiday.season() else ''), variable=snow).pack(anchor='w', pady=(6, 0))
         nbox = ttk.LabelFrame(f, text='Nexus Mods', padding=10)
         nbox.pack(fill='x', pady=(10, 0))
         ttk.Label(nbox, text='Personal API key (optional; lets the Mod Library ask Nexus for new versions). On '
@@ -819,7 +819,7 @@ class App(object):
             if snow.get() != self.settings.get('holiday', True):
                 self.settings['holiday'] = snow.get()
                 self._save_settings()
-                self.show_holiday(holiday.on(self.settings))
+                self.show_holiday(holiday.strip(self.settings))
             d.destroy()
             if new == before:
                 return

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Around Christmas: a snowy strip on top of the main window, and Santa Claus in the matches with bots (Arizona).
+"""Around Christmas: a snowy strip on top of the main window, and Santa Claus in the matches with bots (Arizona). From December 27 until spring the strip
+is the White Pass: mountains, and a tank in winter paint that fires supply crates (MrMagoo's idea). Christmas comes back by itself on December 18.
 
 A small tank in a red hat pulls a sleigh through the snow and drops presents. Click one, or click the tank: it fires one. The x hides it all, App Settings
 brings it back. Everything here is drawn by this file, there are no pictures."""
@@ -59,8 +60,43 @@ GIFTS = (                                                     # one that starts 
 )
 
 
+CRATES = (                                                    # the same for the winter tank
+    'Inside: 14 grenades with a note: "Throw them when it is armed. Not before, not after."',
+    '!Inside: a charge that nobody defused. One in three goes off these days.',
+    'Inside: anti-tank mines. They know the roads you like.',
+    'Inside: a pistol. The bots found out that they have one, and that it is quicker than a new magazine.',
+    'Inside: keys to an Abrams. The other team left it running.',
+    'Inside: a corner with a view of the crate. MrMagoo stands in it all the time.',
+    'Inside: a mounted grenade launcher, on leave until somebody plays on Hard.',
+    'Inside: a thermos. White Pass is long, and the tank has no heater.',
+    '!Inside: a mortar strike, 10 % sooner.',
+    'Inside: snow chains for a T-90, size "large".',
+    'Inside: a bot who sat in one tank and was sent to another. For minutes. He is fine now.',
+    'Inside: a second crate. While everybody looks at the first one, somebody should arm it.',
+    'Inside: a map of Atacama Desert. It had two names, and the bots only knew one of them.',
+    'Inside: a tracer dart, for the tank that got you last time.',
+    'Inside: a ladder. No bot has climbed it yet. We are working on it.',
+    '!Inside: an automatic shotgun, and a very small room.',
+    'Inside: sun cream, for the desert maps. Wrong crate.',
+    'Inside: LilTankTaker. She was looking for a tank.',
+    'Inside: a snow shovel. For the M-COM, not for you.',
+    'Inside: all eight crates of Atacama Desert, taken on Hard. Signed: MrMagoo.',
+)
+
+
+def winter(now=None):
+    """December 27 to March 19: the strip of the White Pass."""
+    t = time.localtime(now)
+    return (t.tm_mon == 12 and t.tm_mday >= 27) or t.tm_mon in (1, 2) or (t.tm_mon == 3 and t.tm_mday <= 19)
+
+
+def strip(settings):
+    """Is there a strip now, and did nobody switch it off?"""
+    return (season() or winter()) and settings.get('holiday', True)
+
+
 def season(now=None):
-    """December 18 to January 2."""
+    """December 18 to January 2: Santa Claus."""
     t = time.localtime(now)
     return (t.tm_mon == 12 and t.tm_mday >= 18) or (t.tm_mon == 1 and t.tm_mday <= 2)
 
@@ -75,8 +111,13 @@ class Strip(tk.Canvas):
         """hide(): the x was clicked."""
         tk.Canvas.__init__(self, parent, height=HIGH, bg='#16233b', highlightthickness=0, bd=0)
         self.hide = hide
+        self.winter = winter()
+        self.notes = CRATES if self.winter else GIFTS
+        self.title = 'Bad Company Workbench' if self.winter else 'Merry Christmas from Bad Company Workbench'
+        self.colors = (('#6b6a45', '#e9e4c8'), ('#7a5c3a', '#d9c39a'), ('#56616b', '#dfe7ee')) if self.winter else (
+            ('#b3262e', '#ffd166'), ('#3d7bd9', '#ffffff'), ('#2f9e55', '#ffffff'))
         self.flakes, self.presents, self.lamps, self.shells, self.kick, self.loaded, self.booms = [], [], [], [], 0, 0, []
-        self.x, self.step, self.wide, self.gift, self.said = -160.0, 0, 0, random.randrange(len(GIFTS)), 0
+        self.x, self.step, self.wide, self.gift, self.said = -160.0, 0, 0, random.randrange(len(CRATES)), 0
         self.next = random.randint(120, 260)
         self.bind('<Configure>', lambda e: self.scene(e.width))
         self.bind('<Button-1>', self.click)
@@ -94,25 +135,32 @@ class Strip(tk.Canvas):
         self.delete('all')
         self.flakes, self.presents, self.lamps, self.shells = [], [], [], []
         for i in range(0, 9):                                 # the evening sky
-            c = '#%02x%02x%02x' % (22 + 5 * i, 35 + 5 * i, 59 + 7 * i)
+            c = '#%02x%02x%02x' % ((62 + 9 * i, 80 + 9 * i, 100 + 9 * i) if self.winter else (22 + 5 * i, 35 + 5 * i, 59 + 7 * i))
             self.create_rectangle(0, i * 6, w, i * 6 + 6, fill=c, outline='')
+        if self.winter:                                       # the mountains of the pass, the far ones first
+            for col, top, every, high in (('#8497ab', '#dfe8f0', 210, 40), ('#62768b', '#f2f6fa', 150, 28)):
+                for x in range(-60, w + every, every):
+                    x, q = x + random.randint(-40, 40), high + random.randint(-6, 4)
+                    self.create_polygon(x - q * 2.4, HIGH, x + q * 2.2, HIGH, x + q * .5, HIGH - q * .72, x, HIGH - q, x - q * .8, HIGH - q * .6, fill=col, outline='')
+                    self.create_polygon(x - q * .45, HIGH - q * .77, x, HIGH - q, x + q * .4, HIGH - q * .77, x + q * .12, HIGH - q * .7, x - q * .1, HIGH - q * .8,
+                                        x - q * .25, HIGH - q * .68, fill=top, outline='')
         for i in range(w // 46):
             x, s = random.randint(0, w), random.choice((7, 9, 11, 14))
             y = self.ground(x) + 2
             for k in range(3):
                 self.create_polygon(x - s + 2 * k, y - k * s * .7, x + s - 2 * k, y - k * s * .7, x, y - k * s * .7 - s, fill='#1f4a3b', outline='')
             self.create_polygon(x - s * .35, y - 1.75 * s, x + s * .35, y - 1.75 * s, x, y - 2.4 * s, fill='#e8f0f8', outline='')
-        self.create_text(w // 2, HIGH // 2 + 3, text='Merry Christmas from Bad Company Workbench', fill='#fff3d6',
+        self.create_text(w // 2, HIGH // 2 + 3, text=self.title, fill='#ffffff' if self.winter else '#fff3d6',
                          font=('Segoe UI', 13, 'bold'), tags='wish')
         pts = [(x, self.ground(x)) for x in range(-10, w + 20, 10)]
         self.create_polygon([(-10, HIGH + 2)] + pts + [(w + 20, HIGH + 2)], fill='#eef4fa', outline='', tags='snow')
         last = None                                           # the wire with the lamps
-        for i in range(0, w + 30, 6):
+        for i in range(0, 0 if self.winter else w + 30, 6):
             y = 3 + 7 * abs(math.sin(i * math.pi / 120.0))
             if last:
                 self.create_line(last[0], last[1], i, y, fill='#0d1524')
             last = (i, y)
-        for n, i in enumerate(range(12, w, 24)):
+        for n, i in enumerate(range(12, 0 if self.winter else w, 24)):
             y = 3 + 7 * abs(math.sin(i * math.pi / 120.0))
             c = LIGHTS[n % len(LIGHTS)]
             self.lamps.append((self.create_oval(i - 2.5, y, i + 2.5, y + 7, fill=c, outline=''), c, n))
@@ -134,6 +182,9 @@ class Strip(tk.Canvas):
 
         def box(a, c, d, e, col):
             self.create_rectangle(x + a, y + c + b, x + d, y + e + b, fill=col, outline='', tags=t)
+        if self.winter:
+            self.winter_tank(x, y, b, box)
+            return
         # the sleigh, on a rope
         s = self.ground(x + 10) + 2
         self.create_line(x + 26, s - 5, x + 46, y - 7 + b, fill='#8b6b45', tags=t)
@@ -156,6 +207,32 @@ class Strip(tk.Canvas):
         self.create_polygon(x + 56, y - 19 + b, x + 71, y - 19 + b, x + 62, y - 29 + b, x + 55, y - 26 + b, fill='#d2323a', outline='', tags=t)
         box(54, -21, 73, -18, '#ffffff')
         self.create_oval(x + 51, y - 28 + b, x + 57, y - 22 + b, fill='#ffffff', outline='', tags=t)
+
+    def winter_tank(self, x, y, b, box):
+        """White and grey, with a trailer full of crates."""
+        t = 'tank'
+        s = self.ground(x + 10) + 2
+        self.create_line(x + 24, s - 6, x + 46, y - 7 + b, fill='#3a4048', width=2, tags=t)
+        self.create_rectangle(x - 8, s - 9, x + 24, s - 5, fill='#7d8790', outline='', tags=t)
+        for a in (-3, 13):
+            self.create_oval(x + a, s - 7, x + a + 7, s, fill='#2b3036', outline='#8b959e', tags=t)
+        for a, h, c in ((-6, 8, 0), (3, 10, 1), (13, 7, 2)):
+            self.create_rectangle(x + a, s - 9 - h, x + a + 8, s - 9, fill=self.colors[c][0], outline='#2b3036', tags=t)
+            self.create_line(x + a + 1, s - 9 - h / 2.0, x + a + 8, s - 9 - h / 2.0, fill=self.colors[c][1], tags=t)
+        box(43, -8, 86, -1, '#2b3036')
+        for k in range(5):
+            self.create_oval(x + 45 + k * 7.8, y - 8, x + 52 + k * 7.8, y - 1.5, fill='#8b959e', outline='', tags=t)
+        box(45, -14, 85, -7, '#dfe6ec')
+        box(54, -21, 73, -13, '#eef3f7')
+        for a, c, d, e in ((49, -13, 56, -9), (64, -12, 72, -8), (77, -13, 82, -10), (57, -20, 63, -16), (67, -18, 72, -14)):
+            box(a, c, d, e, '#98a4ae')                        # the grey patches
+        box(60, -23, 67, -21, '#7d8790')
+        self.create_line(x + 57, y - 21 + b, x + 54, y - 32 + b, fill='#3a4048', tags=t)   # the aerial
+        k = max(0, self.kick)
+        self.create_line(x + 73, y - 17 + b, x + 97 - 2 * k, y - 20 + b, fill='#aab5be', width=3, tags=t)
+        if k > 2:
+            q = 2 + k
+            self.create_oval(x + 99 - q, y - 21 - q, x + 99 + q, y - 21 + q, fill='#ffd166', outline='#ff8a3d', tags=t)
 
     # ------------------------------------------------------------------ life
     def tick(self):
@@ -191,7 +268,7 @@ class Strip(tk.Canvas):
             self.drop(self.x - 8)
         if self.said and self.step > self.said:
             self.said = 0
-            self.wish('Merry Christmas from Bad Company Workbench', 13)
+            self.wish(self.title, 13)
         self.tag_raise('wish')                                # the tank drives behind the words
         self.tag_raise('close')
 
@@ -207,7 +284,7 @@ class Strip(tk.Canvas):
         if len(self.presents) > 7:
             self.delete(self.presents.pop(0))
         x, y = self.x + 94, self.ground(self.x + 60) - 19
-        col = random.choice((('#b3262e', '#ffd166'), ('#3d7bd9', '#ffffff'), ('#2f9e55', '#ffffff')))
+        col = random.choice(self.colors)
         far = random.uniform(.25, 1) * max(60, min(420, self.wide - x - 20))
         t = 9 + far / 40.0
         self.shells.append([x, y, far / t, -.5 * t * .42 + 14 / t, col])
@@ -251,12 +328,19 @@ class Strip(tk.Canvas):
     def drop(self, x, colors=None):
         self.dropped = getattr(self, 'dropped', 0) + 1
         y, tag = self.ground(x) + 3, 'gift%d' % self.dropped
-        c, r = colors or random.choice((('#b3262e', '#ffd166'), ('#3d7bd9', '#ffffff'), ('#2f9e55', '#ffffff')))
-        self.create_rectangle(x - 6, y - 11, x + 6, y, fill=c, outline='', tags=(tag, 'gift'))
-        self.create_line(x, y - 11, x, y, fill=r, width=2, tags=(tag, 'gift'))
-        self.create_line(x - 6, y - 6, x + 6, y - 6, fill=r, width=2, tags=(tag, 'gift'))
-        self.create_oval(x - 5, y - 15, x, y - 11, outline=r, width=2, tags=(tag, 'gift'))
-        self.create_oval(x, y - 15, x + 5, y - 11, outline=r, width=2, tags=(tag, 'gift'))
+        c, r = colors or random.choice(self.colors)
+        if self.winter:                                       # a supply crate: planks, corners, a lid
+            self.create_rectangle(x - 9, y - 12, x + 9, y, fill=c, outline='#2b3036', tags=(tag, 'gift'))
+            self.create_line(x - 8, y - 9, x + 9, y - 9, fill='#2b3036', tags=(tag, 'gift'))
+            self.create_line(x - 8, y - 4, x + 9, y - 4, fill=r, tags=(tag, 'gift'))
+            for a in (-9, 6):
+                self.create_rectangle(x + a, y - 12, x + a + 3, y, fill=r, outline='', tags=(tag, 'gift'))
+        else:
+            self.create_rectangle(x - 6, y - 11, x + 6, y, fill=c, outline='', tags=(tag, 'gift'))
+            self.create_line(x, y - 11, x, y, fill=r, width=2, tags=(tag, 'gift'))
+            self.create_line(x - 6, y - 6, x + 6, y - 6, fill=r, width=2, tags=(tag, 'gift'))
+            self.create_oval(x - 5, y - 15, x, y - 11, outline=r, width=2, tags=(tag, 'gift'))
+            self.create_oval(x, y - 15, x + 5, y - 11, outline=r, width=2, tags=(tag, 'gift'))
         self.presents.append(tag)
         self.tag_bind(tag, '<Button-1>', lambda _e: self.unwrap(tag))
         self.tag_bind(tag, '<Enter>', lambda _e: self.configure(cursor='hand2'))
@@ -272,8 +356,8 @@ class Strip(tk.Canvas):
             at = self.bbox(tag)
             self.delete(tag)
             self.configure(cursor='')
-            self.gift = (self.gift + 1) % len(GIFTS)
-            if GIFTS[self.gift].startswith('!') and at:
+            self.gift = (self.gift + 1) % len(self.notes)
+            if self.notes[self.gift].startswith('!') and at:
                 self.boom((at[0] + at[2]) / 2.0)
-            self.wish(GIFTS[self.gift].lstrip('!'), 10)
+            self.wish(self.notes[self.gift].lstrip('!'), 10)
             self.said = self.step + 170                       # about twelve seconds

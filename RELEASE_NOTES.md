@@ -6,6 +6,8 @@ Better bots for Rush: Arizona 45 (in the GitHub download).
 - **Mines** (MrMagoo's idea): in Rush half of the defending engineers lay anti-tank mines on the roads that tanks take, yours too, and leave the Carl Gustav at home.
 - **The mounted grenade launcher is for Hard** (MrMagoo's idea): on Easy and Normal the bots leave it alone. You can always use it.
 
+- **Winter on top** (MrMagoo's idea): the Christmas tank is packed up until next December. Until spring a tank in winter paint drives through the White Pass and fires supply crates. Click them. The x hides it all, as before.
+
 In our tests without a human (on Easy) about one charge in three now blows up the crate, up from one in eight.
 
 ### Also in 0.50.0
