@@ -1,5 +1,16 @@
 [
  {
+  "number": 45,
+  "sha256": "b87d411f1fef38227ccb57386f4813641db5cb441fb7bb843751cdd476bbdff2",
+  "zip": "arizona45.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Attackers guard a crate once it is armed, from corners and upper floors",
+   "Grenades, mortars, rockets, tanks and boats all fire at the armed crate"
+  ],
+  "test": true
+ },
+ {
   "number": 44,
   "sha256": "6698ba69d8aa23e70c35c0125fc4db94305bfd1ae9285e1e4e581b0e54072560",
   "zip": "arizona44.zip",
@@ -40,19 +51,6 @@
   "what": [
    "Defending bots fire the mounted grenade launcher half as often: the attackers get much further",
    "Everything from 40: defenders by class in houses and on roofs, armor for the attackers, everybody to the weaker crate"
-  ],
-  "test": true
- },
- {
-  "number": 40,
-  "sha256": "8fab2a7386531f16ed382d889f81583c9c4eb52a2d44009f81d6b6e5b7e70a6d",
-  "zip": "arizona40.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Rush: defenders spread out by class: snipers on roofs and towers, others in houses further out",
-   "The attackers have body armor and a tougher helicopter and drone",
-   "Defending bots: the mounted grenade launcher does half its blast damage, and they come back later",
-   "When one crate is much weaker, everybody goes for it"
   ],
   "test": true
  },

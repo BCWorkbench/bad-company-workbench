@@ -1,10 +1,10 @@
 {
- "number": 44,
- "sha256": "6698ba69d8aa23e70c35c0125fc4db94305bfd1ae9285e1e4e581b0e54072560",
- "zip": "arizona44.zip",
+ "number": 45,
+ "sha256": "b87d411f1fef38227ccb57386f4813641db5cb441fb7bb843751cdd476bbdff2",
+ "zip": "arizona45.zip",
  "needs": "0.48.0",
  "what": [
-  "Bots man the mounted grenade launcher only on Hard",
-  "Half of the defending engineers in Rush lay mines on the tank roads"
+  "Attackers guard a crate once it is armed, from corners and upper floors",
+  "Grenades, mortars, rockets, tanks and boats all fire at the armed crate"
  ]
 }
