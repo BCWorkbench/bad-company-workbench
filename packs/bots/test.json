@@ -1,10 +1,10 @@
 {
- "number": 41,
- "sha256": "d24d5c80d4475787ad38cdb222c1e2c8e7604a1001132ad8025e87502a3bf6d3",
- "zip": "arizona41.zip",
+ "number": 42,
+ "sha256": "756e3883264cd9b112273672bb1132bb149d2e4b89d10757960c780d741fd4d0",
+ "zip": "arizona42.zip",
  "needs": "0.48.0",
  "what": [
-  "Defending bots fire the mounted grenade launcher half as often: the attackers get much further",
-  "Everything from 40: defenders by class in houses and on roofs, armor for the attackers, everybody to the weaker crate"
+  "Empty tanks at your base get a driver: enemies far away had been reserving them",
+  "Attacker tanks shell the crate from their post and take more hits; gunners keep their sights straight"
  ]
 }

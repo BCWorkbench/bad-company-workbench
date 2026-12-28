@@ -1,5 +1,16 @@
 [
  {
+  "number": 42,
+  "sha256": "756e3883264cd9b112273672bb1132bb149d2e4b89d10757960c780d741fd4d0",
+  "zip": "arizona42.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Empty tanks at your base get a driver: enemies far away had been reserving them",
+   "Attacker tanks shell the crate from their post and take more hits; gunners keep their sights straight"
+  ],
+  "test": true
+ },
+ {
   "number": 41,
   "sha256": "d24d5c80d4475787ad38cdb222c1e2c8e7604a1001132ad8025e87502a3bf6d3",
   "zip": "arizona41.zip",
@@ -42,20 +53,6 @@
   "what": [
    "LilTankTaker joins your squad: tanks, SVU, mortar, and she steals enemy tanks for the last crate",
    "Tanks no longer get held up at the start on Harvest Day"
-  ],
-  "test": true
- },
- {
-  "number": 37,
-  "sha256": "bd5d2d350437ff7f692df0b9c967c73b3dc3139f8273cd0eb6c8cc54dd573889",
-  "zip": "arizona37.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Attacker tanks take your road to your best parking spot and shell from there",
-   "Tank and mounted guns are ready at once",
-   "Claude turns engineer when you drive a tank",
-   "Knife attacks up close",
-   "Less walking in circles, less swimming"
   ],
   "test": true
  },
