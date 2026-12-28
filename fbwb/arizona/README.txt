@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona33)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona42)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -124,6 +124,36 @@ What we changed
   remember where that was (.shallows). Snipers, mortars and rockets take mounted guns first, a badly hurt gunner leaves his gun for cover, and
   rockets are aimed low at the man. An own tank that stands empty gets the nearest free man, defenders too. Claude leaves a gun when his human
   darts something (crates too) and gets out to repair his human's tank under 70 percent.
+- Arizona 34: rockets and 40 mm grenades use the game's own speeds (RPG-7 40 to 50 m/s, Carl Gustav 75, 40 mm 50; 140 and 75 were assumed), so
+  they land where the target is. Nobody carries the M136 any more, which does not lock onto darts; engineers on the player's side carry the
+  tracer dart and tag vehicles for him. Every other tank driver takes a way the player drove (.runs, .trails), also across a river. A boat that
+  sits on the bank for good is left alone, so that the server brings a new one.
+- Arizona 35: the last tickets count: from 33 tickets on, or when a crate is nearly done, rockets go to the crate before guns and vehicles, mortars
+  come almost twice as often and aim at it. Whoever defuses our charge is shot first. Engineers tag far and fast targets with the dart, hold the
+  sight on them until the launcher has locked, then fire. Rockets that keep hitting something in between: he looks for another place. Recons
+  throw motion sensors to the crate. Extra tickets go by the skill: easy 50, normal 25, hard 0 (AttackerTickets other than 25 is taken as it is).
+- Arizona 36: one attacker of Rush flies the UAV from the station in the base. First what a dart sticks to, then helicopters and drones, AA
+  guns, vehicles and guns near the crate, then men there. He goes in to about 100 m, steers the rocket onto the target and backs off
+  from AA guns while the next one loads. He leaves the drone to a player who comes to the station. Bots fire at drones less and from nearer.
+- Arizona 37: every tank, Apache and mounted gun of a known type is ready at once: its gun's place in the vehicle is known, no test any more.
+  Attacker tanks drive the player's own road to the parking place where he got the most kills and crate damage, shell from there, and park within
+  15 yards of it. Claude becomes an engineer when his human drives a tank. Knives: from behind, while reloading, or head on when bold. Whoever
+  walks in circles near his goal comes in anew, and that place is avoided. Routes on foot keep out of the water more.
+- Arizona 38: LilTankTaker plays in the human's squad (with the setting Magoo): she takes the nearest free tank, on foot she has the SVU and the
+  mortar, some lives the AN-94, and with the last tickets she steals an empty tank of the enemy and shells the crate with it. Tanks join
+  the player's road only where the way to it is open (on Harvest Day some stood in the base for a minute).
+- Arizona 39: the attackers of Rush come in waves: who has no squadmate at the front to deploy at waits until five are together, 22 s at most, and a
+  wave goes for one crate (RushHelp=8; 0 is off). C4: two recons of five carry it, for tanks that stand still and as a trap on the way to a
+  crate they defend.
+- Arizona 40, Rush: defending bots stand by class: recons on roofs, towers and at the edge of the base, assault and medics in the houses up to 60 m out,
+  engineers at guns and vehicles. The blasts of a defending bot's mounted grenade launcher count half, defenders come back later, the attacking bots
+  have body armor, their helicopter and drone take more, and when one crate is much weaker everybody goes for that one. RushHelp in phoenix.ini adds
+  up what is on: 8 waves, 16 grenade launcher, 32 later defenders, 64 weaker crate, 128 places by class, 256 armor; 504 is all of these, and with 512 and 1024 from Arizona 42 it is 2040.
+- Arizona 41: a defending bot at a mounted grenade launcher fires half as often (40 halved only its blast, the direct hit stayed).
+- Arizona 42: bots only reserve a tank they can really reach, and only for their own side. Defenders up to 470 m away had been reserving the attackers' tanks, which then stood empty at the base for minutes.
+- Attackers' tanks at a post shell the crate before infantry far away, prefer a crate they can see, and stay as long as it loses health (RushHelp 512).
+- The attackers' tanks get 40% of non-lethal damage back (RushHelp 1024).
+- Gunners correct their sights only when three shells in a row landed off the same way.
 - Small changes so that it builds with MinGW.
 
 Files here

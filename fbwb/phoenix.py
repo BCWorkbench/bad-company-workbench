@@ -28,17 +28,17 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = 'f655041579ca1faa7d6736c6cc03b9d0c4975c27d7b1e07f4d729a754301319d'
+ARIZONA_SHA256 = '756e3883264cd9b112273672bb1132bb149d2e4b89d10757960c780d741fd4d0'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
-ARIZONA_NUMBER = 33                                             # the Arizona that comes with this Workbench
-ARIZONA_NEWS = ('Rush attackers get 25 more tickets at every base',        # for the game's loading screen
-                'Snipers, mortars and rockets take mounted guns first',
-                'Empty tanks get the nearest free man, on defense too',
-                'Boats follow the deep channel and shell the crate from the river',
-                'Helicopters land when they are hurt, get repaired and take off again',
+ARIZONA_NUMBER = 42                                             # the Arizona that comes with this Workbench
+ARIZONA_NEWS = ('Attackers come in waves and go for the weaker crate',      # for the game's loading screen
+                'Snipers take the roofs, medics and assault the houses',
+                'Empty tanks at your base get a driver now',
+                'Tanks at a good spot shell the crate',
+                'A bot flies the UAV: walk up to its station and it is yours',
+                'Some recons carry C4: watch your parked tank',
                 'Carry the tracer dart: Claude fires rockets at what you tag',
                 'Claude repairs your tank when you stop',
-                'Ask for repairs, a medic or ammo in the chat menu, and somebody close comes',
                 'Bots remember the places where you do well')
 # Newer Arizonas between two Workbench versions: public.json (for everybody) and test.json, each {number, sha256 of the dll,
 # zip, needs (Workbench version), what}. They come from Workbench's own page, like its updates
