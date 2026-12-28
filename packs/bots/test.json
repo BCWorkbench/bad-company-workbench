@@ -1,10 +1,10 @@
 {
- "number": 38,
- "sha256": "b3c3cc5b6e7eeeef8b0fbb5ba244fa2cc96320488b3dca0aec8e1b7c29e5b6a7",
- "zip": "arizona38.zip",
+ "number": 39,
+ "sha256": "9941b7128a95516e0686fee257f8813deef95ab1939c2e3fd33e0113095977a5",
+ "zip": "arizona39.zip",
  "needs": "0.48.0",
  "what": [
-  "LilTankTaker joins your squad: tanks, SVU, mortar, and she steals enemy tanks for the last crate",
-  "Tanks no longer get held up at the start on Harvest Day"
+  "Attackers come in waves and go for the same crate together",
+  "Some recons carry C4: for parked tanks, and as traps near a crate they defend"
  ]
 }
