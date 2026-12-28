@@ -1,10 +1,10 @@
 {
- "number": 46,
- "sha256": "4a1d9917a1c7167618dc26dd1e5acdb245297ff17ba77cb47a74ebff1765956b",
- "zip": "arizona46.zip",
+ "number": 47,
+ "sha256": "39e614ec149c9fd68fddaaa327129c73f407ee8dee49bf03e8d199205a5a7823",
+ "zip": "arizona47.zip",
  "needs": "0.48.0",
  "what": [
-  "Bots draw the pistol instead of reloading in front of you",
-  "While one crate ticks, the others go for the second one, and more grenades fly"
+  "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
+  "Bots remember what you taught them on a map in every match, not in every other one"
  ]
 }

@@ -1,5 +1,16 @@
 [
  {
+  "number": 47,
+  "sha256": "39e614ec149c9fd68fddaaa327129c73f407ee8dee49bf03e8d199205a5a7823",
+  "zip": "arizona47.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
+   "Bots remember what you taught them on a map in every match, not in every other one"
+  ],
+  "test": true
+ },
+ {
   "number": 46,
   "sha256": "4a1d9917a1c7167618dc26dd1e5acdb245297ff17ba77cb47a74ebff1765956b",
   "zip": "arizona46.zip",
@@ -40,17 +51,6 @@
   "what": [
    "Half of the defending engineers in Rush lay mines on the tank roads and leave the Carl Gustav at home",
    "Watch the roads you like to drive when you attack: they know them"
-  ],
-  "test": true
- },
- {
-  "number": 42,
-  "sha256": "756e3883264cd9b112273672bb1132bb149d2e4b89d10757960c780d741fd4d0",
-  "zip": "arizona42.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Empty tanks at your base get a driver: enemies far away had been reserving them",
-   "Attacker tanks shell the crate from their post and take more hits; gunners keep their sights straight"
   ],
   "test": true
  },
