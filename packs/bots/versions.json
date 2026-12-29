@@ -1,5 +1,15 @@
 [
  {
+  "number": 51,
+  "sha256": "6727cddcc244a2668ab02039610618d74031b04bb22e29ea3beaf7dbc26fc460",
+  "zip": "arizona51.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Drivers go round a burning wreck, and everybody looks at the ground there again (MrMagoo saw them stick to it)"
+  ],
+  "test": true
+ },
+ {
   "number": 50,
   "sha256": "99f27e04f7521ac8d11966337773caefb9b7a5b97b5246f7ba3164303a5b7510",
   "zip": "arizona50.zip",
@@ -43,17 +53,6 @@
   "what": [
    "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
    "Bots remember what you taught them on a map in every match, not in every other one"
-  ],
-  "test": true
- },
- {
-  "number": 46,
-  "sha256": "4a1d9917a1c7167618dc26dd1e5acdb245297ff17ba77cb47a74ebff1765956b",
-  "zip": "arizona46.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Bots draw the pistol instead of reloading in front of you",
-   "While one crate ticks, the others go for the second one, and more grenades fly"
   ],
   "test": true
  },
