@@ -3,7 +3,7 @@
 from Napisal's videos "Make standalone level".
 
 A map package is a .zip with map.json ({"format": 1, "level", "based", "title", "text", "id", "mode"}) and the map's archives
-in game/ and server/ (level-00.fbrb, terrain-00.fbrb...). "based" is the map of the game it was made from: its entries in the
+in game/ and server/ (level-00.fbrb, terrain-00.fbrb...); paths/ can hold ways for the bots (bc2v2_....hand). "based" is the map of the game it was made from: its entries in the
 game's lists are repeated for the new one. What a map needs:
 - its folder in Package/levels
 - the lists of archives: Dist/win32/package.mft and bundleManifest
@@ -361,6 +361,26 @@ def _sha(path):
     return h.hexdigest()
 
 
+def _paths(server_dir, level, z=None):
+    """The ways for the bots that come with a map: those from here go, the package's come. What somebody drew on this PC stays."""
+    d, first = os.path.join(server_dir, 'PhoenixNavcache'), '# map %s' % level
+    if os.path.isdir(d):
+        for n in os.listdir(d):
+            if n.endswith('.hand'):
+                p = os.path.join(d, n)
+                with open(p, 'rb') as fh:
+                    ours = fh.readline().decode('utf-8', 'replace').strip() == first
+                if ours:
+                    os.remove(p)
+    for n in z.namelist() if z else ():
+        m = re.match(r'^paths/(bc2v2_[a-z0-9_]+\.hand)$', n)
+        if m and not os.path.exists(os.path.join(d, m.group(1))):
+            if not os.path.isdir(d):
+                os.makedirs(d)
+            with open(os.path.join(d, m.group(1)), 'wb') as fh:
+                fh.write((first + '\n').encode('utf-8') + z.read(n))
+
+
 def server_sync(server_dir, manager):
     """The server has exactly the maps the game has from here. Returns True when something changed."""
     base = os.path.join(server_dir, 'dist', 'linux')
@@ -386,6 +406,7 @@ def server_sync(server_dir, manager):
     for level in now:
         if re.match(r'^[a-z0-9_]+$', level) and (level not in want or want[level][2] != now[level]):
             shutil.rmtree(os.path.join(levels, level), ignore_errors=True)
+            _paths(server_dir, level)
     done = {}
     for level, (i, p, sha) in sorted(want.items()):
         folder = os.path.join(levels, level)
@@ -395,6 +416,7 @@ def server_sync(server_dir, manager):
             z = zipfile.ZipFile(p)
             try:
                 _unpack(z, 'server', folder, _find_dir(levels, i['based']))
+                _paths(server_dir, level, z)
             finally:
                 z.close()
         a, b = with_lists(napimaps._read(lists[0]), napimaps._read(lists[1]), i)
