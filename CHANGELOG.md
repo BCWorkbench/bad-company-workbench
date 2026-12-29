@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.2
+New maps have their own loading picture.
+
+- A map package can bring pictures: one for the loading screen and the end of a match, one for the lists. The map also gets a real entry in the game's texts, in every language, the way DICE's maps have theirs.
+- How it works: the loading screen takes the name in the map's description up to `_NAME` for its picture. The number of a text's key is "times 33 plus the letter", starting with 0xFFFFFFFF (`fbwb/gametexts.py`).
+
 ## 0.51.1
 New maps come with their survey, and better drivers.
 

@@ -4,7 +4,7 @@ from Napisal's videos "Make standalone level".
 
 A map package is a .zip with map.json ({"format": 1, "level", "based", "title", "text", "id", "mode"}) and the map's archives
 in game/ and server/ (level-00.fbrb, terrain-00.fbrb...); paths/ can hold ways for the bots (bc2v2_....hand) and their survey of the
-ground (.nav, .dscan, .objectives). A .zip with maps.json
+ground (.nav, .dscan, .objectives), pictures/ the map's pictures as the game stores them (loading.res 1280 x 720, list.res). A .zip with maps.json
 holds several of them (bundle). "based" is the map of the game it was made from: its entries in the
 game's lists are repeated for the new one. What a map needs:
 - its folder in Package/levels
@@ -22,13 +22,14 @@ import shutil
 import tempfile
 import zipfile
 
-from . import dbx, dbxedit, fbrb, mods, napimaps
+from . import dbx, dbxedit, fbrb, gametexts, mods, napimaps
 
 INFO = 'map.json'
 BUNDLE = 'maps.json'                                           # several map packages in one .zip
 MARK = 'workbench_maps.json'                                   # in a server folder: which maps it has from here
 KEPT = '.workbench-maps'                                       # the server's own startup-00.fbrb and lists
 STARTUP = napimaps.STARTUP
+PICTURES = 'Package/async/ondemand_awards-00.fbrb'
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{2,40}$')
 
 
@@ -257,7 +258,7 @@ def _playlists(data, i):
     return d.to_bytes()
 
 
-def _description(data, i):
+def _description(data, i, key=None):
     old = re.search(r'<partition guid="([^"]+)"', _text(data)).group(1)
     d = dbxedit.Doc(data)
     text = d.xml()
@@ -265,7 +266,7 @@ def _description(data, i):
     text = _swap(text.replace(old, new).replace(old.lower(), new.lower()), i)
     m = re.search(r'<complex name="Description">\s*<field name="Name">([^<]*)</field>\s*<field name="Description">([^<]*)</field>', text)
     if m:                                                      # a text the game does not know is shown as it is
-        block = m.group(0).replace('>%s<' % m.group(1), '>%s<' % dbx_text(i['title']), 1).replace(
+        block = m.group(0).replace('>%s<' % m.group(1), '>%s<' % (key or dbx_text(i['title'])), 1).replace(
             '>%s<' % m.group(2), '>%s<' % dbx_text(i.get('text') or i['title']), 1)
         text = text.replace(m.group(0), block, 1)
     d.apply_xml(text)
@@ -276,8 +277,8 @@ def dbx_text(s):
     return s.replace('&', 'and').replace('<', '').replace('>', '').strip()
 
 
-def startup_files(path, i):
-    """What the map changes in a startup-00.fbrb: {stored name: (type, bytes, is new)}."""
+def startup_files(path, i, key=None):
+    """What the map changes in a startup-00.fbrb: {stored name: (type, bytes, is new)}. key: of its name in the game's texts."""
     arc = fbrb.Archive(path)
     have = dict((e.name.lower(), e) for e in arc.entries if not e.is_deleted)
 
@@ -299,7 +300,7 @@ def startup_files(path, i):
                 out[e.name] = (e.type, data, False)
     e = get('levels/%s_description.dbx' % i['based'].lower())
     name = 'Levels/%s_description.dbx' % i['level']
-    out[name] = (e.type, _description(arc.read(e), i), name.lower() not in have)
+    out[name] = (e.type, _description(arc.read(e), i, key), name.lower() not in have)
     return out
 
 
@@ -370,7 +371,7 @@ def install(manager, path, progress=None):
         shutil.copyfile(path, keep)
         napimaps._write(mft, new[0])
         napimaps._write(man, new[1])
-        manager.install(_list_mod(manager, i), progress)
+        manager.install(_list_mod(manager, i, z), progress)
     except Exception:
         remove(manager, i['level'])
         raise
@@ -379,9 +380,35 @@ def install(manager, path, progress=None):
     return i
 
 
-def _list_mod(manager, i):
-    """The changes to the game's startup-00.fbrb as a mod package."""
-    files = startup_files(manager.index.full_path(STARTUP), i)
+def _pictures(manager, i, z):
+    """The map's own pictures (loading and end of match, server list), as far as this game can show them: ({entry in the mod: bytes}, key).
+    The loading screen takes the name in the map's description up to "_NAME" for its picture, so the map gets a real entry in the
+    game's texts, as DICE's maps have: BC1_CROSS_ROADS_CQ_NAME = CROSSING OVER."""
+    names, out = z.namelist(), {}
+    awards, texts = (_path(manager.index.root, x) for x in (PICTURES, gametexts.ARCHIVE))
+    if 'pictures/loading.res' not in names or not os.path.isfile(awards) or not os.path.isfile(texts):
+        return {}, None
+    key = i['level'].upper() + '_NAME'
+    arc = fbrb.Archive(texts)
+    for lang in gametexts.LANGUAGES:
+        e = arc.find(gametexts.FILES % lang)
+        if e:
+            out[gametexts.ARCHIVE[:-5] + ' FbRB/' + e.name] = gametexts.add(arc.read(e), {key: dbx_text(i['title']).upper().encode('latin-1', 'replace')})
+    if not out:
+        return {}, None
+    for n, place in (('loading', 'loadingscreens'), ('list', 'levels')):
+        if 'pictures/%s.res' % n in names:
+            out['%s FbRB/awards/images/%s/%s.itexture' % (PICTURES[:-5], place, i['level'].lower())] = z.read('pictures/%s.res' % n)
+    return out, key
+
+
+def _list_mod(manager, i, package):
+    """The changes to the game's startup-00.fbrb, texts and pictures as a mod package."""
+    try:
+        more, key = _pictures(manager, i, package)
+    except (gametexts.TextError, fbrb.FbrbError, EnvironmentError):  # a map without pictures is better than none
+        more, key = {}, None
+    files = startup_files(manager.index.full_path(STARTUP), i, key)
     p = os.path.join(manager.state_dir, re.sub(r'[^A-Za-z0-9]+', '_', i['title']) + '_map.zip')
     z = zipfile.ZipFile(p, 'w', zipfile.ZIP_DEFLATED)
     try:
@@ -389,6 +416,8 @@ def _list_mod(manager, i):
                                                     'The map %s. Deleting this takes the map out of the game.' % i['title']))
         for n, (_t, data, _new) in files.items():
             z.writestr(STARTUP[:-5] + ' FbRB/' + n, data)
+        for n in sorted(more):
+            z.writestr(n, more[n])
     finally:
         z.close()
     return p

@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.1
+## Bad Company Workbench 0.51.2
+
+New in 0.51.2: a map package can bring its own loading picture, and the map gets a real entry in the game's texts.
 
 New in 0.51.1: a map package can bring the bots' survey of the ground along, so they know the map from the first minute. Drivers go round burning wrecks, and a bot that gets stuck next to a teammate's vehicle takes a free seat (Arizona 52; MrMagoo saw both).
 
