@@ -1,5 +1,19 @@
 [
  {
+  "number": 49,
+  "sha256": "dbeb41cfb96864d10e5a63c2bac678a3e0da395aa50985f100a0bd1d1387763b",
+  "zip": "arizona49.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Boats near the crate are a place to come in for attackers",
+   "Claude arms the crate while you man the boat's gun",
+   "Hard: normal numbers for both teams",
+   "Crate alarm: defenders go after the tank or boat that keeps shelling (Normal and Hard)",
+   "Mines where tanks have parked before"
+  ],
+  "test": true
+ },
+ {
   "number": 48,
   "sha256": "6162f5b0fea2a9a9a6fcdac5b44a094851402663069e92e0f05b2e7099c54af2",
   "zip": "arizona48.zip",
@@ -41,17 +55,6 @@
   "what": [
    "Attackers guard a crate once it is armed, from corners and upper floors",
    "Grenades, mortars, rockets, tanks and boats all fire at the armed crate"
-  ],
-  "test": true
- },
- {
-  "number": 44,
-  "sha256": "6698ba69d8aa23e70c35c0125fc4db94305bfd1ae9285e1e4e581b0e54072560",
-  "zip": "arizona44.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Bots man the mounted grenade launcher only on Hard",
-   "Half of the defending engineers in Rush lay mines on the tank roads"
   ],
   "test": true
  },

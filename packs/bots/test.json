@@ -1,11 +1,13 @@
 {
- "number": 48,
- "sha256": "6162f5b0fea2a9a9a6fcdac5b44a094851402663069e92e0f05b2e7099c54af2",
- "zip": "arizona48.zip",
+ "number": 49,
+ "sha256": "dbeb41cfb96864d10e5a63c2bac678a3e0da395aa50985f100a0bd1d1387763b",
+ "zip": "arizona49.zip",
  "needs": "0.48.0",
  "what": [
-  "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
-  "Bots remember what you taught them on a map in every match, not in every other one",
-  "Kenny joins the other team when Santa is off"
+  "Boats near the crate are a place to come in for attackers",
+  "Claude arms the crate while you man the boat's gun",
+  "Hard: normal numbers for both teams",
+  "Crate alarm: defenders go after the tank or boat that keeps shelling (Normal and Hard)",
+  "Mines where tanks have parked before"
  ]
 }
