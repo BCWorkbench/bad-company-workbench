@@ -1,13 +1,9 @@
 {
- "number": 49,
- "sha256": "dbeb41cfb96864d10e5a63c2bac678a3e0da395aa50985f100a0bd1d1387763b",
- "zip": "arizona49.zip",
+ "number": 50,
+ "sha256": "99f27e04f7521ac8d11966337773caefb9b7a5b97b5246f7ba3164303a5b7510",
+ "zip": "arizona50.zip",
  "needs": "0.48.0",
  "what": [
-  "Boats near the crate are a place to come in for attackers",
-  "Claude arms the crate while you man the boat's gun",
-  "Hard: normal numbers for both teams",
-  "Crate alarm: defenders go after the tank or boat that keeps shelling (Normal and Hard)",
-  "Mines where tanks have parked before"
+  "Quad bikes are driven again after a helicopter was wrecked (bots tried to fly them)"
  ]
 }

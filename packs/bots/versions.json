@@ -1,5 +1,15 @@
 [
  {
+  "number": 50,
+  "sha256": "99f27e04f7521ac8d11966337773caefb9b7a5b97b5246f7ba3164303a5b7510",
+  "zip": "arizona50.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Quad bikes are driven again after a helicopter was wrecked (bots tried to fly them)"
+  ],
+  "test": true
+ },
+ {
   "number": 49,
   "sha256": "dbeb41cfb96864d10e5a63c2bac678a3e0da395aa50985f100a0bd1d1387763b",
   "zip": "arizona49.zip",
@@ -44,17 +54,6 @@
   "what": [
    "Bots draw the pistol instead of reloading in front of you",
    "While one crate ticks, the others go for the second one, and more grenades fly"
-  ],
-  "test": true
- },
- {
-  "number": 45,
-  "sha256": "b87d411f1fef38227ccb57386f4813641db5cb441fb7bb843751cdd476bbdff2",
-  "zip": "arizona45.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Attackers guard a crate once it is armed, from corners and upper floors",
-   "Grenades, mortars, rockets, tanks and boats all fire at the armed crate"
   ],
   "test": true
  },
