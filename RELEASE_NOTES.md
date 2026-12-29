@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.50.1
+## Bad Company Workbench 0.51.0
+
+New maps get a place of their own: a map package (.zip) goes in with Install Mod like any other mod, and no map of the game has to make way for it. Private Match lists it and gives it to your servers.
 
 Better bots for Rush: Arizona 49 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
 

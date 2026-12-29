@@ -402,11 +402,14 @@ def hook_kind(path):
 
 
 # ------------------------------------------------------------------ maps
-def map_info(level, ai):
+def map_info(level, ai, names=None):
+    """names: maps that were added with a name of their own (extramaps.names)."""
     key = level.lower()
     base = re.sub(r'(cq|gr|sr|sdm|r)$', '', key) if key.startswith(('mp_0', 'bc1_', 'nam_mp_', 'mp_sp_00')) else key
     base = base.rstrip('_')
-    if key in NAMES:
+    if key in (names or {}):
+        name = names[key]
+    elif key in NAMES:
         name = NAMES[key]
     else:
         name = NAMES.get(base, level)

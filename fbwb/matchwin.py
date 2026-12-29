@@ -19,7 +19,7 @@ except ImportError:
     import tkFileDialog as filedialog
     import tkMessageBox as messagebox
 
-from . import holiday, lobby, menufix, napimaps, pathmap, phoenix, privmatch, research, testscript, updater, servermods
+from . import extramaps, holiday, lobby, menufix, napimaps, pathmap, phoenix, privmatch, research, testscript, updater, servermods
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
@@ -370,18 +370,24 @@ class MatchWindow(object):
         if self.pm.get('server_dir'):
             known.append(self.pm['server_dir'])
         known.append(os.path.join(self.tools, '..', 'servers', privmatch.FULL_SERVER['folder']))
-        box = []
+        box, manager = [], self.app.mods
 
         def work():
             out = []
             try:
+                names = extramaps.names(manager) if manager else {}
                 for p in privmatch.discover(known=known):
+                    try:
+                        if manager and extramaps.server_sync(p, manager):
+                            self.app.q.put(('log', 'Private Match: the server in %s has the same extra maps as your game now.' % p))
+                    except Exception as ex:                    # the server goes on without them
+                        self.app.q.put(('log', 'Private Match: the extra maps did not go into the server in %s (%s).' % (p, ex)))
                     try:
                         sv = privmatch.find_server(p)
                     except (privmatch.MatchError, IOError, OSError):
                         continue
                     sv['title'] = privmatch.server_title(sv)
-                    sv['maps'] = [privmatch.map_info(l, sv['ai']) for l in sv['levels']]
+                    sv['maps'] = [privmatch.map_info(l, sv['ai'], names) for l in sv['levels']]
                     for m in sv['maps']:
                         m['client'] = privmatch.client_has(self.app.index.root, m['level'])
                     out.append(sv)

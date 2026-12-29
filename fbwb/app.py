@@ -28,7 +28,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import holiday, library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix, matchwin
+from . import holiday, extramaps, library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix, matchwin
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -60,7 +60,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.50.1'
+VERSION = '0.51.0'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -2739,6 +2739,10 @@ class App(object):
             return
         self.settings['mod_dir'] = os.path.dirname(path)
         try:
+            new_map = extramaps.info(path)
+            if new_map:
+                self._install_map(path, new_map)
+                return
             pkg = mods.Package(path)
         except Exception as ex:
             messagebox.showerror(APP_NAME, 'This mod package cannot be used:\n%s' % ex)
@@ -2755,6 +2759,26 @@ class App(object):
             self.status_var.set('Ready')
             self._confirm_install(path, pkg, res[0], res[1])
         self._run('Checking "%s"...' % pkg.name, work, checked)
+
+    def _install_map(self, path, i):
+        """A map with a name of its own (extramaps): next to the maps the game has."""
+        again = i['level'].lower() in extramaps.installed(self.mods)
+        if not messagebox.askyesno(APP_NAME, '%s the map "%s"%s?\n\nIt gets its own place next to the maps you have (it is made from %s, '
+                                   'which stays as it is). Private Match lists it, too.\n\nTo take it out again, delete "%s" in the Mods list.'
+                                   % ('Update' if again else 'Add', i['title'], (' by ' + i['author']) if i.get('author') else '', i['based'],
+                                      extramaps.mod_name(i))):
+            return
+
+        def work():
+            return extramaps.install(self.mods, path, progress=lambda a, b, r: self._progress(a, b, r))
+
+        def finished(res):
+            self.status_var.set('Ready')
+            self.log('%s the map "%s". It is in Private Match under that name.' % ('Updated' if again else 'Added', res['title']))
+            self._library_keep(path)
+            self.load_game(self.index.root)
+            self.left_tabs.select(self._mods_tab)
+        self._run('Adding the map "%s"...' % i['title'], work, finished)
 
     def _confirm_install(self, path, pkg, plan, missing):
         if not plan:
@@ -3770,7 +3794,7 @@ class App(object):
                                                                      '%d mods' % len(chosen), names, extra)):
             return
 
-        pkgs = [m['package'] for m in chosen]
+        pkgs, maps_gone = [m['package'] for m in chosen], []
         for p_ in pkgs:
             self.pending[p_] = 'delete'
             i = self._mod_index(p_)
@@ -3785,6 +3809,7 @@ class App(object):
             if not now:
                 return [], 0
             gone, rels = self.mods.uninstall_many(now, progress=lambda a, b, r: self._progress(a, b, r))
+            maps_gone.extend(extramaps.tidy(self.mods))
             for r in rels:
                 self.archive_cache.pop(self.index.full_path(r), None)
             self.index.refresh(rels)
@@ -3800,6 +3825,10 @@ class App(object):
             if n:
                 self.log('%d archives updated.' % n)
             self._fill_mods()
+            for name in maps_gone:
+                self.log('The map "%s" is out of the game.' % name)
+            if maps_gone:
+                self.load_game(self.index.root)
         self._run('Deleting %s...' % ('"%s"' % chosen[0]['name'] if len(chosen) == 1 else '%d mods' % len(chosen)),
                   work, finished)
 

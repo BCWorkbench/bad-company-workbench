@@ -49,7 +49,8 @@ SLOTS = {'SQDM': 16, 'SQRUSH': 8}
 
 def proper(level):
     """The level's name as the server writes it."""
-    return re.sub('^BC1_HARVEST_DAY', 'BC1_Harvest_Day', re.sub('^BC1_OASIS', 'BC1_Oasis', level.upper()))
+    m = re.match(r'(?i)^BC1_(.+?)(_(?:CQ|GR|SR|SDM))?$', level)
+    return 'BC1_' + m.group(1).title() + (m.group(2) or '').upper() if m else level.upper()
 
 
 def shown(level):
