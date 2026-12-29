@@ -28,9 +28,9 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = 'dbeb41cfb96864d10e5a63c2bac678a3e0da395aa50985f100a0bd1d1387763b'
+ARIZONA_SHA256 = '99f27e04f7521ac8d11966337773caefb9b7a5b97b5246f7ba3164303a5b7510'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
-ARIZONA_NUMBER = 49                                             # the Arizona that comes with this Workbench
+ARIZONA_NUMBER = 50                                             # the Arizona that comes with this Workbench
 ARIZONA_NEWS = ('Attackers come in waves and go for the weaker crate',      # for the game's loading screen
                 'Snipers take the roofs, medics and assault the houses',
                 'Watch for mines on the roads you like to drive',

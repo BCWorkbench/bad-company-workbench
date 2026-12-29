@@ -2754,6 +2754,10 @@ class App(object):
             return
         self.settings['mod_dir'] = os.path.dirname(path)
         try:
+            several = extramaps.bundle(path)
+            if several:
+                self._install_maps(path, several)
+                return
             new_map = extramaps.info(path)
             if new_map:
                 self._install_map(path, new_map)
@@ -2794,6 +2798,28 @@ class App(object):
             self.load_game(self.index.root)
             self.left_tabs.select(self._mods_tab)
         self._run('Adding the map "%s"...' % i['title'], work, finished)
+
+    def _install_maps(self, path, b):
+        """Several maps in one package (extramaps.bundle): one question, one go."""
+        out = [self.mods.installed[k]['name'] for k in extramaps.replaced(self.mods, b)]
+        if not messagebox.askyesno(APP_NAME, 'Add these maps?\n\n%s\n\nEach gets its own place next to the maps you have, and Private Match lists '
+                                   'them.%s\n\nTo take one out again, delete it in the Mods list.'
+                                   % ('\n'.join('  ' + i['title'] for i in b['infos']),
+                                      '\n\nThis goes out first, the maps take its place:\n' + '\n'.join('  ' + n for n in out) if out else '')):
+            return
+
+        def work():
+            return extramaps.install_bundle(self.mods, path, progress=lambda a, c, r: self._progress(a, c, r))
+
+        def finished(res):
+            self.status_var.set('Ready')
+            for n in res[1]:
+                self.log('Deleted "%s".' % n)
+            for i in res[0]:
+                self.log('Added the map "%s". It is in Private Match under that name.' % i['title'])
+            self.load_game(self.index.root)
+            self.left_tabs.select(self._mods_tab)
+        self._run('Adding %d maps...' % len(b['infos']), work, finished)
 
     def _confirm_install(self, path, pkg, plan, missing):
         if not plan:

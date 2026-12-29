@@ -5,8 +5,11 @@ New maps get a place of their own: a map package (.zip) goes in with Install Mod
 - **Check a Map...**: lists every object that stands on a map without its files. Some are in none of the archives the map loads; others are switched off, because every map leaves out shared files it does not need. Pick a second map to see how it would go there: of Snowblind's 188 kinds of objects, Valparaiso (mp_002) has 69 nowhere and switches off another 73. It only reads.
 - **How to**: eight short step-by-step lessons for new users (MrMagoo's idea): https://github.com/BCWorkbench/bad-company-workbench/blob/main/docs/HOW_TO.md
 
-Better bots for Rush: Arizona 49 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
+Several maps can come in one package, and go in with one click (MrMagoo's idea).
 
+Better bots for Rush: Arizona 50 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
+
+- **Quad bikes** are driven again after a helicopter was wrecked. The bots tried to fly them.
 - **Attackers hold the crate** (MrMagoo's way to do it): once a crate is armed, three of them watch it from corners or upstairs, and grenades, mortars, rockets, tanks and boats all fire at it. Bots used to stop shooting at a crate the moment it was armed.
 - **Mines** (MrMagoo's idea): in Rush half of the defending engineers lay anti-tank mines on the roads that tanks take, yours too, and leave the Carl Gustav at home.
 - **The mounted grenade launcher is for Hard** (MrMagoo's idea): on Easy and Normal the bots leave it alone. You can always use it.

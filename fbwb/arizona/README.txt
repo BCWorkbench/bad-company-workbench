@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona49)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona50)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -178,6 +178,7 @@ What we changed
 - Arizona 49: crate alarm (Normal and Hard): defenders find out which tank or boat keeps shelling their crate; rockets, hunters and mortars go for it.
 - Arizona 49: engineers lay mines where tanks have parked before, not only on the roads.
 - Arizona 49: guns by side in Rush: on Easy attackers get the strongest ones and defenders the weakest, on Normal only the attackers get the strongest, on Hard both do. Engineers keep a pistol instead of the dart gun until the enemy uses a tank, boat or helicopter.
+- Arizona 50: a vehicle that took the place of a helicopter wreck in memory counted as a helicopter for a moment, and from then on bots tried to fly every quad bike.
 - Small changes so that it builds with MinGW.
 
 Files here

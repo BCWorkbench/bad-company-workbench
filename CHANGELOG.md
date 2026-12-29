@@ -4,6 +4,8 @@
 Maps with a name of their own, next to the maps the game has.
 
 - **Map packages**: a .zip with a new map goes in with Install Mod like any other mod. The map gets its own folder and its own place in the game's lists, so no map of the game has to make way for it. Private Match lists it and gives it to your servers. Delete it in the Mods list, and the game and the servers are as before.
+- **Several maps in one package** (MrMagoo's idea): one .zip, one question, and all of them are in.
+- Arizona 50 comes with it (GitHub download): bots drive quad bikes again after a helicopter was wrecked. They tried to fly them.
 - **Check a Map...**: lists every object that stands on a map without its files. Some are in none of the archives the map loads; others are switched off, because every map leaves out shared files it does not need. Pick a second map to see how it would go there: of Snowblind's 188 kinds of objects, Valparaiso (mp_002) has 69 nowhere and switches off another 73. It only reads.
 - **How to**: eight short step-by-step lessons for new users (MrMagoo's idea): https://github.com/BCWorkbench/bad-company-workbench/blob/main/docs/HOW_TO.md
 - A map can bring ways for the bots along: walking and driving paths, given to your servers together with the map. What you drew yourself on that map stays.

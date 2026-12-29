@@ -3,7 +3,8 @@
 from Napisal's videos "Make standalone level".
 
 A map package is a .zip with map.json ({"format": 1, "level", "based", "title", "text", "id", "mode"}) and the map's archives
-in game/ and server/ (level-00.fbrb, terrain-00.fbrb...); paths/ can hold ways for the bots (bc2v2_....hand). "based" is the map of the game it was made from: its entries in the
+in game/ and server/ (level-00.fbrb, terrain-00.fbrb...); paths/ can hold ways for the bots (bc2v2_....hand). A .zip with maps.json
+holds several of them (bundle). "based" is the map of the game it was made from: its entries in the
 game's lists are repeated for the new one. What a map needs:
 - its folder in Package/levels
 - the lists of archives: Dist/win32/package.mft and bundleManifest
@@ -17,11 +18,13 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import zipfile
 
 from . import dbx, dbxedit, fbrb, mods, napimaps
 
 INFO = 'map.json'
+BUNDLE = 'maps.json'                                           # several map packages in one .zip
 MARK = 'workbench_maps.json'                                   # in a server folder: which maps it has from here
 KEPT = '.workbench-maps'                                       # the server's own startup-00.fbrb and lists
 STARTUP = napimaps.STARTUP
@@ -54,6 +57,73 @@ def info(path):
         return i
     finally:
         z.close()
+
+
+def bundle(path):
+    """Several maps in one package, installed in one go: the maps.json {"format": 1, "title", "maps": [names of map packages
+    inside], "instead": [ordinary mods whose names start like this go out first]}, or None."""
+    if not os.path.isfile(path) or not zipfile.is_zipfile(path):
+        return None
+    z = zipfile.ZipFile(path)
+    try:
+        names = z.namelist()
+        if BUNDLE not in names:
+            return None
+        try:
+            b = json.loads(z.read(BUNDLE).decode('utf-8'))
+            ok = b['title'].strip() and b['maps'] and all(n in names for n in b['maps']) and \
+                all(isinstance(n, type(u'')) and n.strip() for n in b.get('instead', []))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            ok = False
+        if not ok:
+            raise MapError('The maps.json of this package cannot be read.')
+        if b.get('format') != 1:
+            raise MapError('These maps need a newer Workbench.')
+        b['infos'] = []
+        for n in b['maps']:
+            i = _inside(z, n, info)
+            if not i:
+                raise MapError('%s is not a map package.' % n)
+            b['infos'].append(i)
+        return b
+    finally:
+        z.close()
+
+
+def _inside(z, name, job):
+    """job(path) with a package out of a bundle."""
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, 'map.zip')
+        with open(p, 'wb') as out:
+            shutil.copyfileobj(z.open(name), out)
+        return job(p)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def replaced(manager, b):
+    """The ordinary mods a bundle takes the place of: their numbers in the list."""
+    return [k for k, m in enumerate(manager.installed) if not m['name'].endswith(' (map)')
+            and any(m['name'].lower().startswith(x.lower()) for x in b.get('instead', []))]
+
+
+def install_bundle(manager, path, progress=None):
+    """Adds every map of a bundle. Returns (their infos, names of the mods that went out)."""
+    b = bundle(path)
+    if not b:
+        raise MapError('This is not a package with maps.')
+    gone, out = replaced(manager, b), []
+    if gone:
+        gone, rels = manager.uninstall_many(gone, progress)
+        manager.index.refresh(rels)
+    z = zipfile.ZipFile(path)
+    try:
+        for n in b['maps']:
+            out.append(_inside(z, n, lambda p: install(manager, p, progress)))
+    finally:
+        z.close()
+    return out, gone
 
 
 def _store(manager):
@@ -381,6 +451,19 @@ def _paths(server_dir, level, z=None):
                 fh.write((first + '\n').encode('utf-8') + z.read(n))
 
 
+def _old_test(folder):
+    """The first golf course tests stood in Harvest Day's place, put there by a .bat that kept the originals beside them. Back they go."""
+    kept = [os.path.join(folder, n + '.harvest-original') for n in ('level-00.fbrb', 'terrain-00.fbrb')]
+    if not all(os.path.isfile(p) for p in kept):
+        return False
+    ours = os.path.join(folder, 'level-00.fbrb.workbench-original')
+    for p in kept:
+        shutil.copyfile(p, p[:-len('.harvest-original')])
+    for p in kept + ([ours] if os.path.isfile(ours) else []):
+        os.remove(p)
+    return True
+
+
 def server_sync(server_dir, manager):
     """The server has exactly the maps the game has from here. Returns True when something changed."""
     base = os.path.join(server_dir, 'dist', 'linux')
@@ -392,6 +475,8 @@ def server_sync(server_dir, manager):
     except (IOError, OSError, ValueError):
         now = {}
     want = {}
+    if manager and os.path.isdir(levels) and installed(manager):
+        _old_test(_find_dir(levels, 'bc1_harvest_day_cq'))
     if manager and os.path.isdir(levels) and all(os.path.isfile(p) for p in lists):
         for level, (i, p) in installed(manager).items():
             if os.path.isdir(_find_dir(levels, i['based'])):
