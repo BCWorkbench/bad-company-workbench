@@ -1,6 +1,9 @@
 ## Bad Company Workbench 0.51.0
 
-New maps get a place of their own: a map package (.zip) goes in with Install Mod like any other mod, and no map of the game has to make way for it. Private Match lists it and gives it to your servers.
+New maps get a place of their own: a map package (.zip) goes in with Install Mod like any other mod, and no map of the game has to make way for it. Private Match lists it and gives it to your servers. A map can bring walking and driving paths for the bots along.
+
+- **Check a Map...**: lists every object that stands on a map while its files are in none of the archives the map loads, and says where the game has them. Pick a second map to see what would be missing there: 69 of Snowblind's 188 kinds of objects, for example, on a normal multiplayer map. It only reads.
+- **How to**: eight short step-by-step lessons for new users (MrMagoo's idea): https://github.com/BCWorkbench/bad-company-workbench/blob/main/docs/HOW_TO.md
 
 Better bots for Rush: Arizona 49 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
 

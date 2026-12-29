@@ -28,7 +28,7 @@ except ImportError:  # Python 2.7
     import tkMessageBox as messagebox
     import Queue as queue
 
-from . import holiday, extramaps, library, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix, matchwin
+from . import holiday, extramaps, library, mapcheck, media, overlay, xas, filedrop, fbrb, dbx, dbxedit, game, mods, gamecfg, updater, unused, weapons, browse, texture, mesh, viewer, rome, research, privmatch, phoenix, matchwin
 
 
 # Tk 8.5 (Python 2.7) ignores Treeview row background from the theme; colour rows through a tag instead.
@@ -567,6 +567,7 @@ class App(object):
         self.btn_replace = ttk.Button(acts2, text='Replace Everywhere...', command=self.replace_everywhere, state='disabled')
         self.btn_replace.pack(side='left')
         ttk.Button(acts2, text='Restore Backups...', command=self.restore_backups).pack(side='left', padx=(4, 0))
+        ttk.Button(acts2, text='Check a Map...', command=self.check_map).pack(side='left', padx=(4, 0))
         ttk.Label(acts2, text='Changes game files (originals backed up).', style='Hint.TLabel').pack(side='left', padx=(8, 0))
 
         pv = ttk.LabelFrame(right, text='Preview', padding=4)
@@ -1498,6 +1499,20 @@ class App(object):
             fh.write(self.logbox.get('1.0', 'end'))
             fh.close()
             self.log('Saved the event log to %s' % path)
+
+    def check_map(self):
+        if self.index is None:
+            messagebox.showinfo('Check a Map', 'Open a game folder first.')
+            return
+
+        def save(name, content, parent):
+            path = filedialog.asksaveasfilename(title='Save the list', initialfile=name, defaultextension='.txt',
+                                                filetypes=[('Text', '*.txt')], parent=parent)
+            if path:
+                with open(path, 'wb') as fh:
+                    fh.write(content.encode('utf-8'))
+                self.log('Saved the map check to %s' % path)
+        mapcheck.CheckWindow(self.root, self.index, save)
 
     def save_results(self):
         if not self.results.get_children():

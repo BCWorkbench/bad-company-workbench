@@ -4,6 +4,8 @@
 Maps with a name of their own, next to the maps the game has.
 
 - **Map packages**: a .zip with a new map goes in with Install Mod like any other mod. The map gets its own folder and its own place in the game's lists, so no map of the game has to make way for it. Private Match lists it and gives it to your servers. Delete it in the Mods list, and the game and the servers are as before.
+- **Check a Map...**: lists every object that stands on a map while its files are in none of the archives the map loads, and says where the game has them. Pick a second map to see what would be missing there: 69 of Snowblind's 188 kinds of objects, for example, on a normal multiplayer map. It only reads.
+- **How to**: eight short step-by-step lessons for new users (MrMagoo's idea): https://github.com/BCWorkbench/bad-company-workbench/blob/main/docs/HOW_TO.md
 - A map can bring ways for the bots along: walking and driving paths, given to your servers together with the map. What you drew yourself on that map stays.
 - How a map gets its own name: worked out from the game's files, and from Napisal's videos "Make standalone level" (https://www.youtube.com/watch?v=0j9lVsjMtpc).
 - Private Match: a mod that moves objects of a multiplayer level no longer gives the server the game's drawing lists, which it sorts differently.
