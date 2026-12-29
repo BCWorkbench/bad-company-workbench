@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.50.1
-Better bots for Rush: Arizona 48 (in the GitHub download).
+Better bots for Rush: Arizona 49 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
 
 - **Attackers hold the crate** (MrMagoo's way to do it): once a crate is armed, three of them watch it from corners or upstairs, and grenades, mortars, rockets, tanks and boats all fire at it. Bots used to stop shooting at a crate the moment it was armed.
 - **Mines** (MrMagoo's idea): in Rush half of the defending engineers lay anti-tank mines on the roads that tanks take, yours too, and leave the Carl Gustav at home.

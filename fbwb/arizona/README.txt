@@ -1,4 +1,4 @@
-Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona48)
+Arizona: the Claude/Magoo tag team version of Project Phoenix (3.1.1-arizona49)
 
 This is a CHANGED copy of one file of Project Phoenix 3.1.1 by sumemailadress-eng:
 https://github.com/sumemailadress-eng/Battlefield-Bad-Company-2-bot-mod---Project-Phoenix
@@ -172,6 +172,12 @@ What we changed
   there on foot. On Easy and Normal the defenders reload in a fight as before, on Hard they draw the pistol; attackers always do. The log has a "setup:" line
   for every kit.
 - Arizona 48: Kenny (MrMagoo's idea) plays on the other team when it is not Christmas (Santa=2): as poor a shot as Santa Claus, and unlucky.
+- Arizona 49: boats as a place to come in (MrMagoo's idea): a friendly boat with a free seat near the shore, within 130 m of the crate, brings attackers in.
+- Arizona 49: when MrMagoo mans the boat's gun, Claude gets out and arms the crate, and comes back to the wheel afterwards.
+- Arizona 49: on Hard both teams have the game's normal numbers: no extra grenades or armor for the attackers, no faster mortar, no slower respawn for the defenders.
+- Arizona 49: crate alarm (Normal and Hard): defenders find out which tank or boat keeps shelling their crate; rockets, hunters and mortars go for it.
+- Arizona 49: engineers lay mines where tanks have parked before, not only on the roads.
+- Arizona 49: guns by side in Rush: on Easy attackers get the strongest ones and defenders the weakest, on Normal only the attackers get the strongest, on Hard both do. Engineers keep a pistol instead of the dart gun until the enemy uses a tank, boat or helicopter.
 - Small changes so that it builds with MinGW.
 
 Files here
