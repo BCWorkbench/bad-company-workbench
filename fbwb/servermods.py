@@ -105,7 +105,7 @@ def collect(manager, cache_path=None):
         if m and os.path.isfile(old):
             rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
     rels.sort()                                               # Package after Dist: the game takes that one
-    key = [LOOKS.pattern, LINK.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
+    key = ['no cull trees', LOOKS.pattern, LINK.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
     if cache_path:
         try:
             with open(cache_path) as fh:
@@ -118,6 +118,8 @@ def collect(manager, cache_path=None):
     for _o, _rel, level, old, live in rels:
         a, b = _dbx_files(old), _dbx_files(live)
         for n in b:
+            if 'staticculltree' in n:                          # the game and the server sort these lists differently
+                continue
             if n in a and a[n] != b[n]:
                 e = edits(a[n], b[n])
                 if e:

@@ -1,4 +1,5 @@
 # Changelog
+- Private Match: a mod that moves objects of a multiplayer level no longer gives the server the game's drawing lists, which it sorts differently.
 
 ## 0.50.1
 Better bots for Rush: Arizona 49 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
