@@ -28,9 +28,9 @@ URL = PAGE.replace('https://github.com/', 'https://codeload.github.com/') + '/zi
 ATTACH, DLL = 'PhoenixAttach.exe', 'PhoenixBC2.dll'
 ATTACH_SHA256 = 'ac215f8bfcc41ff0ce012d412f5f47b39b87ea300cdad88a33a599f0405a070e'
 ORIGINAL_SHA256 = '9b72fe401461ef61329cf608330a7bd7daf73acf3be3757875520b6ab0389e16'
-ARIZONA_SHA256 = '99f27e04f7521ac8d11966337773caefb9b7a5b97b5246f7ba3164303a5b7510'
+ARIZONA_SHA256 = '8ffd19063244fee0075563342d7c9c9165db9f87de91f11734ba4fbbc35635bc'
 ARIZONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arizona')
-ARIZONA_NUMBER = 50                                             # the Arizona that comes with this Workbench
+ARIZONA_NUMBER = 52                                             # the Arizona that comes with this Workbench
 ARIZONA_NEWS = ('Attackers come in waves and go for the weaker crate',      # for the game's loading screen
                 'Snipers take the roofs, medics and assault the houses',
                 'Watch for mines on the roads you like to drive',
@@ -578,7 +578,7 @@ def report(path, run):
 
 
 # Napisal's versions of maps with the same ground: the bots' data for one is the data for the other
-TWINS = (('nam_mp_005cq', 'nam_nam_005cq'), ('mp_sp_004cq', 'air_mp_sp_004cq'))
+TWINS = (('nam_mp_005cq', 'nam_nam_005cq'), ('mp_sp_004cq', 'air_mp_sp_004cq'), ('bc1_cross_roads_cq', 'bc1_cross_helis_cq'))
 
 
 def learned(path, server_dir):

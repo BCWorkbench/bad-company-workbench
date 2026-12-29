@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.51.1
+New maps come with their survey, and better drivers.
+
+- A map package can bring the bots' survey of the ground along. They know such a map from the first minute, without the four minutes of learning.
+- Arizona 52 comes with it (GitHub download): drivers go round a burning wreck instead of sticking to it, and a bot that gets stuck next to a teammate's vehicle takes a free seat (MrMagoo saw both).
+- Private Match: if the map list is filled again while the server gets your mods, the match still starts with the map you picked.
+
 ## 0.51.0
 Maps with a name of their own, next to the maps the game has.
 

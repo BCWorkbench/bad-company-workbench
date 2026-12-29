@@ -3,7 +3,8 @@
 from Napisal's videos "Make standalone level".
 
 A map package is a .zip with map.json ({"format": 1, "level", "based", "title", "text", "id", "mode"}) and the map's archives
-in game/ and server/ (level-00.fbrb, terrain-00.fbrb...); paths/ can hold ways for the bots (bc2v2_....hand). A .zip with maps.json
+in game/ and server/ (level-00.fbrb, terrain-00.fbrb...); paths/ can hold ways for the bots (bc2v2_....hand) and their survey of the
+ground (.nav, .dscan, .objectives). A .zip with maps.json
 holds several of them (bundle). "based" is the map of the game it was made from: its entries in the
 game's lists are repeated for the new one. What a map needs:
 - its folder in Package/levels
@@ -432,7 +433,9 @@ def _sha(path):
 
 
 def _paths(server_dir, level, z=None):
-    """The ways for the bots that come with a map: those from here go, the package's come. What somebody drew on this PC stays."""
+    """The ways for the bots that come with a map: those from here go, the package's come. What somebody drew on this PC stays.
+    A package can bring the survey of the ground, too (.nav, .dscan, .objectives): it belongs to exactly this version of the map, so it takes the
+    place of an older one, and what the bots cut out of that (.cuts) goes. What they learned while playing stays."""
     d, first = os.path.join(server_dir, 'PhoenixNavcache'), '# map %s' % level
     if os.path.isdir(d):
         for n in os.listdir(d):
@@ -443,12 +446,21 @@ def _paths(server_dir, level, z=None):
                 if ours:
                     os.remove(p)
     for n in z.namelist() if z else ():
-        m = re.match(r'^paths/(bc2v2_[a-z0-9_]+\.hand)$', n)
-        if m and not os.path.exists(os.path.join(d, m.group(1))):
-            if not os.path.isdir(d):
-                os.makedirs(d)
-            with open(os.path.join(d, m.group(1)), 'wb') as fh:
-                fh.write((first + '\n').encode('utf-8') + z.read(n))
+        m = re.match(r'^paths/((bc2v2_[a-z0-9_]+)\.(hand|nav|dscan|objectives))$', n)
+        if not m:
+            continue
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        p = os.path.join(d, m.group(1))
+        if m.group(3) == 'hand':
+            if not os.path.exists(p):
+                with open(p, 'wb') as fh:
+                    fh.write((first + '\n').encode('utf-8') + z.read(n))
+            continue
+        with open(p, 'wb') as fh:
+            fh.write(z.read(n))
+        if os.path.isfile(os.path.join(d, m.group(2) + '.cuts')):
+            os.remove(os.path.join(d, m.group(2) + '.cuts'))
 
 
 def _old_test(folder):

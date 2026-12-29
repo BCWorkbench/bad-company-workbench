@@ -45,6 +45,7 @@ class MatchWindow(object):
         self.asked = set()                                    # maps already asked about (or learned just now)
         self.maps_tried = False
         self.runner = None                                    # the test script that is playing (testscript.Runner)
+        self.waiting = None                                  # the map that starts when they are there
         self.mods_ready = False                               # the server has the mods' values (or its own again)
         self.learn_only = self.fetching = self.no_game = self.scripting = False
         self.script_error, self.resume = None, None
@@ -744,6 +745,7 @@ class MatchWindow(object):
             learn = a
             self.asked.add(s['dir'] + m['level'])
         if not self.mods_ready and not learn:                 # learning comes back here afterwards
+            self.waiting = (s['dir'], c[1]['level'])
             self.give_mods(m.get('homes') or [s], self.mods_on.get() and not self.no_game)
             if self.fetching:                                 # comes back here when the server has them
                 self.asked.add(s['dir'] + m['level'])
@@ -980,7 +982,16 @@ class MatchWindow(object):
                 self.app.log('Private Match: the server has its own weapon values back.')
             if self.d.winfo_exists():
                 self.status.set('')
-                self.play()
+                now = self.chosen()
+                if not now or (now[0]['dir'], now[1]['level']) != self.waiting:     # the list was filled again meanwhile
+                    for i, (x, y) in self.rows.items():
+                        if (x['dir'], y['level']) == self.waiting:
+                            self.tv.selection_set(i)
+                            break
+                if self.chosen():
+                    self.play()
+                else:
+                    self.status.set('Your mods are ready. Pick the map again and press Play.')
             self.mods_ready = False
         self.status.set('Giving the server your mods. The first time takes a minute...' if on else
                         "Putting the server's own files back...")

@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.0
+## Bad Company Workbench 0.51.1
+
+New in 0.51.1: a map package can bring the bots' survey of the ground along, so they know the map from the first minute. Drivers go round burning wrecks, and a bot that gets stuck next to a teammate's vehicle takes a free seat (Arizona 52; MrMagoo saw both).
 
 New maps get a place of their own: a map package (.zip) goes in with Install Mod like any other mod, and no map of the game has to make way for it. Private Match lists it and gives it to your servers. A map can bring walking and driving paths for the bots along.
 
@@ -7,7 +9,7 @@ New maps get a place of their own: a map package (.zip) goes in with Install Mod
 
 Several maps can come in one package, and go in with one click (MrMagoo's idea).
 
-Better bots for Rush: Arizona 50 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
+Better bots for Rush: Arizona 52 (in the GitHub download). Attackers come in with a boat near the crate, Claude arms the crate while you man the boat's gun, Hard has normal numbers for both teams, and defenders hunt the tank or boat that keeps shelling their crate.
 
 - **Quad bikes** are driven again after a helicopter was wrecked. The bots tried to fly them.
 - **Attackers hold the crate** (MrMagoo's way to do it): once a crate is armed, three of them watch it from corners or upstairs, and grenades, mortars, rockets, tanks and boats all fire at it. Bots used to stop shooting at a crate the moment it was armed.

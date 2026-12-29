@@ -1,5 +1,16 @@
 [
  {
+  "number": 52,
+  "sha256": "8ffd19063244fee0075563342d7c9c9165db9f87de91f11734ba4fbbc35635bc",
+  "zip": "arizona52.zip",
+  "needs": "0.48.0",
+  "what": [
+   "A bot that gets stuck next to a teammate's vehicle takes a free seat (MrMagoo saw Claude stuck in his quad bike)",
+   "Drivers go round a burning wreck instead of sticking to it"
+  ],
+  "test": true
+ },
+ {
   "number": 51,
   "sha256": "6727cddcc244a2668ab02039610618d74031b04bb22e29ea3beaf7dbc26fc460",
   "zip": "arizona51.zip",
@@ -42,17 +53,6 @@
    "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
    "Bots remember what you taught them on a map in every match, not in every other one",
    "Kenny joins the other team when Santa is off"
-  ],
-  "test": true
- },
- {
-  "number": 47,
-  "sha256": "39e614ec149c9fd68fddaaa327129c73f407ee8dee49bf03e8d199205a5a7823",
-  "zip": "arizona47.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
-   "Bots remember what you taught them on a map in every match, not in every other one"
   ],
   "test": true
  },
