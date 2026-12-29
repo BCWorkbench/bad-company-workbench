@@ -23,6 +23,7 @@ from . import extramaps, holiday, lobby, menufix, napimaps, pathmap, phoenix, pr
 
 TITLE = 'Bad Company Workbench'
 WHO = ('Project Phoenix (the original)', 'Arizona (AZ Bots, our version)', 'AZ vs PHX: one team each, with a score')
+TICKETS = ('Usual', '100', '200', '300', '400', '500', '1000')
 HEALTH = ('Normal', 'Jesus mode', 'God mode', 'Body armor')   # DICE's names (saved by number). Jesus: hits hurt but never kill; god: no
                                                               # damage; ours: half of every hit comes back (Arizona's BodyArmor)
 SIDES = ('The server decides', 'Attack', 'Defend', 'Ask in the list')    # by the team's number; 3: two lines a map in the game's list
@@ -58,7 +59,7 @@ class MatchWindow(object):
         self._clean_up()
         self._build()
         for v in (self.px_on, self.px_bots, self.px_diff, self.px_who, self.unlock, self.ammo, self.instant, self.health, self.join,
-                  self.mods_on):
+                  self.mods_on, self.tickets):
             v.trace('w', self.keep_options)
         h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
         self.d.update_idletasks()                             # room for Advanced beside the map list, not under it?
@@ -217,12 +218,18 @@ class MatchWindow(object):
         ttk.Combobox(r, textvariable=self.mode, values=privmatch.MODES, width=14, state='readonly').pack(side='left')
         ttk.Combobox(r, textvariable=self.team, values=('2', '1'), width=3, state='readonly').pack(side='right')
         ttk.Label(r, text="The map's own bots play on team:").pack(side='right', padx=(12, 6))
+        self.tickets = tk.StringVar(value=str(pm.get('tickets') or TICKETS[0]))
+        label(g, 3, 'Tickets:')
+        r = ttk.Frame(g)
+        r.grid(row=3, column=1, columnspan=2, sticky='ew', pady=3)
+        ttk.Combobox(r, textvariable=self.tickets, values=TICKETS, width=14).pack(side='left')
+        ttk.Label(r, text='Pick or type 10 to 5000. Usual: Conquest 200, Rush 100.', style='Hint.TLabel').pack(side='left', padx=(8, 0))
         self.ammo = tk.BooleanVar(value=pm.get('ammo', False))
         self.instant = tk.BooleanVar(value=pm.get('instant', False))
         self.mods_on = tk.BooleanVar(value=pm.get('mods_count', True))
         self.join = tk.BooleanVar(value=False)
-        ticks(g, 3, ('Unlimited ammo' + (' for your side' if phoenix.has_arizona() else ''), self.ammo), ('Instant respawn', self.instant))
-        ticks(g, 4, ('My mods count in matches', self.mods_on))    # (self.join: the game's launch option for it does nothing)
+        ticks(g, 4, ('Unlimited ammo' + (' for your side' if phoenix.has_arizona() else ''), self.ammo), ('Instant respawn', self.instant))
+        ticks(g, 5, ('My mods count in matches', self.mods_on))    # (self.join: the game's launch option for it does nothing)
 
         # what it runs on
         g = group('Server')
@@ -648,7 +655,8 @@ class MatchWindow(object):
                         'phoenix_versus': self.who() == 2, 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'side': SIDES.index(self.side.get()),
-                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get()})
+                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get(),
+                        'tickets': privmatch.ticket_count(self.tickets.get())})
         self.app._save_settings()
         self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
 
@@ -774,6 +782,7 @@ class MatchWindow(object):
                                 instant_spawn=self.instant.get(), unlimited_ammo=self.ammo.get(),
                                 health=HEALTH.index(self.health.get()) % 3, join=self.join.get() and not m.get('entries'),
                                 entries=lobby.with_side(m.get('entries'), SIDES.index(self.side.get())), rules=self.pm.get('rules'),
+                                tickets=privmatch.ticket_count(self.tickets.get()),
                                 side=SIDES.index(self.side.get()) % 3,
                                 phoenix={'dir': phoenix.folder(self.tools), 'bots': 1 if learn else int(self.px_bots.get()),
                                          'difficulty': diff, 'learn': learn, 'original': self.who() == 0,

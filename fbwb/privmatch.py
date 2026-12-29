@@ -505,6 +505,20 @@ def rule_lines(changed):
     return ['vars.%s %s' % (k, 'true' if rules(changed)[k] else 'false') for k, _t, _u in RULES]
 
 
+# What a match starts with (measured on the server): the server's own 'tickets' level variable goes by percent of it
+TICKETS = (('CONQUEST', 200), ('RUSH', 100))
+
+
+def ticket_count(text):
+    """What the player picked or typed in the Tickets box: a number from 10 to 5000, or None for the usual ones"""
+    m = re.search(r'\d+', str(text or ''))
+    return max(10, min(5000, int(m.group(0)))) if m else None
+
+
+def ticket_lines(count):
+    return ['levelVars.set gamemode %s tickets %d' % (mode, max(1, int(round(count * 100.0 / usual)))) for mode, usual in TICKETS] if count else []
+
+
 # The game shows the server's own description in its loading screen; without one that box is empty
 TIPS = ('A house falls when enough of its wall pieces are gone. The crate inside goes with it.',
         'Rockets, grenades and mortars hurt a crate too, more the closer they land.',
@@ -944,7 +958,7 @@ def server_ready(instance, since):
 class Match(object):
     def __init__(self, game_exe, server, program, mase_exe, hook_dll, level, mode, bots, bot_team=2,
                  unlock_all=True, instant_spawn=False, unlimited_ammo=False, log=None,
-                 phoenix=None, account=None, health=0, join=False, entries=None, rules=None, side=0):
+                 phoenix=None, account=None, health=0, join=False, entries=None, rules=None, side=0, tickets=None):
         """rules: {name: bool} that differ from RULES. health: 0 normal, 1 or 2: DICE's two test modes, passed on by MASE's hook. join: the game goes straight into the
         match (the game's own -requestState option; the emulator gives its first server the number 1).
         side: your team in Rush, 1 attacks and 2 defends, 0 is up to the server (an entry of the list has its own).
@@ -965,6 +979,7 @@ class Match(object):
         self.tags = None                                      # what the game's Dog Tags page has already
         self.health, self.join = health, join
         self.rules = dict(rules or {})
+        self.tickets = tickets                                # what a match starts with, None: as usual
         self.entries, self.lobby = entries, None
         self.mixed = bool(entries) and len(set(e.home['dir'] for e in entries if e.home)) > 1      # maps of several server folders
         self.used = [server]                                  # every server folder that has something to put back
@@ -1057,7 +1072,7 @@ class Match(object):
         write_maplist(inst, self.level, self.mode)
         self.server['rcon'] = prepare_server(inst, SERVER_NAME, self.level)
         # (a day without a move: nobody is thrown out for watching from the spawn screen)
-        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + ([tip_line(px.arizona(self.phoenix['dir']))] if self.phoenix and not self.phoenix.get('original') else []) + rule_lines(self.rules))
+        ensure_startup(inst, (['vars.profanityFilter false'] if self.bots or self.mixed else []) + ['vars.idleTimeout 86400'] + ([tip_line(px.arizona(self.phoenix['dir']))] if self.phoenix and not self.phoenix.get('original') else []) + rule_lines(self.rules) + ticket_lines(self.tickets))
 
     def _run_server(self):
         """Starts the server program, and whoever brings the bots."""

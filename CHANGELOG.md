@@ -5,6 +5,7 @@ New maps come with their survey, and better drivers.
 
 - A map package can bring the bots' survey of the ground along. They know such a map from the first minute, without the four minutes of learning.
 - Arizona 52 comes with it (GitHub download): drivers go round a burning wreck instead of sticking to it, and a bot that gets stuck next to a teammate's vehicle takes a free seat (MrMagoo saw both).
+- **Tickets** (MrMagoo's idea): Private Match, Advanced has a box for the tickets a match starts with. Pick a number or type one; Usual is 200 in Conquest and 100 in Rush.
 - Private Match: if the map list is filled again while the server gets your mods, the match still starts with the map you picked.
 
 ## 0.51.0

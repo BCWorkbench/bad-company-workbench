@@ -2,6 +2,8 @@
 
 New in 0.51.1: a map package can bring the bots' survey of the ground along, so they know the map from the first minute. Drivers go round burning wrecks, and a bot that gets stuck next to a teammate's vehicle takes a free seat (Arizona 52; MrMagoo saw both).
 
+Private Match, Advanced has a box for the tickets a match starts with (MrMagoo's idea).
+
 New maps get a place of their own: a map package (.zip) goes in with Install Mod like any other mod, and no map of the game has to make way for it. Private Match lists it and gives it to your servers. A map can bring walking and driving paths for the bots along.
 
 - **Check a Map...**: lists every object that stands on a map without its files. Some are in none of the archives the map loads; others are switched off, because every map leaves out shared files it does not need. Pick a second map to see how it would go there: of Snowblind's 188 kinds of objects, Valparaiso (mp_002) has 69 nowhere and switches off another 73. It only reads.
