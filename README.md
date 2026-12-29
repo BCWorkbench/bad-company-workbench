@@ -20,7 +20,7 @@ One app to browse, mod and play **Battlefield: Bad Company 2** (PC). It replaces
 - **Weapon List**: every weapon with its name, class, unlock and levels, compared across Bad Company 1, Bad Company 2 and 1943.
 - **Find Unused Content**: a report of files nothing refers to and references to files that aren't there, for hunting cut content in Bad Company 2 and the Bad Company 1 PC recomp.
 - **Create** shareable mod packages, and **Export for Mod Loader** so people who use Heico's Mod Loader can install them too.
-- **Check a Map**: which objects on a map have no files in the archives it loads, and where the game has them.
+- **Check a Map**: which objects on a map have no files, are switched off there, and where the game has them.
 - **Game Settings**: resolution, VSync, FOV, DirectX version and every graphics option, with a backup of `settings.ini`.
 - **Play Game**, Light/Dark/Match Windows themes, and **updates itself** from this page's releases.
 

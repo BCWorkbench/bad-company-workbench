@@ -69,6 +69,6 @@ You need your own copy of Battlefield: Bad Company 2 on PC. Buttons are written 
 **Do**
 1. A map package is a .zip that goes in with **Install Mod...**, like any mod. It becomes a new map and replaces none of the game's.
 2. Before you move objects from one map to another, press **Check a Map...**. Choose whose objects, and on which map's archives.
-3. Everything under "No files here" needs its files brought along. **Save List...** writes it down.
+3. Everything under "No files here" needs its files brought along. Everything under "Switched off on this map" is in a shared archive, but this map leaves it out. **Save List...** writes it down.
 
-**Say:** A campaign mission loads `levels/sp_common`, a multiplayer map loads `levels/mp_common`. An object whose files are in neither has nothing to show, and the game may close. Example: Snowblind (`sp_04`) places 188 kinds of objects, and 69 of them have no files on a normal multiplayer map such as `mp_002`. The check does not look at shaders or inside the objects, so test in the game, too.
+**Say:** A campaign mission loads `levels/sp_common`, a multiplayer map loads `levels/mp_common`. On top of that, every map leaves out shared files it does not need: its own archive has an empty entry of the type `*deleted*` for each of them. An object without its files has nothing to show, and the game may close. Example: Snowblind (`sp_04`) places 188 kinds of objects. On `mp_002`, 69 of them have no files and another 73 are switched off. The check does not look at shaders or inside the objects, so test in the game, too.

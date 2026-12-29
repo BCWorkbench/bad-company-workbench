@@ -2,7 +2,9 @@
 """Check a Map: does a map load the files of everything that stands on it?
 
 A level only loads the archives its entry in package.mft names. A campaign mission gets levels/sp_common, a multiplayer map
-gets levels/mp_common. An object whose files are in none of them has nothing to show, and the game may close while loading.
+gets levels/mp_common. On top of that a map leaves files of the shared archives out to save memory: its own archives have an
+empty entry of the type *deleted* for each. An object without its files has nothing to show, and the game may close while
+loading (the server does: a helicopter on Harvest Day, which leaves 65 of its files out, stops it).
 This lists the placed objects of a level, looks each one up in the archives the map loads, and says where the missing ones
 are. The objects can also be checked against the archives of another map: "Snowblind's things on a multiplayer map".
 It only reads. It does not look inside the objects or at the shaders, so "nothing missing" is not a promise."""
@@ -56,15 +58,27 @@ class Checker(object):
         return sorted(out)
 
     def _files(self, rel):
+        """({file: its name as written}, files this archive leaves out)"""
         rel = self.real.get(rel.lower())
         if rel is None:
-            return {}
+            return {}, ()
         if rel not in self._names:
-            self._names[rel] = dict((n.lower(), n) for n, t, _s in self.index.archives[rel] if t != '*deleted*')
+            have = dict((n.lower(), n) for n, t, _s in self.index.archives[rel] if t != '*deleted*')
+            self._names[rel] = have, set(n.lower() for n, t, _s in self.index.archives[rel] if t == '*deleted*') - set(have)
         return self._names[rel]
 
     def _find(self, rel, name):
-        return self._files(rel).get(name)
+        return self._files(rel)[0].get(name)
+
+    def _state(self, loads, name):
+        """'found', 'out' (a shared archive has it, the map leaves it out) or 'missing'."""
+        out = False
+        for rel in loads:                                      # the first one that knows the file wins
+            have, left = self._files(rel)
+            if name in have:
+                return 'out' if out else 'found'
+            out = out or name in left
+        return 'missing'
 
     def objects(self, level):
         """({object: times placed}, [numbers used by more than one object])"""
@@ -99,18 +113,20 @@ class Checker(object):
         return sorted(w for w in want - have if w not in ('mods', 'levels/' + level.lower()))
 
     def check(self, level, on=None):
-        """Every kind of object: {'level', 'on', 'loads', 'found': [(object, times)], 'missing': [(object, times, archives that have
+        """Every kind of object: {'level', 'on', 'loads', 'found': [(object, times)], 'out': [(object, times)] that the map
+        leaves out, 'missing': [(object, times, archives that have
         it)], 'twice': [numbers]}. The level's own archives do not count when it is checked against another map."""
         on = on or level
         if on.lower() not in self.lists:
             raise CheckError('The game has no list of archives for %s.' % on)
         put, twice = self.objects(level)
         loads = self.loads(on)
-        out = dict(level=level, on=on, loads=loads, found=[], missing=[], twice=twice, gone=self.gone(on))
+        out = dict(level=level, on=on, loads=loads, found=[], out=[], missing=[], twice=twice, gone=self.gone(on))
         for name, n in sorted(put.items()):
             f = name + '.dbx'
-            if any(self._find(rel, f) for rel in loads):
-                out['found'].append((name, n))
+            state = self._state(loads, f)
+            if state != 'missing':
+                out[state].append((name, n))
             else:
                 out['missing'].append((name, n, sorted(rel for rel in self.index.archives if rel.startswith(('Package/', 'Dist/'))
                                                        and self._find(rel, f))))
@@ -118,11 +134,16 @@ class Checker(object):
 
 
 def summary(r):
-    a, b = sum(x[1] for x in r['found']), sum(x[1] for x in r['missing'])
-    if not r['missing']:
+    a, b = sum(x[1] for x in r['found']), sum(x[1] for x in r['missing'] + r['out'])
+    if not r['missing'] and not r['out']:
         return 'Every object has its files: %d kinds, placed %d times.' % (len(r['found']), a)
-    return '%d of %d kinds of objects have no files here. They are placed %d times.' % (
-        len(r['missing']), len(r['missing']) + len(r['found']), b)
+    s = []
+    if r['out']:
+        s.append('%d are switched off on this map' % len(r['out']))
+    if r['missing']:
+        s.append('%d have no files here' % len(r['missing']))
+    return 'Of %d kinds of objects, %s. Together they are placed %d times.' % (
+        len(r['missing']) + len(r['found']) + len(r['out']), ' and '.join(s), b)
 
 
 def extra(r):
@@ -149,6 +170,9 @@ def short(rels):
 def text(r):
     o = ['Objects of %s%s' % (r['level'], '' if r['on'].lower() == r['level'].lower() else ', on the archives of ' + r['on']), '',
          (summary(r) + ' ' + extra(r)).strip(), '', 'It loads: ' + ', '.join(r['loads']), '']
+    if r['out']:
+        o += ['SWITCHED OFF HERE (a shared archive has the files, but the map leaves them out: an empty entry of the type *deleted* '
+              'in its own archive)'] + ['%6d  %s' % (n, k) for k, n in r['out']] + ['']
     if r['missing']:
         o += ['NO FILES HERE (times placed, object, where the game has it)'] + [
             '%6d  %s   [%s]' % (n, k, short(w)) for k, n, w in r['missing']] + ['']
@@ -173,8 +197,8 @@ class CheckWindow(object):
         d.transient(parent)
         f = ttk.Frame(d, padding=10)
         f.pack(fill='both', expand=True)
-        ttk.Label(f, text='A map only loads some of the archives. This shows objects that stand on a map while their files are '
-                          'in none of them. To move things from one map to another, pick the other map too. Nothing is changed.',
+        ttk.Label(f, text='A map loads only some of the archives, and leaves out files it does not need. This shows objects that '
+                          'stand on a map without their files. To move things from one map to another, pick the other map too. Nothing is changed.',
                   wraplength=860, justify='left').pack(anchor='w')
         row = ttk.Frame(f)
         row.pack(fill='x', pady=8)
@@ -261,10 +285,11 @@ class CheckWindow(object):
             return
         self.say.set((summary(r) + ' ' + extra(r)).strip())
         self.btn_save.configure(state='normal')
-        for title, rows in (('No files here (%d)' % len(r['missing']), [(k, n, short(w)) for k, n, w in r['missing']]),
+        for title, rows in (('Switched off on this map (%d)' % len(r['out']), [(k, n, 'shared, but left out here') for k, n in r['out']]),
+                            ('No files here (%d)' % len(r['missing']), [(k, n, short(w)) for k, n, w in r['missing']]),
                             ('Has its files (%d)' % len(r['found']), [(k, n, '') for k, n in r['found']])):
             if rows:
-                top = self.tree.insert('', 'end', text=title, open=title.startswith('No'))
+                top = self.tree.insert('', 'end', text=title, open=not title.startswith('Has'))
                 for k, n, w in rows:
                     self.tree.insert(top, 'end', text=k, values=(n, w))
 
