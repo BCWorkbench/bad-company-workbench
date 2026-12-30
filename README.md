@@ -27,6 +27,14 @@ One app to browse, mod and play **Battlefield: Bad Company 2** (PC). It replaces
 ## Install
 **Easiest:** download `Bad_Company_Workbench_x_Windows.zip` from [Releases](https://github.com/BCWorkbench/bad-company-workbench/releases/latest), unzip it anywhere and run `Bad Company Workbench.exe`. No Python needed.
 
+> **Windows Defender may flag version 0.51.3** (`Trojan:Script/Wacatac.B!ml`). We believe this is a false alarm: the `!ml` means it is a guess by machine learning, and small unsigned Python programs get it often. We reported it to Microsoft on December 30, 2026 and are waiting for their answer.
+>
+> You don't have to take our word for it:
+> - VirusTotal, December 30, 2026: [0 of 55 engines](https://www.virustotal.com/gui/file/3aded3749621859989c2cda12c2fad9937d8271dc60e17bce7beb09a067d5249) flagged the Windows zip (a few others ran out of time).
+> - GitHub builds the program from the source on this page. `Bad Company Workbench.exe` 0.51.3 has the SHA-256 `3c95d8028c6b30a892d39ab55f4ab688662c217c717ce61a2849b7b13b5db4cf`; a file with another checksum is not ours.
+>
+> Not comfortable with it? Wait for Microsoft's answer, or read the source and use the Python version below. Please don't turn your antivirus off for Workbench.
+
 **Or with Python:**
 1. Python 2.7 (the one the BFBC2 Toolkit uses) or Python 3. Online updates work on any 2.7 build (older ones use Windows' own curl).
 2. Download `Bad_Company_Workbench_x.zip` from [Releases](https://github.com/BCWorkbench/bad-company-workbench/releases/latest) and unzip it anywhere.
