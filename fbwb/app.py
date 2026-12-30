@@ -60,7 +60,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.51.3'
+VERSION = '0.51.4'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -210,6 +210,8 @@ def detect_game(folder, archives=()):
     names = ' '.join(a.lower() for a in archives)
     low = folder.replace('\\', '/').lower()
     if names:
+        if 'win32/' in names and 'xenon/' not in names:
+            return 'bc2'        # only the PC game has win32 archives; an added map may well be called Wake Island
         if 'sp_01_greenacres' in names or 'traitor_of_zabograd' in names:
             return 'bc1'
         if any(w in names for w in ('wake', 'iwo', 'guadal', 'coral')):

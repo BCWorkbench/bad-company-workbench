@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.51.4
+Bad Company 2 keeps its name.
+
+- With an added map called Wake Island, Workbench took Bad Company 2 for Battlefield 1943: it looked for 1943's map names before anything else. The PC game's own archives (win32) now decide first.
+
 ## 0.51.3
 Workbench notices new maps in your Downloads.
 

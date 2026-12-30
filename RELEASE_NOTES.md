@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.3
+## Bad Company Workbench 0.51.4
+
+New in 0.51.4: Bad Company 2 is no longer taken for Battlefield 1943 when an added map has a name like Wake Island.
 
 New in 0.51.3: newer map packages in your Downloads are offered above the Mods list, and Private Match shows a map's version.
 
