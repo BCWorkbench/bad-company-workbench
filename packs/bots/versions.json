@@ -1,5 +1,16 @@
 [
  {
+  "number": 54,
+  "sha256": "81efefb5689ea0fef9152ab598e09bb45befc3c7e77b43f90c4ac466b693ad4a",
+  "zip": "arizona54.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Out of ammo: a bot runs in with the knife instead of standing there (MrMagoo's idea)",
+   "Mines around the flags in Conquest: many on Hard, a few on Normal, none on Easy (MrMagoo's idea)"
+  ],
+  "test": true
+ },
+ {
   "number": 52,
   "sha256": "8ffd19063244fee0075563342d7c9c9165db9f87de91f11734ba4fbbc35635bc",
   "zip": "arizona52.zip",
@@ -41,18 +52,6 @@
    "Hard: normal numbers for both teams",
    "Crate alarm: defenders go after the tank or boat that keeps shelling (Normal and Hard)",
    "Mines where tanks have parked before"
-  ],
-  "test": true
- },
- {
-  "number": 48,
-  "sha256": "6162f5b0fea2a9a9a6fcdac5b44a094851402663069e92e0f05b2e7099c54af2",
-  "zip": "arizona48.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Your sniper spots count for both teams now: stand 20 seconds and it is saved",
-   "Bots remember what you taught them on a map in every match, not in every other one",
-   "Kenny joins the other team when Santa is off"
   ],
   "test": true
  },

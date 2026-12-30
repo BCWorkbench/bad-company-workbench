@@ -1,10 +1,10 @@
 {
- "number": 52,
- "sha256": "8ffd19063244fee0075563342d7c9c9165db9f87de91f11734ba4fbbc35635bc",
- "zip": "arizona52.zip",
+ "number": 54,
+ "sha256": "81efefb5689ea0fef9152ab598e09bb45befc3c7e77b43f90c4ac466b693ad4a",
+ "zip": "arizona54.zip",
  "needs": "0.48.0",
  "what": [
-  "A bot that gets stuck next to a teammate's vehicle takes a free seat (MrMagoo saw Claude stuck in his quad bike)",
-  "Drivers go round a burning wreck instead of sticking to it"
+  "Out of ammo: a bot runs in with the knife instead of standing there (MrMagoo's idea)",
+  "Mines around the flags in Conquest: many on Hard, a few on Normal, none on Easy (MrMagoo's idea)"
  ]
 }
