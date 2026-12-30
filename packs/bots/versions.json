@@ -1,5 +1,16 @@
 [
  {
+  "number": 58,
+  "sha256": "c5c7e3f3b1cf590ecc21d1f00986a1339670ab8ee9d6b3bea08b2ecd8eddce25",
+  "zip": "arizona58.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Out of ammo: a bot goes for the gun of somebody who fell when that is nearer than the next ammo box (57 hardly ever did)",
+   "The rest is Arizona 57: help at flags that are being taken, and files written without making the server wait"
+  ],
+  "test": true
+ },
+ {
   "number": 57,
   "sha256": "c457bd2c9f5e1aa4c94e810c3da305e018d4e764f9bd8fec724e46a4f1b5a6f9",
   "zip": "arizona57.zip",
@@ -42,16 +53,6 @@
   "what": [
    "A bot that gets stuck next to a teammate's vehicle takes a free seat (MrMagoo saw Claude stuck in his quad bike)",
    "Drivers go round a burning wreck instead of sticking to it"
-  ],
-  "test": true
- },
- {
-  "number": 51,
-  "sha256": "6727cddcc244a2668ab02039610618d74031b04bb22e29ea3beaf7dbc26fc460",
-  "zip": "arizona51.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Drivers go round a burning wreck, and everybody looks at the ground there again (MrMagoo saw them stick to it)"
   ],
   "test": true
  },

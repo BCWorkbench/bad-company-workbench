@@ -1,11 +1,10 @@
 {
- "number": 57,
- "sha256": "c457bd2c9f5e1aa4c94e810c3da305e018d4e764f9bd8fec724e46a4f1b5a6f9",
- "zip": "arizona57.zip",
+ "number": 58,
+ "sha256": "c5c7e3f3b1cf590ecc21d1f00986a1339670ab8ee9d6b3bea08b2ecd8eddce25",
+ "zip": "arizona58.zip",
  "needs": "0.48.0",
  "what": [
-  "Out of ammo: a bot takes the gun of somebody who fell close by, or rounds for his own (MrMagoo's idea)",
-  "Bots deploy at a flag of theirs that is being taken, as many as it needs (MrMagoo's idea)",
-  "Files are written by a thread of their own, the server does not wait for the drive; a stopwatch names in the log what holds the server up"
+  "Out of ammo: a bot goes for the gun of somebody who fell when that is nearer than the next ammo box (57 hardly ever did)",
+  "The rest is Arizona 57: help at flags that are being taken, and files written without making the server wait"
  ]
 }
