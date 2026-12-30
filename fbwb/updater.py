@@ -2,6 +2,7 @@
 """Online updates from GitHub Releases. Python 2.7.9+ and 3.x, standard library only."""
 from __future__ import print_function
 
+import hashlib
 import json
 import re
 import sys
@@ -124,7 +125,19 @@ def latest_release(repo):
     a = pick[0]
     return {'version': data.get('tag_name', '').lstrip('vV'), 'name': data.get('name') or data.get('tag_name', ''),
             'notes': data.get('body') or '', 'zip_url': a['browser_download_url'], 'zip_name': a['name'],
-            'size': a.get('size', 0), 'page': data.get('html_url', '')}
+            'size': a.get('size', 0), 'digest': a.get('digest') or '', 'page': data.get('html_url', '')}
+
+
+def check_digest(path, digest):
+    """GitHub names the checksum of every download ('sha256:...'); a file that differs is damaged or swapped."""
+    if not re.match(r'^sha256:[0-9a-f]{64}$', digest or ''):
+        raise UpdateError('GitHub gave no checksum for this download, so it was not installed.')
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for part in iter(lambda: fh.read(1 << 20), b''):
+            h.update(part)
+    if h.hexdigest() != digest[7:]:
+        raise UpdateError('The download is not the file GitHub has (its checksum differs), so it was not installed. Try again.')
 
 
 def download(url, dest, progress=None):

@@ -1632,7 +1632,7 @@ class App(object):
                 if not rel.startswith(prefix) or rel.endswith('/'):
                     continue
                 rel = rel[len(prefix):]
-                if not rel or rel.startswith('backup/') or '..' in rel.split('/'):
+                if not rel or rel.startswith('backup/') or ':' in rel or '..' in rel.split('/'):
                     continue
                 dst = os.path.join(here, *rel.split('/'))
                 if os.path.exists(dst):
@@ -1684,7 +1684,7 @@ class App(object):
                 if not rel.startswith(prefix) or rel.endswith('/'):
                     continue
                 rel = rel[len(prefix):]
-                if not rel or '..' in rel.split('/'):
+                if not rel or ':' in rel or '..' in rel.split('/'):
                     continue
                 dst = os.path.join(stage, *rel.split('/'))
                 if not os.path.isdir(os.path.dirname(dst)):
@@ -1877,6 +1877,7 @@ class App(object):
             updater.download(rel['zip_url'], dest,
                              progress=lambda got, total: self._progress(got // 1024, max(total // 1024, 1),
                                                                         'Downloading %s' % rel['zip_name']))
+            updater.check_digest(dest, rel.get('digest'))
             return dest
 
         def done(path):

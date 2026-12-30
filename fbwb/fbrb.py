@@ -184,7 +184,10 @@ class Archive(object):
         data = self.read_many(entries)
         out = []
         for i, e in enumerate(entries):
-            path = os.path.join(folder, *e.display_name.split('/'))
+            parts = e.display_name.replace('\\', '/').split('/')
+            if any(p in ('', '.', '..') or ':' in p for p in parts):       # nothing may land outside the folder
+                raise FbrbError('This archive holds an unsafe file name, so it was not extracted: %s' % e.display_name)
+            path = os.path.join(folder, *parts)
             d = os.path.dirname(path)
             if d and not os.path.isdir(d):
                 os.makedirs(d)

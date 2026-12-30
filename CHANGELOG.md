@@ -4,6 +4,10 @@
 Bad Company 2 keeps its name.
 
 - With an added map called Wake Island, Workbench took Bad Company 2 for Battlefield 1943: it looked for 1943's map names before anything else. The PC game's own archives (win32) now decide first.
+- Safety check of Workbench itself (MrMagoo's idea):
+  - Extracting an archive stops if a file name in it points outside the chosen folder. A booby-trapped archive could have put a file somewhere else on the PC.
+  - An update is only installed when its checksum is the one GitHub lists for it.
+  - The Windows version is built with fixed versions of the build tools.
 
 ## 0.51.3
 Workbench notices new maps in your Downloads.
