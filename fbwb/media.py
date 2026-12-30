@@ -8,6 +8,7 @@ Python 2.7 and 3.x.
 """
 from __future__ import print_function
 
+import hashlib
 import os
 import re
 import struct
@@ -25,12 +26,16 @@ except ImportError:                       # Python 2
     from urllib2 import Request, urlopen
 
 SOUND, VIDEO = 'sound', 'video'
-VGM_URL = 'https://github.com/vgmstream/vgmstream-releases/releases/download/nightly/vgmstream-win64.zip'
-FFMPEG_URL = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip'
+# Fixed versions with their checksums: a file that differs is never unpacked. (FFmpeg keeps the last build of a month for two years.)
+VGM_URL = 'https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-win64.zip'
+FFMPEG_URL = ('https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/'
+              'ffmpeg-N-129410-g7deb6639f9-win64-gpl.zip')
 TOOLS = {
     'vgmstream': {'exe': 'vgmstream-cli', 'url': VGM_URL, 'size': '5 MB',
+                  'sha256': '692d45070852a35c1fa42726aa3c9de528e44eec925d37d99b1074256b99a229',
                   'what': 'vgmstream (plays game sound formats; free, ISC licence)'},
-    'ffmpeg': {'exe': 'ffmpeg', 'url': FFMPEG_URL, 'size': 'about 130 MB',
+    'ffmpeg': {'exe': 'ffmpeg', 'url': FFMPEG_URL, 'size': 'about 200 MB',
+               'sha256': '18fbb8bf7aea6afd9defd850778e71f5944131b7cab49f5e32931fe8826a3822',
                'what': 'FFmpeg (plays videos; free, GPL licence)'},
 }
 VIDEO_EXT = ('.bik', '.bk2', '.wmv', '.xmv', '.mp4', '.avi', '.webm', '.mkv', '.vp6', '.usm')
@@ -152,15 +157,21 @@ def download_tool(name, settings_dir, progress=None):
     resp = urlopen(req, timeout=60)
     total = int(resp.headers.get('Content-Length') or 0)
     got = 0
+    h = hashlib.sha256()
     with open(tmp, 'wb') as fh:
         while True:
             chunk = resp.read(1 << 16)
             if not chunk:
                 break
             fh.write(chunk)
+            h.update(chunk)
             got += len(chunk)
             if progress and total:
                 progress(got, total)
+    if h.hexdigest() != TOOLS[name]['sha256']:
+        os.remove(tmp)
+        raise MediaError('The %s download is not the file Workbench knows, so it was not used. Try again, or wait for a '
+                         'newer Workbench.' % name)
     if not os.path.isdir(dest):
         os.makedirs(dest)
     with zipfile.ZipFile(tmp) as z:

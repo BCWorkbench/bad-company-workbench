@@ -8,6 +8,7 @@ Bad Company 2 keeps its name.
   - Extracting an archive stops if a file name in it points outside the chosen folder. A booby-trapped archive could have put a file somewhere else on the PC.
   - An update is only installed when its checksum is the one GitHub lists for it.
   - The Windows version is built with fixed versions of the build tools.
+  - The helpers for sounds and videos (vgmstream, FFmpeg) are fixed versions too, and only used when their checksum is right. Before, Workbench took whatever was newest.
 
 ## 0.51.3
 Workbench notices new maps in your Downloads.
