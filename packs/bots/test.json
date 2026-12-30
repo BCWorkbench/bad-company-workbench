@@ -1,10 +1,11 @@
 {
- "number": 58,
- "sha256": "c5c7e3f3b1cf590ecc21d1f00986a1339670ab8ee9d6b3bea08b2ecd8eddce25",
- "zip": "arizona58.zip",
+ "number": 59,
+ "sha256": "9829d268eba14c695f29333cb20c033bfec06d6379f921ccbc5a7317136abc82",
+ "zip": "arizona59.zip",
  "needs": "0.48.0",
  "what": [
-  "Out of ammo: a bot goes for the gun of somebody who fell when that is nearer than the next ammo box (57 hardly ever did)",
-  "The rest is Arizona 57: help at flags that are being taken, and files written without making the server wait"
+  "For servers that run for days: LongRun.txt in the bots' folder gets one line for every map and every hour (memory, pauses, errors)",
+  "The log starts over at 60 MB, the one before is kept",
+  "The bots play like in Arizona 58"
  ]
 }

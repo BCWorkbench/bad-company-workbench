@@ -1,5 +1,17 @@
 [
  {
+  "number": 59,
+  "sha256": "9829d268eba14c695f29333cb20c033bfec06d6379f921ccbc5a7317136abc82",
+  "zip": "arizona59.zip",
+  "needs": "0.48.0",
+  "what": [
+   "For servers that run for days: LongRun.txt in the bots' folder gets one line for every map and every hour (memory, pauses, errors)",
+   "The log starts over at 60 MB, the one before is kept",
+   "The bots play like in Arizona 58"
+  ],
+  "test": true
+ },
+ {
   "number": 58,
   "sha256": "c5c7e3f3b1cf590ecc21d1f00986a1339670ab8ee9d6b3bea08b2ecd8eddce25",
   "zip": "arizona58.zip",
@@ -42,17 +54,6 @@
   "what": [
    "Out of ammo: a bot runs in with the knife instead of standing there (MrMagoo's idea)",
    "Mines around the flags in Conquest: many on Hard, a few on Normal, none on Easy (MrMagoo's idea)"
-  ],
-  "test": true
- },
- {
-  "number": 52,
-  "sha256": "8ffd19063244fee0075563342d7c9c9165db9f87de91f11734ba4fbbc35635bc",
-  "zip": "arizona52.zip",
-  "needs": "0.48.0",
-  "what": [
-   "A bot that gets stuck next to a teammate's vehicle takes a free seat (MrMagoo saw Claude stuck in his quad bike)",
-   "Drivers go round a burning wreck instead of sticking to it"
   ],
   "test": true
  },
