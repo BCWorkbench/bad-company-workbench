@@ -383,7 +383,7 @@ class MatchWindow(object):
         def work():
             out = []
             try:
-                names = extramaps.names(manager) if manager else {}
+                names, numbers = (extramaps.names(manager), extramaps.versions(manager)) if manager else ({}, {})
                 for p in privmatch.discover(known=known):
                     try:
                         if manager and extramaps.server_sync(p, manager):
@@ -398,6 +398,7 @@ class MatchWindow(object):
                     sv['maps'] = [privmatch.map_info(l, sv['ai'], names) for l in sv['levels']]
                     for m in sv['maps']:
                         m['client'] = privmatch.client_has(self.app.index.root, m['level'])
+                        m['version'] = numbers.get(m['level'].lower())
                     out.append(sv)
                 out.sort(key=lambda s: ORDER.get(s['title'], 3))
                 own = self.pm.get('mase')
@@ -617,6 +618,8 @@ class MatchWindow(object):
             self.note.set('Bots by %s. %s If the game pulls you back while you move, use fewer bots.' % (
                 self.bots_by(), 'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
                 'minutes, once.'))
+        if m.get('version'):                                   # MrMagoo looked for it here
+            self.note.set('%s, version %s. %s' % (m['name'], m['version'], self.note.get()))
 
     def bots_by(self):
         return ('Project Phoenix', 'Arizona, our version of Project Phoenix',

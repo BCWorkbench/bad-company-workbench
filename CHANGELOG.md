@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.3
+Workbench notices new maps in your Downloads.
+
+- A map package that waits in Downloads and is newer than the maps in the game shows up above the Mods list, with both version numbers and an Install button.
+- Private Match shows the version of a map that was added (MrMagoo looked for it there).
+
 ## 0.51.2
 New maps have their own loading picture.
 

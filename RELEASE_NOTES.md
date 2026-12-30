@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.2
+## Bad Company Workbench 0.51.3
+
+New in 0.51.3: newer map packages in your Downloads are offered above the Mods list, and Private Match shows a map's version.
 
 New in 0.51.2: a map package can bring its own loading picture, and the map gets a real entry in the game's texts.
 

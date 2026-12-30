@@ -152,6 +152,34 @@ def names(manager):
     return dict((k, i['title']) for k, (i, _p) in installed(manager).items())
 
 
+def versions(manager):
+    """{level, lower case: '0.9.2'} of the same maps."""
+    return dict((k, i['version']) for k, (i, _p) in installed(manager).items() if i.get('version'))
+
+
+def newer(manager, path):
+    """What a map package in Downloads has that the game does not have yet, as a text for the bar above the list; None: nothing new."""
+    new = []
+    with zipfile.ZipFile(path) as z:                           # only the map.json of each: the packages are big, and this runs at every start
+        names = z.namelist()
+        if INFO in names:
+            new.append(json.loads(z.read(INFO).decode('utf-8')))
+        elif BUNDLE in names:
+            for n in json.loads(z.read(BUNDLE).decode('utf-8'))['maps']:
+                with zipfile.ZipFile(z.open(n)) as one:
+                    new.append(json.loads(one.read(INFO).decode('utf-8')))
+    have, out = versions(manager), []
+    for i in new:
+        old = have.get(i['level'].lower())
+        if i['level'].lower() not in have or _number(i.get('version')) > _number(old):
+            out.append('%s %s%s' % (i['title'], i.get('version') or '', ' (you have %s)' % old if old else ''))
+    return ', '.join(out) or None
+
+
+def _number(text):
+    return [int(x) for x in re.findall(r'\d+', text or '')]
+
+
 def mod_name(i):
     return '%s (map)' % i['title']
 

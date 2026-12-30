@@ -1,5 +1,17 @@
 [
  {
+  "number": 55,
+  "sha256": "b6aa8846cc06eff61348427b62b1a7c50ac93d124f0df50ade2ce35c2e854470",
+  "zip": "arizona55.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Conquest: fewer engineers (they counted every quad as a tank), more snipers on big maps, and more ammo boxes at the flags (MrMagoo's ideas)",
+   "Assault and medic bots carry guns with the 4x scope and see farther with them; shotguns and submachine guns are rare on big open maps",
+   "Drivers go on to the next flag once theirs is taken and nobody is in sight"
+  ],
+  "test": true
+ },
+ {
   "number": 54,
   "sha256": "81efefb5689ea0fef9152ab598e09bb45befc3c7e77b43f90c4ac466b693ad4a",
   "zip": "arizona54.zip",
@@ -38,20 +50,6 @@
   "needs": "0.48.0",
   "what": [
    "Quad bikes are driven again after a helicopter was wrecked (bots tried to fly them)"
-  ],
-  "test": true
- },
- {
-  "number": 49,
-  "sha256": "dbeb41cfb96864d10e5a63c2bac678a3e0da395aa50985f100a0bd1d1387763b",
-  "zip": "arizona49.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Boats near the crate are a place to come in for attackers",
-   "Claude arms the crate while you man the boat's gun",
-   "Hard: normal numbers for both teams",
-   "Crate alarm: defenders go after the tank or boat that keeps shelling (Normal and Hard)",
-   "Mines where tanks have parked before"
   ],
   "test": true
  },

@@ -1,10 +1,11 @@
 {
- "number": 54,
- "sha256": "81efefb5689ea0fef9152ab598e09bb45befc3c7e77b43f90c4ac466b693ad4a",
- "zip": "arizona54.zip",
+ "number": 55,
+ "sha256": "b6aa8846cc06eff61348427b62b1a7c50ac93d124f0df50ade2ce35c2e854470",
+ "zip": "arizona55.zip",
  "needs": "0.48.0",
  "what": [
-  "Out of ammo: a bot runs in with the knife instead of standing there (MrMagoo's idea)",
-  "Mines around the flags in Conquest: many on Hard, a few on Normal, none on Easy (MrMagoo's idea)"
+  "Conquest: fewer engineers (they counted every quad as a tank), more snipers on big maps, and more ammo boxes at the flags (MrMagoo's ideas)",
+  "Assault and medic bots carry guns with the 4x scope and see farther with them; shotguns and submachine guns are rare on big open maps",
+  "Drivers go on to the next flag once theirs is taken and nobody is in sight"
  ]
 }

@@ -60,7 +60,7 @@ UPDATE_REPO = 'BCWorkbench/bad-company-workbench'          # GitHub owner/repo t
 CHECK_ON = u'\u2611'    # ballot box with check
 CHECK_OFF = u'\u2610'   # empty ballot box
 BACKUP_SUFFIX = ' - Workbench Backups'
-VERSION = '0.51.2'
+VERSION = '0.51.3'
 TEXT_EXT = ('.ini', '.txt', '.xml', '.lua', '.cfg', '.dbmanifest')
 PREVIEW_LIMIT = 4 * 1024 * 1024
 LOOSE = '(file on disk)'
@@ -2718,6 +2718,11 @@ class App(object):
                     pass
             for _t, p in sorted(new, reverse=True)[:25]:
                 try:
+                    maps = extramaps.newer(self.mods, p)
+                    if maps:                                  # MrMagoo had the new maps in Downloads and played the old ones
+                        self.found = p
+                        self.found_text.set('New maps in your Downloads: %s' % maps)
+                        break
                     with zipfile.ZipFile(p) as z:
                         ini = sorted((x for x in z.namelist() if x.replace('\\', '/').split('/')[-1].lower() == 'modinfo.ini'), key=len)
                         info = mods.read_modinfo(z.read(ini[0]).decode('utf-8', 'replace')) if ini else {}
