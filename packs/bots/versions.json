@@ -1,5 +1,17 @@
 [
  {
+  "number": 57,
+  "sha256": "c457bd2c9f5e1aa4c94e810c3da305e018d4e764f9bd8fec724e46a4f1b5a6f9",
+  "zip": "arizona57.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Out of ammo: a bot takes the gun of somebody who fell close by, or rounds for his own (MrMagoo's idea)",
+   "Bots deploy at a flag of theirs that is being taken, as many as it needs (MrMagoo's idea)",
+   "Files are written by a thread of their own, the server does not wait for the drive; a stopwatch names in the log what holds the server up"
+  ],
+  "test": true
+ },
+ {
   "number": 55,
   "sha256": "b6aa8846cc06eff61348427b62b1a7c50ac93d124f0df50ade2ce35c2e854470",
   "zip": "arizona55.zip",
@@ -40,16 +52,6 @@
   "needs": "0.48.0",
   "what": [
    "Drivers go round a burning wreck, and everybody looks at the ground there again (MrMagoo saw them stick to it)"
-  ],
-  "test": true
- },
- {
-  "number": 50,
-  "sha256": "99f27e04f7521ac8d11966337773caefb9b7a5b97b5246f7ba3164303a5b7510",
-  "zip": "arizona50.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Quad bikes are driven again after a helicopter was wrecked (bots tried to fly them)"
   ],
   "test": true
  },
