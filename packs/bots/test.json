@@ -1,10 +1,10 @@
 {
- "number": 64,
- "sha256": "a3528bf56318f2c81d2575ef0eedbf09a57315bcf5f4a1bd7c08d7e9490c9d6a",
- "zip": "arizona64.zip",
+ "number": 65,
+ "sha256": "111603353be40d7d76bcb81c4b76f58b9bc965192c69fbbe364f798bba5aecfa",
+ "zip": "arizona65.zip",
  "needs": "0.48.0",
  "what": [
-  "Helicopters go straight up first and only then turn: they used to slide over the pad and tip",
-  "The rest is Arizona 63: the last empty plane on your carrier waits for you"
+  "Bots press the landing gear button once they are off the ground (Wake Island 0.7.8 and Night 0.3 or newer)",
+  "The rest is Arizona 64"
  ]
 }

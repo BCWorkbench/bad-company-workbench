@@ -1,5 +1,16 @@
 [
  {
+  "number": 65,
+  "sha256": "111603353be40d7d76bcb81c4b76f58b9bc965192c69fbbe364f798bba5aecfa",
+  "zip": "arizona65.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots press the landing gear button once they are off the ground (Wake Island 0.7.8 and Night 0.3 or newer)",
+   "The rest is Arizona 64"
+  ],
+  "test": true
+ },
+ {
   "number": 64,
   "sha256": "a3528bf56318f2c81d2575ef0eedbf09a57315bcf5f4a1bd7c08d7e9490c9d6a",
   "zip": "arizona64.zip",
@@ -42,19 +53,6 @@
    "Gunnar and Olle are back: a script in the PC beta of January 2010 has them banned as a test, MrMagoo let them in as bots",
    "On a carrier only Claude keeps you company, the other bots of your squad start on land",
    "The rest is Arizona 60: gun ranges, no modern scopes on the 1943 maps, engineers may burn tanks with the repair tool"
-  ],
-  "test": true
- },
- {
-  "number": 60,
-  "sha256": "46555e31ad3f2dbee20998f5044558773302f07cecbbd285664254c9889ec060",
-  "zip": "arizona60.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Bots shoot at the distance their gun is made for: shotguns close, submachine guns to about 95 m, snipers far (MrMagoo's idea)",
-   "Engineers can burn enemy tanks with the repair tool. New: not yet seen in a match",
-   "Converted 1943 maps: bots cross the plank bridges, leave the planes alone and carry no modern scopes, except snipers",
-   "Bots leave starting places on ships at sea to the players"
   ],
   "test": true
  },
