@@ -1,11 +1,10 @@
 {
- "number": 62,
- "sha256": "0d8fae9f92df6eda99a284792dc8efbf9bef253b30a9f4db64fda4f32ea68138",
- "zip": "arizona62.zip",
+ "number": 63,
+ "sha256": "1ead1180c3d65f700bc0f21a0413972dea4d350dff488c4f30519e4cd0d92726",
+ "zip": "arizona63.zip",
  "needs": "0.48.0",
  "what": [
-  "Bots fly the Corsair and the Zero: off the carrier, dogfights, dives on what is below. New and rough, seen only in tests",
-  "They start on the ship for a plane that stands empty; the planes are for Wake Island 0.7.2",
-  "The rest is Arizona 61"
+  "The last empty plane on your carrier waits for you: while you join, while you pick where to start, and while you are on foot near it",
+  "The rest is Arizona 62"
  ]
 }

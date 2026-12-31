@@ -1,5 +1,16 @@
 [
  {
+  "number": 63,
+  "sha256": "1ead1180c3d65f700bc0f21a0413972dea4d350dff488c4f30519e4cd0d92726",
+  "zip": "arizona63.zip",
+  "needs": "0.48.0",
+  "what": [
+   "The last empty plane on your carrier waits for you: while you join, while you pick where to start, and while you are on foot near it",
+   "The rest is Arizona 62"
+  ],
+  "test": true
+ },
+ {
   "number": 62,
   "sha256": "0d8fae9f92df6eda99a284792dc8efbf9bef253b30a9f4db64fda4f32ea68138",
   "zip": "arizona62.zip",
@@ -45,17 +56,6 @@
    "For servers that run for days: LongRun.txt in the bots' folder gets one line for every map and every hour (memory, pauses, errors)",
    "The log starts over at 60 MB, the one before is kept",
    "The bots play like in Arizona 58"
-  ],
-  "test": true
- },
- {
-  "number": 58,
-  "sha256": "c5c7e3f3b1cf590ecc21d1f00986a1339670ab8ee9d6b3bea08b2ecd8eddce25",
-  "zip": "arizona58.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Out of ammo: a bot goes for the gun of somebody who fell when that is nearer than the next ammo box (57 hardly ever did)",
-   "The rest is Arizona 57: help at flags that are being taken, and files written without making the server wait"
   ],
   "test": true
  },
