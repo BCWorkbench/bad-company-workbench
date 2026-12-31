@@ -4,6 +4,8 @@
 Bad Company 2 keeps its name.
 
 - With an added map called Wake Island, Workbench took Bad Company 2 for Battlefield 1943: it looked for 1943's map names before anything else. The PC game's own archives (win32) now decide first.
+- **A mod can give one gun values of its own in matches too** (MrMagoo wanted bigger magazines for the SPECACT guns only). Most guns share a firing file with their variants, so a change there changed them all. Now a mod can put a copy of that file into the gun's own file, and Private Match does the same with the server's copy, so both count the same bullets.
+  - How it works: `embed` in `fbwb/servermods.py` copies the instances of the firing file to the end of the gun's file, each under a new id made from the gun's id and the old one. Game and server get the same ids without exchanging them.
 - Safety check of Workbench itself (MrMagoo's idea):
   - Extracting an archive stops if a file name in it points outside the chosen folder. A booby-trapped archive could have put a file somewhere else on the PC.
   - An update is only installed when its checksum is the one GitHub lists for it.

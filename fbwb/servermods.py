@@ -3,14 +3,17 @@
 The server counts bullets, damage and so on from its own copy of the gun data (its .dbx files), so a bigger magazine in the
 game alone does nothing in a match. Only plain values (numbers, yes/no, names of a choice) are carried over, never models,
 sounds or links to other files: the server does not have those. One kind of link is: how a weapon fires and what it fires
-(LINK), when the server has that file too. The server's archives are changed from a copy of the
+(LINK), when the server has that file too, or when the mod put a copy of it into the gun's own file (embed), so that one gun can
+have other values than the rest that share the file: the server's gun then gets a copy of the server's own. The server's archives are changed from a copy of the
 original that stays beside them, and undo() puts that back.
 """
+import copy
 import hashlib
 import json
 import os
 import re
 import shutil
+import uuid
 
 from . import dbx, dbxedit, fbrb
 
@@ -25,6 +28,46 @@ MP_LEVEL = re.compile(r'(?i)(?:^|/)levels/((?!sp_)[^/]+)/level-00\.fbrb$')
 def _lines(data):
     t = dbx.to_xml(data)
     return (t if not isinstance(t, bytes) else t.decode('utf-8', 'replace')).split('\n')
+
+
+EMBED = '@embed'                                               # a row of edits: [EMBED, the dbx whose instances go into this one first]
+GUID = re.compile(r'<instance guid="([^"]+)"')
+FIRING = re.compile(r'ref="([^"/]+/[^"]*)/[0-9a-fA-F-]{36}" name="(?:WeaponFiring|ProjectileData)"')
+
+
+def own_id(weapon, instance):
+    """The id of an instance's copy inside a gun's file: the same on every PC and on the server."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'bcworkbench/embed/%s/%s' % (weapon.lower(), instance.lower())))
+
+
+def embed(weapon, firing):
+    """The gun's dbx with a copy of everything in the firing dbx at its end, under ids of its own."""
+    w, f = dbxedit.Doc(weapon), dbxedit.Doc(firing)
+    me = re.search(r'primaryInstance="([^"]+)"', w.xml()).group(1)
+    ids = dict((g.lower(), own_id(me, g)) for g in GUID.findall(f.xml()))
+
+    def text(i):
+        t = f.strings[i]
+        n = ids.get(t.lower())
+        return w.sidx((n.upper() if t == t.upper() else n) if n else t)
+    level, block = 0, []
+    for nd in f.nodes:                                        # the partition is level 1, its instances begin there
+        if nd.kind == 'close':
+            level -= 1
+            if level >= 1:
+                block.append(copy.deepcopy(nd))
+            continue
+        if level >= 1:
+            c = copy.deepcopy(nd)
+            c.prefix, c.attrs = text(nd.prefix), [(text(a), text(b)) for a, b in nd.attrs]
+            if nd.kind == 'string':
+                c.value = text(nd.value)
+            block.append(c)
+        if nd.kind == 'open':
+            level += 1
+    end = max(i for i, nd in enumerate(w.nodes) if nd.kind == 'close')
+    w.nodes[end:end] = block
+    return w.to_bytes()
 
 
 def edits(before, after):
@@ -56,6 +99,7 @@ def with_edits(data, todo, known=()):
     doc = dbxedit.Doc(data)
     text = doc.xml().split('\n')
     at, links = {}, {}
+    inside = set(g.lower() for g in GUID.findall('\n'.join(text)))
     for i, l in enumerate(text):
         m = FIELD.match(l)
         if m:
@@ -68,7 +112,8 @@ def with_edits(data, todo, known=()):
         name, k, total, value = row[:4]
         if row[4:]:                                           # a link: its file has to be there ("path/guid", or a guid in this file)
             have = links.get(name, [])
-            if len(have) == total and have[k][1].group(2) != value and '/' in value and value.rsplit('/', 1)[0].lower() + '.dbx' in known:
+            there = value.rsplit('/', 1)[0].lower() + '.dbx' in known if '/' in value else value.lower() in inside
+            if len(have) == total and have[k][1].group(2) != value and there:
                 i, m = have[k]
                 text[i] = m.group(1) + value + m.group(3)
                 done += 1
@@ -82,6 +127,26 @@ def with_edits(data, todo, known=()):
         return data, 0
     doc.apply_xml('\n'.join(text))
     return doc.to_bytes(), done
+
+
+def _with_copies(before, after, firing):
+    """The edits of a gun that carries copies of its firing files (see embed), or []."""
+    was = '\n'.join(_lines(before))
+    have = set(g.lower() for g in GUID.findall('\n'.join(_lines(after))))
+    if '<instance' not in was or len(have) <= len(GUID.findall(was)):
+        return []
+    me, rows, todo, seen = re.search(r'primaryInstance="([^"]+)"', was).group(1), [], [r.lower() + '.dbx' for r in FIRING.findall(was)], set()
+    while todo:
+        n = todo.pop(0)
+        if n in seen or n not in firing:
+            continue
+        seen.add(n)
+        t = '\n'.join(_lines(firing[n]))
+        todo += [r.lower() + '.dbx' for r in FIRING.findall(t)]
+        if all(own_id(me, g) in have for g in GUID.findall(t)):
+            before = embed(before, firing[n])
+            rows.append([EMBED, n])
+    return rows + edits(before, after) if rows else []
 
 
 def _dbx_files(path):
@@ -105,7 +170,7 @@ def collect(manager, cache_path=None):
         if m and os.path.isfile(old):
             rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
     rels.sort()                                               # Package after Dist: the game takes that one
-    key = ['no cull trees', LOOKS.pattern, LINK.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
+    key = ['no cull trees', 'embed', LOOKS.pattern, LINK.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
     if cache_path:
         try:
             with open(cache_path) as fh:
@@ -114,14 +179,15 @@ def collect(manager, cache_path=None):
                 return c['changes']
         except (IOError, OSError, ValueError, KeyError):
             pass
-    out = {}
+    out, orig = {}, {}
     for _o, _rel, level, old, live in rels:
         a, b = _dbx_files(old), _dbx_files(live)
+        orig.update((n, d) for n, d in a.items() if 'firing' in n)
         for n in b:
             if 'staticculltree' in n:                          # the game and the server sort these lists differently
                 continue
             if n in a and a[n] != b[n]:
-                e = edits(a[n], b[n])
+                e = edits(a[n], b[n]) or _with_copies(a[n], b[n], orig)
                 if e:
                     out.setdefault(level, {})[n] = e
     if cache_path:
@@ -183,8 +249,12 @@ def apply(server_dir, changes, log=None):
     everywhere = set()                                        # what is loaded on every map
     try:
         common = _archives(server_dir).get('mp_common')
+        base = {}                                             # the server's own firing files that go into a gun's file
         if common:
-            everywhere = set(e.name.lower() for e in fbrb.Archive(common).entries if not e.is_deleted)
+            arc = fbrb.Archive(common)
+            everywhere = set(e.name.lower() for e in arc.entries if not e.is_deleted)
+            need = set(row[1] for rows in any_level.values() for row in rows if row[0] == EMBED)
+            base = dict((e.name.lower(), d) for e, d in arc.read_many([e for e in arc.entries if e.name.lower() in need and not e.is_deleted]).items())
         for level, path in sorted(_archives(server_dir).items()):
             arc = fbrb.Archive(path)
             want = [e for e in arc.entries if e.name.lower() in any_level and not e.is_deleted]
@@ -195,7 +265,11 @@ def apply(server_dir, changes, log=None):
             for e in want:
                 n = e.name.lower()
                 try:
-                    data, k = with_edits(got[e], changes.get(level, {}).get(n) or any_level[n], known)
+                    data, rows = got[e], changes.get(level, {}).get(n) or any_level[n]
+                    for row in rows:
+                        if row[0] == EMBED:
+                            data = embed(data, base[row[1]])
+                    data, k = with_edits(data, [row for row in rows if row[0] != EMBED], known)
                 except Exception as ex:                       # a file that cannot be changed stays as it is
                     if log:
                         log('Private Match: %s stays as it is on the server (%s).' % (e.name, ex))
