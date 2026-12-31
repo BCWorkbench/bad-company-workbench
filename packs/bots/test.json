@@ -1,11 +1,12 @@
 {
- "number": 59,
- "sha256": "9829d268eba14c695f29333cb20c033bfec06d6379f921ccbc5a7317136abc82",
- "zip": "arizona59.zip",
+ "number": 60,
+ "sha256": "46555e31ad3f2dbee20998f5044558773302f07cecbbd285664254c9889ec060",
+ "zip": "arizona60.zip",
  "needs": "0.48.0",
  "what": [
-  "For servers that run for days: LongRun.txt in the bots' folder gets one line for every map and every hour (memory, pauses, errors)",
-  "The log starts over at 60 MB, the one before is kept",
-  "The bots play like in Arizona 58"
+  "Bots shoot at the distance their gun is made for: shotguns close, submachine guns to about 95 m, snipers far (MrMagoo's idea)",
+  "Engineers can burn enemy tanks with the repair tool. New: not yet seen in a match",
+  "Converted 1943 maps: bots cross the plank bridges, leave the planes alone and carry no modern scopes, except snipers",
+  "Bots leave starting places on ships at sea to the players"
  ]
 }

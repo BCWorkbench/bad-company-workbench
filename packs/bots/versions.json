@@ -1,5 +1,18 @@
 [
  {
+  "number": 60,
+  "sha256": "46555e31ad3f2dbee20998f5044558773302f07cecbbd285664254c9889ec060",
+  "zip": "arizona60.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots shoot at the distance their gun is made for: shotguns close, submachine guns to about 95 m, snipers far (MrMagoo's idea)",
+   "Engineers can burn enemy tanks with the repair tool. New: not yet seen in a match",
+   "Converted 1943 maps: bots cross the plank bridges, leave the planes alone and carry no modern scopes, except snipers",
+   "Bots leave starting places on ships at sea to the players"
+  ],
+  "test": true
+ },
+ {
   "number": 59,
   "sha256": "9829d268eba14c695f29333cb20c033bfec06d6379f921ccbc5a7317136abc82",
   "zip": "arizona59.zip",
@@ -43,17 +56,6 @@
    "Conquest: fewer engineers (they counted every quad as a tank), more snipers on big maps, and more ammo boxes at the flags (MrMagoo's ideas)",
    "Assault and medic bots carry guns with the 4x scope and see farther with them; shotguns and submachine guns are rare on big open maps",
    "Drivers go on to the next flag once theirs is taken and nobody is in sight"
-  ],
-  "test": true
- },
- {
-  "number": 54,
-  "sha256": "81efefb5689ea0fef9152ab598e09bb45befc3c7e77b43f90c4ac466b693ad4a",
-  "zip": "arizona54.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Out of ammo: a bot runs in with the knife instead of standing there (MrMagoo's idea)",
-   "Mines around the flags in Conquest: many on Hard, a few on Normal, none on Easy (MrMagoo's idea)"
   ],
   "test": true
  },
