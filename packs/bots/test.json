@@ -1,10 +1,10 @@
 {
- "number": 65,
- "sha256": "111603353be40d7d76bcb81c4b76f58b9bc965192c69fbbe364f798bba5aecfa",
- "zip": "arizona65.zip",
+ "number": 66,
+ "sha256": "7737b6ca5ea278266b3d8451d81d857dac5f2f2a9206aa4304cc7cda108cb7f6",
+ "zip": "arizona66.zip",
  "needs": "0.48.0",
  "what": [
-  "Bots press the landing gear button once they are off the ground (Wake Island 0.7.8 and Night 0.3 or newer)",
-  "The rest is Arizona 64"
+  "Every tracer dart you fire is a numbered mark in the log: where it lands and where you stood, for map fixes",
+  "The rest is Arizona 65"
  ]
 }

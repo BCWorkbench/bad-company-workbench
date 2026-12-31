@@ -1,5 +1,16 @@
 [
  {
+  "number": 66,
+  "sha256": "7737b6ca5ea278266b3d8451d81d857dac5f2f2a9206aa4304cc7cda108cb7f6",
+  "zip": "arizona66.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Every tracer dart you fire is a numbered mark in the log: where it lands and where you stood, for map fixes",
+   "The rest is Arizona 65"
+  ],
+  "test": true
+ },
+ {
   "number": 65,
   "sha256": "111603353be40d7d76bcb81c4b76f58b9bc965192c69fbbe364f798bba5aecfa",
   "zip": "arizona65.zip",
@@ -41,18 +52,6 @@
    "Bots fly the Corsair and the Zero: off the carrier, dogfights, dives on what is below. New and rough, seen only in tests",
    "They start on the ship for a plane that stands empty; the planes are for Wake Island 0.7.2",
    "The rest is Arizona 61"
-  ],
-  "test": true
- },
- {
-  "number": 61,
-  "sha256": "249b4dbf841b0e21cbbb87a78ce614cd30018341bf882fafec1c7109fcfaf1a9",
-  "zip": "arizona61.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Gunnar and Olle are back: a script in the PC beta of January 2010 has them banned as a test, MrMagoo let them in as bots",
-   "On a carrier only Claude keeps you company, the other bots of your squad start on land",
-   "The rest is Arizona 60: gun ranges, no modern scopes on the 1943 maps, engineers may burn tanks with the repair tool"
   ],
   "test": true
  },
