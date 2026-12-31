@@ -1,11 +1,11 @@
 {
- "number": 61,
- "sha256": "249b4dbf841b0e21cbbb87a78ce614cd30018341bf882fafec1c7109fcfaf1a9",
- "zip": "arizona61.zip",
+ "number": 62,
+ "sha256": "0d8fae9f92df6eda99a284792dc8efbf9bef253b30a9f4db64fda4f32ea68138",
+ "zip": "arizona62.zip",
  "needs": "0.48.0",
  "what": [
-  "Gunnar and Olle are back: a script in the PC beta of January 2010 has them banned as a test, MrMagoo let them in as bots",
-  "On a carrier only Claude keeps you company, the other bots of your squad start on land",
-  "The rest is Arizona 60: gun ranges, no modern scopes on the 1943 maps, engineers may burn tanks with the repair tool"
+  "Bots fly the Corsair and the Zero: off the carrier, dogfights, dives on what is below. New and rough, seen only in tests",
+  "They start on the ship for a plane that stands empty; the planes are for Wake Island 0.7.2",
+  "The rest is Arizona 61"
  ]
 }

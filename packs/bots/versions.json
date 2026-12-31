@@ -1,5 +1,17 @@
 [
  {
+  "number": 62,
+  "sha256": "0d8fae9f92df6eda99a284792dc8efbf9bef253b30a9f4db64fda4f32ea68138",
+  "zip": "arizona62.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots fly the Corsair and the Zero: off the carrier, dogfights, dives on what is below. New and rough, seen only in tests",
+   "They start on the ship for a plane that stands empty; the planes are for Wake Island 0.7.2",
+   "The rest is Arizona 61"
+  ],
+  "test": true
+ },
+ {
   "number": 61,
   "sha256": "249b4dbf841b0e21cbbb87a78ce614cd30018341bf882fafec1c7109fcfaf1a9",
   "zip": "arizona61.zip",
@@ -44,18 +56,6 @@
   "what": [
    "Out of ammo: a bot goes for the gun of somebody who fell when that is nearer than the next ammo box (57 hardly ever did)",
    "The rest is Arizona 57: help at flags that are being taken, and files written without making the server wait"
-  ],
-  "test": true
- },
- {
-  "number": 57,
-  "sha256": "c457bd2c9f5e1aa4c94e810c3da305e018d4e764f9bd8fec724e46a4f1b5a6f9",
-  "zip": "arizona57.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Out of ammo: a bot takes the gun of somebody who fell close by, or rounds for his own (MrMagoo's idea)",
-   "Bots deploy at a flag of theirs that is being taken, as many as it needs (MrMagoo's idea)",
-   "Files are written by a thread of their own, the server does not wait for the drive; a stopwatch names in the log what holds the server up"
   ],
   "test": true
  },
