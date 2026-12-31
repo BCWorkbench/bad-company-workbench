@@ -1,5 +1,16 @@
 [
  {
+  "number": 64,
+  "sha256": "a3528bf56318f2c81d2575ef0eedbf09a57315bcf5f4a1bd7c08d7e9490c9d6a",
+  "zip": "arizona64.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Helicopters go straight up first and only then turn: they used to slide over the pad and tip",
+   "The rest is Arizona 63: the last empty plane on your carrier waits for you"
+  ],
+  "test": true
+ },
+ {
   "number": 63,
   "sha256": "9d563235f8211f8ca58a7dc98993a30445861e21898c515c23336a9c3f5cac6a",
   "zip": "arizona63.zip",
@@ -44,18 +55,6 @@
    "Engineers can burn enemy tanks with the repair tool. New: not yet seen in a match",
    "Converted 1943 maps: bots cross the plank bridges, leave the planes alone and carry no modern scopes, except snipers",
    "Bots leave starting places on ships at sea to the players"
-  ],
-  "test": true
- },
- {
-  "number": 59,
-  "sha256": "9829d268eba14c695f29333cb20c033bfec06d6379f921ccbc5a7317136abc82",
-  "zip": "arizona59.zip",
-  "needs": "0.48.0",
-  "what": [
-   "For servers that run for days: LongRun.txt in the bots' folder gets one line for every map and every hour (memory, pauses, errors)",
-   "The log starts over at 60 MB, the one before is kept",
-   "The bots play like in Arizona 58"
   ],
   "test": true
  },

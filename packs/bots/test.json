@@ -1,10 +1,10 @@
 {
- "number": 63,
- "sha256": "9d563235f8211f8ca58a7dc98993a30445861e21898c515c23336a9c3f5cac6a",
- "zip": "arizona63.zip",
+ "number": 64,
+ "sha256": "a3528bf56318f2c81d2575ef0eedbf09a57315bcf5f4a1bd7c08d7e9490c9d6a",
+ "zip": "arizona64.zip",
  "needs": "0.48.0",
  "what": [
-  "The last empty plane on your carrier waits for you: while you join, while you pick where to start, and while you are on foot near it",
-  "The rest is Arizona 62"
+  "Helicopters go straight up first and only then turn: they used to slide over the pad and tip",
+  "The rest is Arizona 63: the last empty plane on your carrier waits for you"
  ]
 }
