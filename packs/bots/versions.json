@@ -1,5 +1,16 @@
 [
  {
+  "number": 68,
+  "sha256": "d9d077bcb877a4cb6e268be8f1a91a16b84d9b1fbc4f430d16a000cb836640ff",
+  "zip": "arizona68.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Maps where both sides start on carriers: the bots come ashore at their own base while their side has no flag",
+   "The rest is Arizona 66"
+  ],
+  "test": true
+ },
+ {
   "number": 67,
   "sha256": "33b1a1f4635d526f6f8008ac4ad8be1be9784f0219b4230f1b636bfa7e6e25e1",
   "zip": "arizona67.zip",
@@ -40,17 +51,6 @@
   "what": [
    "Helicopters go straight up first and only then turn: they used to slide over the pad and tip",
    "The rest is Arizona 63: the last empty plane on your carrier waits for you"
-  ],
-  "test": true
- },
- {
-  "number": 63,
-  "sha256": "9d563235f8211f8ca58a7dc98993a30445861e21898c515c23336a9c3f5cac6a",
-  "zip": "arizona63.zip",
-  "needs": "0.48.0",
-  "what": [
-   "The last empty plane on your carrier waits for you: while you join, while you pick where to start, and while you are on foot near it",
-   "The rest is Arizona 62"
   ],
   "test": true
  },
