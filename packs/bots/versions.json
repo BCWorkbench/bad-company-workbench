@@ -1,5 +1,17 @@
 [
  {
+  "number": 82,
+  "sha256": "e8ad555d6e89f64736cfd7e0aeb5f6bdf0e4c483bdad28e5da0cc8350e029f51",
+  "zip": "arizona82.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Attackers use mortars on crates they can't see directly: they aim at a wall or roof beside the crate, like a player does",
+   "More attacking recons carry the mortar; strikes no longer go to nowhere",
+   "When a map has changed, the bots survey the ground again (about 25 s) and keep what they learned"
+  ],
+  "test": true
+ },
+ {
   "number": 81,
   "sha256": "1a1ee221fcb75591a420e9ed90317363cceedd08002907789b45ed48594dc6c7",
   "zip": "arizona81.zip",
@@ -41,16 +53,6 @@
   "what": [
    "The server no longer stops when a player's entry is half empty (the crash on Iwo Jima)",
    "Everything from Arizona 77: tanks take steeper roads on hilly maps"
-  ],
-  "test": true
- },
- {
-  "number": 77,
-  "sha256": "ba385b8788ebd6a8eabe9d331d39f4b1d72a7033f1d3d1c8e888b5eb08e45168",
-  "zip": "arizona77.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Hilly maps: tanks and jeeps now drive up steeper roads (44% instead of 28%) when the flags are not connected otherwise - Guadalcanal and Iwo Jima"
   ],
   "test": true
  },

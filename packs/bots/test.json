@@ -1,12 +1,11 @@
 {
- "number": 81,
- "sha256": "1a1ee221fcb75591a420e9ed90317363cceedd08002907789b45ed48594dc6c7",
- "zip": "arizona81.zip",
+ "number": 82,
+ "sha256": "e8ad555d6e89f64736cfd7e0aeb5f6bdf0e4c483bdad28e5da0cc8350e029f51",
+ "zip": "arizona82.zip",
  "needs": "0.48.0",
  "what": [
-  "More dart guns the more enemy tanks and helicopters are in use, and all rockets go for what a teammate has darted",
-  "Helicopters are hunted while they take off; no mines while one is in the air",
-  "Killed by a tank, a bot comes back as an engineer to hunt it",
-  "With a gunner aboard, helicopters sometimes park right above a tank"
+  "Attackers use mortars on crates they can't see directly: they aim at a wall or roof beside the crate, like a player does",
+  "More attacking recons carry the mortar; strikes no longer go to nowhere",
+  "When a map has changed, the bots survey the ground again (about 25 s) and keep what they learned"
  ]
 }
