@@ -1,9 +1,10 @@
 {
- "number": 79,
- "sha256": "6cb7baed72b6b830695135b246be9a1cb9f7b3cc56b917436bce693946227376",
- "zip": "arizona79.zip",
+ "number": 80,
+ "sha256": "588674c0c826b297c5078c26afc687dde231005711acdd4c7715150756c64780",
+ "zip": "arizona80.zip",
  "needs": "0.48.0",
  "what": [
-  "Maps with changed ground: the bots look at the new roads again after a map update (Iwo Jima 0.5)"
+  "Bots who die in a vehicle stay the same player: no more 'switched team' messages",
+  "Fixed a server crash at the start of Guadalcanal (bots with the steeper driving map)"
  ]
 }

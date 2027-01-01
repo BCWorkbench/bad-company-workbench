@@ -1,5 +1,16 @@
 [
  {
+  "number": 80,
+  "sha256": "588674c0c826b297c5078c26afc687dde231005711acdd4c7715150756c64780",
+  "zip": "arizona80.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots who die in a vehicle stay the same player: no more 'switched team' messages",
+   "Fixed a server crash at the start of Guadalcanal (bots with the steeper driving map)"
+  ],
+  "test": true
+ },
+ {
   "number": 79,
   "sha256": "6cb7baed72b6b830695135b246be9a1cb9f7b3cc56b917436bce693946227376",
   "zip": "arizona79.zip",
@@ -38,22 +49,6 @@
   "what": [
    "Bots no longer side-step over a cliff edge in a fire fight: they look at the ground first and step the other way",
    "Everything from Arizona 75: flags stay taken, golf carts for two, faster route finding on islands, calmer planes"
-  ],
-  "test": true
- },
- {
-  "number": 75,
-  "sha256": "bee99f96bc98ff2220b0f8cbda90cbf30d43583b6c27b7310946b2858f70c12b",
-  "zip": "arizona75.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Flags stay taken: bots now wait until a flag is really theirs before they move on",
-   "Golf carts for two: a second bot rides along and hops off at the flag",
-   "Bots find their way much faster on maps with sea around them, and no longer plan routes under the land",
-   "Planes: no more standing on the tail, earlier turns at high speed",
-   "Landing craft on the carriers: bots board them instead of stepping off the deck",
-   "A bot whose jeep is boxed in gets out and walks",
-   "Gold Rush on Ascension: crates take more damage and attackers have more lives, for closer matches"
   ],
   "test": true
  },
