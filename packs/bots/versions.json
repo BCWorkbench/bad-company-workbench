@@ -1,5 +1,21 @@
 [
  {
+  "number": 75,
+  "sha256": "bee99f96bc98ff2220b0f8cbda90cbf30d43583b6c27b7310946b2858f70c12b",
+  "zip": "arizona75.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Flags stay taken: bots now wait until a flag is really theirs before they move on",
+   "Golf carts for two: a second bot rides along and hops off at the flag",
+   "Bots find their way much faster on maps with sea around them, and no longer plan routes under the land",
+   "Planes: no more standing on the tail, earlier turns at high speed",
+   "Landing craft on the carriers: bots board them instead of stepping off the deck",
+   "A bot whose jeep is boxed in gets out and walks",
+   "Gold Rush on Ascension: crates take more damage and attackers have more lives, for closer matches"
+  ],
+  "test": true
+ },
+ {
   "number": 74,
   "sha256": "757ec11e79d58da539f071258b02211e28d262aa028f4b07bdb433953856cf33",
   "zip": "arizona74.zip",
@@ -40,17 +56,6 @@
   "what": [
    "A pilot whose plane is down and hardly moves gets out after 3 seconds",
    "The rest is Arizona 70"
-  ],
-  "test": true
- },
- {
-  "number": 70,
-  "sha256": "d3b45d614c50f9f16c7f8bcb888ff41f3a822bd2c87ff2120a65310b539e421c",
-  "zip": "arizona70.zip",
-  "needs": "0.48.0",
-  "what": [
-   "The MP-443 pistol marks places in the log: every shot is a numbered mark, for map fixes",
-   "The rest is Arizona 69"
   ],
   "test": true
  },
