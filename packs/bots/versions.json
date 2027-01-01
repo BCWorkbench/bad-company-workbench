@@ -1,5 +1,16 @@
 [
  {
+  "number": 76,
+  "sha256": "5dda7cdd31f61316c5bc131a74d988deaf8d04b732909ccf6075591bf0a999da",
+  "zip": "arizona76.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots no longer side-step over a cliff edge in a fire fight: they look at the ground first and step the other way",
+   "Everything from Arizona 75: flags stay taken, golf carts for two, faster route finding on islands, calmer planes"
+  ],
+  "test": true
+ },
+ {
   "number": 75,
   "sha256": "bee99f96bc98ff2220b0f8cbda90cbf30d43583b6c27b7310946b2858f70c12b",
   "zip": "arizona75.zip",
@@ -45,17 +56,6 @@
   "what": [
    "Doc Side joins the bots, always a medic",
    "The rest is Arizona 71"
-  ],
-  "test": true
- },
- {
-  "number": 71,
-  "sha256": "24a03c97aa8ca123641877b2861cd5d6f2afa9c8eae221866b3d5c8f388dcb7f",
-  "zip": "arizona71.zip",
-  "needs": "0.48.0",
-  "what": [
-   "A pilot whose plane is down and hardly moves gets out after 3 seconds",
-   "The rest is Arizona 70"
   ],
   "test": true
  },

@@ -1,15 +1,10 @@
 {
- "number": 75,
- "sha256": "bee99f96bc98ff2220b0f8cbda90cbf30d43583b6c27b7310946b2858f70c12b",
- "zip": "arizona75.zip",
+ "number": 76,
+ "sha256": "5dda7cdd31f61316c5bc131a74d988deaf8d04b732909ccf6075591bf0a999da",
+ "zip": "arizona76.zip",
  "needs": "0.48.0",
  "what": [
-  "Flags stay taken: bots now wait until a flag is really theirs before they move on",
-  "Golf carts for two: a second bot rides along and hops off at the flag",
-  "Bots find their way much faster on maps with sea around them, and no longer plan routes under the land",
-  "Planes: no more standing on the tail, earlier turns at high speed",
-  "Landing craft on the carriers: bots board them instead of stepping off the deck",
-  "A bot whose jeep is boxed in gets out and walks",
-  "Gold Rush on Ascension: crates take more damage and attackers have more lives, for closer matches"
+  "Bots no longer side-step over a cliff edge in a fire fight: they look at the ground first and step the other way",
+  "Everything from Arizona 75: flags stay taken, golf carts for two, faster route finding on islands, calmer planes"
  ]
 }
