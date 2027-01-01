@@ -1,5 +1,16 @@
 [
  {
+  "number": 78,
+  "sha256": "4134c24443a8116ac3d8757488ecbd389f9bc5e7efee26bfa5cf6e66c5ff418e",
+  "zip": "arizona78.zip",
+  "needs": "0.48.0",
+  "what": [
+   "The server no longer stops when a player's entry is half empty (the crash on Iwo Jima)",
+   "Everything from Arizona 77: tanks take steeper roads on hilly maps"
+  ],
+  "test": true
+ },
+ {
   "number": 77,
   "sha256": "ba385b8788ebd6a8eabe9d331d39f4b1d72a7033f1d3d1c8e888b5eb08e45168",
   "zip": "arizona77.zip",
@@ -44,17 +55,6 @@
   "what": [
    "Bots know where the combat area ends, for each team and each stage of Rush, and stay inside it",
    "No sniper post, hiding place or saved path outside the border: far fewer bots die of leaving the area"
-  ],
-  "test": true
- },
- {
-  "number": 73,
-  "sha256": "7d89b1d98b78bb0489d149930ce42cbbb9d261437c1cb966eed3c9c283c2947c",
-  "zip": "arizona73.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Planes look for enemy planes and helicopters from almost twice as far",
-   "Where planes fly, helicopters go for AA guns and vehicles first and fight aircraft only up close; the Bofors counts as an AA gun"
   ],
   "test": true
  },

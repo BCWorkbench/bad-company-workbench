@@ -1,9 +1,10 @@
 {
- "number": 77,
- "sha256": "ba385b8788ebd6a8eabe9d331d39f4b1d72a7033f1d3d1c8e888b5eb08e45168",
- "zip": "arizona77.zip",
+ "number": 78,
+ "sha256": "4134c24443a8116ac3d8757488ecbd389f9bc5e7efee26bfa5cf6e66c5ff418e",
+ "zip": "arizona78.zip",
  "needs": "0.48.0",
  "what": [
-  "Hilly maps: tanks and jeeps now drive up steeper roads (44% instead of 28%) when the flags are not connected otherwise - Guadalcanal and Iwo Jima"
+  "The server no longer stops when a player's entry is half empty (the crash on Iwo Jima)",
+  "Everything from Arizona 77: tanks take steeper roads on hilly maps"
  ]
 }
