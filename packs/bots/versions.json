@@ -1,5 +1,15 @@
 [
  {
+  "number": 77,
+  "sha256": "ba385b8788ebd6a8eabe9d331d39f4b1d72a7033f1d3d1c8e888b5eb08e45168",
+  "zip": "arizona77.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Hilly maps: tanks and jeeps now drive up steeper roads (44% instead of 28%) when the flags are not connected otherwise - Guadalcanal and Iwo Jima"
+  ],
+  "test": true
+ },
+ {
   "number": 76,
   "sha256": "5dda7cdd31f61316c5bc131a74d988deaf8d04b732909ccf6075591bf0a999da",
   "zip": "arizona76.zip",
@@ -45,17 +55,6 @@
   "what": [
    "Planes look for enemy planes and helicopters from almost twice as far",
    "Where planes fly, helicopters go for AA guns and vehicles first and fight aircraft only up close; the Bofors counts as an AA gun"
-  ],
-  "test": true
- },
- {
-  "number": 72,
-  "sha256": "5a910cf54dc7a1fc7c3d224640ed27c6b95c753ad35cd32d5a81265cad9b2a91",
-  "zip": "arizona72.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Doc Side joins the bots, always a medic",
-   "The rest is Arizona 71"
   ],
   "test": true
  },
