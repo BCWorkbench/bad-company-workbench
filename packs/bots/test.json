@@ -1,10 +1,12 @@
 {
- "number": 80,
- "sha256": "588674c0c826b297c5078c26afc687dde231005711acdd4c7715150756c64780",
- "zip": "arizona80.zip",
+ "number": 81,
+ "sha256": "1a1ee221fcb75591a420e9ed90317363cceedd08002907789b45ed48594dc6c7",
+ "zip": "arizona81.zip",
  "needs": "0.48.0",
  "what": [
-  "Bots who die in a vehicle stay the same player: no more 'switched team' messages",
-  "Fixed a server crash at the start of Guadalcanal (bots with the steeper driving map)"
+  "More dart guns the more enemy tanks and helicopters are in use, and all rockets go for what a teammate has darted",
+  "Helicopters are hunted while they take off; no mines while one is in the air",
+  "Killed by a tank, a bot comes back as an engineer to hunt it",
+  "With a gunner aboard, helicopters sometimes park right above a tank"
  ]
 }
