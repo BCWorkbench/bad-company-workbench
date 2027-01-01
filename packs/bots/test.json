@@ -1,10 +1,10 @@
 {
- "number": 66,
- "sha256": "7737b6ca5ea278266b3d8451d81d857dac5f2f2a9206aa4304cc7cda108cb7f6",
- "zip": "arizona66.zip",
+ "number": 67,
+ "sha256": "33b1a1f4635d526f6f8008ac4ad8be1be9784f0219b4230f1b636bfa7e6e25e1",
+ "zip": "arizona67.zip",
  "needs": "0.48.0",
  "what": [
-  "Every tracer dart you fire is a numbered mark in the log: where it lands and where you stood, for map fixes",
-  "The rest is Arizona 65"
+  "Maps where both sides start on carriers: the bots come ashore at their own base while their side has no flag",
+  "The rest is Arizona 66"
  ]
 }

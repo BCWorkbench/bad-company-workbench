@@ -1,5 +1,16 @@
 [
  {
+  "number": 67,
+  "sha256": "33b1a1f4635d526f6f8008ac4ad8be1be9784f0219b4230f1b636bfa7e6e25e1",
+  "zip": "arizona67.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Maps where both sides start on carriers: the bots come ashore at their own base while their side has no flag",
+   "The rest is Arizona 66"
+  ],
+  "test": true
+ },
+ {
   "number": 66,
   "sha256": "7737b6ca5ea278266b3d8451d81d857dac5f2f2a9206aa4304cc7cda108cb7f6",
   "zip": "arizona66.zip",
@@ -40,18 +51,6 @@
   "what": [
    "The last empty plane on your carrier waits for you: while you join, while you pick where to start, and while you are on foot near it",
    "The rest is Arizona 62"
-  ],
-  "test": true
- },
- {
-  "number": 62,
-  "sha256": "0d8fae9f92df6eda99a284792dc8efbf9bef253b30a9f4db64fda4f32ea68138",
-  "zip": "arizona62.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Bots fly the Corsair and the Zero: off the carrier, dogfights, dives on what is below. New and rough, seen only in tests",
-   "They start on the ship for a plane that stands empty; the planes are for Wake Island 0.7.2",
-   "The rest is Arizona 61"
   ],
   "test": true
  },
