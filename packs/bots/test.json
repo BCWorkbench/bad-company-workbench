@@ -1,10 +1,9 @@
 {
- "number": 78,
- "sha256": "4134c24443a8116ac3d8757488ecbd389f9bc5e7efee26bfa5cf6e66c5ff418e",
- "zip": "arizona78.zip",
+ "number": 79,
+ "sha256": "6cb7baed72b6b830695135b246be9a1cb9f7b3cc56b917436bce693946227376",
+ "zip": "arizona79.zip",
  "needs": "0.48.0",
  "what": [
-  "The server no longer stops when a player's entry is half empty (the crash on Iwo Jima)",
-  "Everything from Arizona 77: tanks take steeper roads on hilly maps"
+  "Maps with changed ground: the bots look at the new roads again after a map update (Iwo Jima 0.5)"
  ]
 }
