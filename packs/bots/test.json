@@ -1,10 +1,10 @@
 {
- "number": 72,
- "sha256": "5a910cf54dc7a1fc7c3d224640ed27c6b95c753ad35cd32d5a81265cad9b2a91",
- "zip": "arizona72.zip",
+ "number": 73,
+ "sha256": "7d89b1d98b78bb0489d149930ce42cbbb9d261437c1cb966eed3c9c283c2947c",
+ "zip": "arizona73.zip",
  "needs": "0.48.0",
  "what": [
-  "Doc Side joins the bots, always a medic",
-  "The rest is Arizona 71"
+  "Planes look for enemy planes and helicopters from almost twice as far",
+  "Where planes fly, helicopters go for AA guns and vehicles first and fight aircraft only up close; the Bofors counts as an AA gun"
  ]
 }

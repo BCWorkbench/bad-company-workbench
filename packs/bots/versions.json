@@ -1,5 +1,16 @@
 [
  {
+  "number": 73,
+  "sha256": "7d89b1d98b78bb0489d149930ce42cbbb9d261437c1cb966eed3c9c283c2947c",
+  "zip": "arizona73.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Planes look for enemy planes and helicopters from almost twice as far",
+   "Where planes fly, helicopters go for AA guns and vehicles first and fight aircraft only up close; the Bofors counts as an AA gun"
+  ],
+  "test": true
+ },
+ {
   "number": 72,
   "sha256": "5a910cf54dc7a1fc7c3d224640ed27c6b95c753ad35cd32d5a81265cad9b2a91",
   "zip": "arizona72.zip",
@@ -40,17 +51,6 @@
   "what": [
    "Salt joins the bots",
    "The rest is Arizona 68"
-  ],
-  "test": true
- },
- {
-  "number": 68,
-  "sha256": "d9d077bcb877a4cb6e268be8f1a91a16b84d9b1fbc4f430d16a000cb836640ff",
-  "zip": "arizona68.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Maps where both sides start on carriers: the bots come ashore at their own base while their side has no flag",
-   "The rest is Arizona 66"
   ],
   "test": true
  },
