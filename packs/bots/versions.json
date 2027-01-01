@@ -1,5 +1,16 @@
 [
  {
+  "number": 74,
+  "sha256": "757ec11e79d58da539f071258b02211e28d262aa028f4b07bdb433953856cf33",
+  "zip": "arizona74.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Bots know where the combat area ends, for each team and each stage of Rush, and stay inside it",
+   "No sniper post, hiding place or saved path outside the border: far fewer bots die of leaving the area"
+  ],
+  "test": true
+ },
+ {
   "number": 73,
   "sha256": "7d89b1d98b78bb0489d149930ce42cbbb9d261437c1cb966eed3c9c283c2947c",
   "zip": "arizona73.zip",
@@ -40,17 +51,6 @@
   "what": [
    "The MP-443 pistol marks places in the log: every shot is a numbered mark, for map fixes",
    "The rest is Arizona 69"
-  ],
-  "test": true
- },
- {
-  "number": 69,
-  "sha256": "6f3b498825daf415735d59f3d5c5933359af75a5aeab04a10efa339bee19b437",
-  "zip": "arizona69.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Salt joins the bots",
-   "The rest is Arizona 68"
   ],
   "test": true
  },
