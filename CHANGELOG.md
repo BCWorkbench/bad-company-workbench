@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.6
+My maps.
+
+- **My Maps** (MrMagoo's idea): right-click a map in Private Match to put it on your own list, or take it off. The row "My maps" puts just those into the game's server list, whatever mode they have, and only the servers that have one of them are prepared.
+- Up to 20 bots per team, as an experiment (MrMagoo's idea too). The game was made for 32 players; the server takes 41.
+
 ## 0.51.5
 Matches start faster after you change mods.
 

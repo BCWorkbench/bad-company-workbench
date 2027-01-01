@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.5
+## Bad Company Workbench 0.51.6
+
+New in 0.51.6: right-click the maps you play to put them on My Maps, one short list for the game's server browser. Up to 20 bots per team as an experiment.
 
 New in 0.51.5: after you change mods, Private Match only looks again at what changed, so a match starts much faster, and the status line shows how far it is. A new tick in Advanced leaves Napisal's maps out of the game's list.
 

@@ -29,7 +29,7 @@ HEALTH = ('Normal', 'Jesus mode', 'God mode', 'Body armor')   # DICE's names (sa
 SIDES = ('The server decides', 'Attack', 'Defend', 'Ask in the list')    # by the team's number; 3: two lines a map in the game's list
 ORDER = {'Normal maps': 0, "Napisal's maps": 1, "Diesel's bot maps": 2}
 BEST, ALL = 'Maps with bots', 'All maps and modes'
-EVERY, ALL_MAPS, ALL_NAM, ALL_NAPI = '*every', '*all', '*nam', '*napi'       # the rows whose map is picked in the game
+MINE, EVERY, ALL_MAPS, ALL_NAM, ALL_NAPI = '*mine', '*every', '*all', '*nam', '*napi'       # the rows whose map is picked in the game
 PICK = 'Pick the map in the game'
 MODE_ORDER = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
 GAME_START = 40                                          # seconds the game needs to get from its start into a match
@@ -111,7 +111,7 @@ class MatchWindow(object):
         self.px_check = ttk.Checkbutton(opts, text='Bots on both teams', variable=self.px_on, command=self.fill)
         self.px_check.pack(side='left')
         ttk.Label(opts, text='Per team:').pack(side='left', padx=(12, 2))
-        ttk.Combobox(opts, textvariable=self.px_bots, values=[str(n) for n in range(1, 16)], width=3,
+        ttk.Combobox(opts, textvariable=self.px_bots, values=[str(n) for n in range(1, 21)], width=3,
                      state='readonly').pack(side='left')
         ttk.Label(opts, text='Skill:').pack(side='left', padx=(12, 2))
         ttk.Combobox(opts, textvariable=self.px_diff, values=phoenix.DIFFICULTY, width=8, state='readonly'
@@ -153,6 +153,7 @@ class MatchWindow(object):
         tv.bind('<<TreeviewSelect>>', self.on_select)
         tv.bind('<Double-1>', lambda e: self.play_clicked() if self.chosen() and tv.identify_row(e.y) == tv.selection()[0]
                 else None)
+        tv.bind('<Button-3>', self.star_menu)
         # shown only when there is no server yet
         self.setup = ttk.Frame(f, padding=(0, 8))
         ttk.Label(self.setup, text='Workbench needs a server for this, and found none on this PC.',
@@ -495,11 +496,13 @@ class MatchWindow(object):
                 pick = self.every_row
             if s['title'] in ('Normal maps', "Napisal's maps"):
                 pick = self.fill_browser(s, last) or pick
+            if s['title'] == 'Normal maps' and self.fill_mine(s, last):
+                pick = self.mine_row
             if not rows:
                 continue
             g = tv.insert('', 'end', text='%s (%d)' % (s['title'], len(rows)), open=True)
             for _n, _m, m, bots in sorted(rows, key=lambda x: x[:2]):
-                iid = tv.insert(g, 'end', text=m['name'], tags=() if m['client'] else ('off',),
+                iid = tv.insert(g, 'end', text=('\u2605 ' if m['level'].lower() in self.mine() else '') + m['name'], tags=() if m['client'] else ('off',),
                                 values=(m['mode'].title() if m['mode'] in ('CONQUEST', 'RUSH') else
                                         {'SQRUSH': 'Squad Rush', 'SQDM': 'Squad DM'}.get(m['mode'], m['mode']),
                                         bots if m['client'] else 'needs the client pack'))
@@ -543,6 +546,52 @@ class MatchWindow(object):
             if (s['dir'], level) == last:
                 pick = i
         return pick
+
+    def mine(self):
+        return set(self.pm.get('my_maps') or [])
+
+    def star(self, *_e):
+        """The map that is selected goes on the list of your own maps, or off it."""
+        c = self.chosen()
+        if not c or self.match or c[1]['level'].startswith('*'):
+            return
+        mine, level = self.mine(), c[1]['level'].lower()
+        mine.symmetric_difference_update([level])
+        self.pm['my_maps'] = sorted(mine)
+        self.app._save_settings()
+        self.fill()
+
+    def star_menu(self, e):
+        row = self.tv.identify_row(e.y)
+        if not row or row not in self.rows or self.match or self.rows[row][1]['level'].startswith('*'):
+            return
+        self.tv.selection_set(row)
+        menu = tk.Menu(self.d, tearoff=0)
+        menu.add_command(label='Take off My Maps' if self.rows[row][1]['level'].lower() in self.mine() else 'Add to My Maps', command=self.star)
+        menu.tk_popup(e.x_root, e.y_root)
+
+    def fill_mine(self, s, last):
+        """One row for the maps with a star, whatever mode they have. True: it was chosen last time."""
+        mine, maps, have = self.mine(), [], set()
+        for x in [s] + [x for x in self.servers if x is not s]:
+            for m in x['maps']:
+                if m['level'].lower() in mine and m['client'] and not m['bots'] and m['level'].lower() not in have:
+                    have.add(m['level'].lower())
+                    maps.append((x, m))
+        self.mine_row = None
+        if not maps:
+            return False
+        maps.sort(key=lambda t: (t[0] is not s, lobby.half(t[1]['level']) == 'VIETNAM', MODE_ORDER.index(t[1]['mode']), t[1]['name']))
+        home = maps[0][0]
+        start = [m['level'] for x, m in maps if x is home and m['mode'] == 'CONQUEST'] or [maps[0][1]['level']]
+        i = self.mine_row = self.tv.insert(self.browser_row(), 0, text='My maps (%d)' % len(maps),
+                                           values=('all modes', 'both teams' if self.px_on.get() else ''))
+        self.rows[i] = (home, {
+            'level': MINE, 'start': start[0], 'name': 'My maps (%d)' % len(maps), 'mode': 'CONQUEST', 'bots': False, 'bot_team': 2,
+            'client': True, 'maps': [m for x, m in maps if x is home],
+            'homes': [home] + [x for x in self.servers if x is not home and any(y is x for y, m in maps)],
+            'entries': [e for x, m in maps for e in lobby.lines(m, x)]})
+        return (home['dir'], MINE) == last
 
     def fill_every(self, s, last):
         """One row for all of them: normal, Vietnam and Napisal's, each on the server that has it. True: it was chosen last time."""
@@ -616,10 +665,14 @@ class MatchWindow(object):
             self.note.set('No bots: you have the map to yourself.')
         elif m['mode'] != 'CONQUEST':
             self.note.set('Bots by %s. They are best at Conquest.' % self.bots_by())
+        elif int(self.px_bots.get()) > 15:
+            self.note.set('More than 15 bots per team is an experiment: the game was made for 32 players.')
         else:
             self.note.set('Bots by %s. %s If the game pulls you back while you move, use fewer bots.' % (
                 self.bots_by(), 'They know this map.' if self.knows(s, m) else 'They do not know this map yet: learning it takes a few '
                 'minutes, once.'))
+        if not self.mine() and m['client'] and not m['level'].startswith('*'):
+            self.note.set(self.note.get() + ' Right-click the maps you play to put them on My Maps: one short list for the game.')
         if m.get('version'):                                   # MrMagoo looked for it here
             self.note.set('%s, version %s. %s' % (m['name'], m['version'], self.note.get()))
 
