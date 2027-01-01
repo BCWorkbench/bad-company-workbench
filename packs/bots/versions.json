@@ -1,5 +1,16 @@
 [
  {
+  "number": 70,
+  "sha256": "d3b45d614c50f9f16c7f8bcb888ff41f3a822bd2c87ff2120a65310b539e421c",
+  "zip": "arizona70.zip",
+  "needs": "0.48.0",
+  "what": [
+   "The MP-443 pistol marks places in the log: every shot is a numbered mark, for map fixes",
+   "The rest is Arizona 69"
+  ],
+  "test": true
+ },
+ {
   "number": 69,
   "sha256": "6f3b498825daf415735d59f3d5c5933359af75a5aeab04a10efa339bee19b437",
   "zip": "arizona69.zip",
@@ -40,17 +51,6 @@
   "what": [
    "Every tracer dart you fire is a numbered mark in the log: where it lands and where you stood, for map fixes",
    "The rest is Arizona 65"
-  ],
-  "test": true
- },
- {
-  "number": 65,
-  "sha256": "111603353be40d7d76bcb81c4b76f58b9bc965192c69fbbe364f798bba5aecfa",
-  "zip": "arizona65.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Bots press the landing gear button once they are off the ground (Wake Island 0.7.8 and Night 0.3 or newer)",
-   "The rest is Arizona 64"
   ],
   "test": true
  },
