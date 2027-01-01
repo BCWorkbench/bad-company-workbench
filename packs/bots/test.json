@@ -1,10 +1,10 @@
 {
- "number": 71,
- "sha256": "24a03c97aa8ca123641877b2861cd5d6f2afa9c8eae221866b3d5c8f388dcb7f",
- "zip": "arizona71.zip",
+ "number": 72,
+ "sha256": "5a910cf54dc7a1fc7c3d224640ed27c6b95c753ad35cd32d5a81265cad9b2a91",
+ "zip": "arizona72.zip",
  "needs": "0.48.0",
  "what": [
-  "A pilot whose plane is down and hardly moves gets out after 3 seconds",
-  "The rest is Arizona 70"
+  "Doc Side joins the bots, always a medic",
+  "The rest is Arizona 71"
  ]
 }
