@@ -156,13 +156,17 @@ class Archive(object):
             return result
         bufs = dict((id(e), []) for e in wanted)
         end = max(e.offset + e.size for e in wanted)
+        todo, going = 0, []                                   # wanted is in file order: only look at what this block can hold
         for pos, block in self._payload_stream():
             bend = pos + len(block)
-            for e in wanted:
+            while todo < len(wanted) and wanted[todo].offset < bend:
+                going.append(wanted[todo])
+                todo += 1
+            for e in going:
                 s, t = e.offset, e.offset + e.size
-                if t <= pos or s >= bend:
-                    continue
-                bufs[id(e)].append(block[max(s, pos) - pos:min(t, bend) - pos])
+                if t > pos:
+                    bufs[id(e)].append(block[max(s, pos) - pos:min(t, bend) - pos])
+            going = [e for e in going if e.offset + e.size > bend]
             if bend >= end:
                 break
         for e in wanted:

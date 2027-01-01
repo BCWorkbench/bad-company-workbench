@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.51.5
+Matches start faster after you change mods.
+
+- **Private Match only looks again at what changed.** After any change to the mods it read every level archive twice, the original and the modded one (8 GB and more than three minutes with 44 archives on a hard disk, which looked like a hang), and then wrote every archive of both servers anew. Now it remembers what it found in each archive, and leaves the server's archives alone that have their values already. The first start after this update still reads everything once.
+  - How it works: `collect` and `apply` in `fbwb/servermods.py` keep the size and date of each archive beside what they found in it. Same size and date: nothing to do.
+- The status line says how far it is ("Reading what your mods changed: 3 of 12 game archives").
+- New tick in Advanced: **Napisal's maps in the game's list**. Off: only the normal, Vietnam and added maps, and his server is not prepared.
+
 ## 0.51.4
 Bad Company 2 keeps its name.
 

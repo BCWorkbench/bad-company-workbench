@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.4
+## Bad Company Workbench 0.51.5
+
+New in 0.51.5: after you change mods, Private Match only looks again at what changed, so a match starts much faster, and the status line shows how far it is. A new tick in Advanced leaves Napisal's maps out of the game's list.
 
 New in 0.51.4: Bad Company 2 is no longer taken for Battlefield 1943 when an added map has a name like Wake Island. Safer too: archives cannot put files outside the folder you extract to, and updates are checked against GitHub's checksum.
 

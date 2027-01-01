@@ -61,6 +61,7 @@ class MatchWindow(object):
         for v in (self.px_on, self.px_bots, self.px_diff, self.px_who, self.unlock, self.ammo, self.instant, self.health, self.join,
                   self.mods_on, self.tickets):
             v.trace('w', self.keep_options)
+        self.naps_on.trace('w', lambda *_a: (self.keep_options(), self.fill()))
         h = min(740, d.winfo_screenheight() - 120)          # the buttons stay above the taskbar
         self.d.update_idletasks()                             # room for Advanced beside the map list, not under it?
         self.room = d.winfo_screenwidth() >= 540 + self.adv.winfo_reqwidth() + 60
@@ -229,7 +230,8 @@ class MatchWindow(object):
         self.mods_on = tk.BooleanVar(value=pm.get('mods_count', True))
         self.join = tk.BooleanVar(value=False)
         ticks(g, 4, ('Unlimited ammo' + (' for your side' if phoenix.has_arizona() else ''), self.ammo), ('Instant respawn', self.instant))
-        ticks(g, 5, ('My mods count in matches', self.mods_on))    # (self.join: the game's launch option for it does nothing)
+        self.naps_on = tk.BooleanVar(value=pm.get('naps_listed', True))
+        ticks(g, 5, ('My mods count in matches', self.mods_on), ("Napisal's maps in the game's list", self.naps_on))    # (self.join: the game's launch option for it does nothing)
 
         # what it runs on
         g = group('Server')
@@ -545,7 +547,7 @@ class MatchWindow(object):
     def fill_every(self, s, last):
         """One row for all of them: normal, Vietnam and Napisal's, each on the server that has it. True: it was chosen last time."""
         maps, have = [], set()
-        for x in [s] + [x for x in self.servers if x['title'] == "Napisal's maps"]:
+        for x in [s] + [x for x in self.servers if x['title'] == "Napisal's maps" and self.naps_on.get()]:
             for m in x['maps']:
                 if m['mode'] in self.modes() and m['client'] and m['level'].lower() not in have and not (x is s and m['bots']):
                     have.add(m['level'].lower())
@@ -658,7 +660,7 @@ class MatchWindow(object):
                         'phoenix_versus': self.who() == 2, 'unlock_all': self.unlock.get(),
                         'ammo': self.ammo.get(), 'instant': self.instant.get(),
                         'side': SIDES.index(self.side.get()),
-                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get(),
+                        'health': HEALTH.index(self.health.get()), 'join': self.join.get(), 'mods_count': self.mods_on.get(), 'naps_listed': self.naps_on.get(),
                         'tickets': privmatch.ticket_count(self.tickets.get())})
         self.app._save_settings()
         self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
@@ -971,10 +973,13 @@ class MatchWindow(object):
         self.fetching = True
         cache = os.path.join(manager.state_dir, 'match_values.json') if manager else None
 
+        def tell(text):
+            self.app.q.put(('status', text))
+
         def work():
             try:
-                changes = servermods.collect(manager, cache) if on and manager else {}
-                res = [servermods.apply(s['dir'], changes, log=lambda t: self.app.q.put(('log', t))) for s in homes]
+                changes = servermods.collect(manager, cache, tell) if on and manager else {}
+                res = [servermods.apply(s['dir'], changes, lambda t: self.app.q.put(('log', t)), tell) for s in homes]
                 return sorted(set(n for r in res for n in r or ()))
             except Exception as ex:
                 return ex

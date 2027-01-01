@@ -129,6 +129,12 @@ def with_edits(data, todo, known=()):
     return doc.to_bytes(), done
 
 
+def _copies(before, after):
+    """Does this version carry more things than the one before (see embed)?"""
+    was = '\n'.join(_lines(before))
+    return '<instance' in was and len(set(g.lower() for g in GUID.findall('\n'.join(_lines(after))))) > len(GUID.findall(was))
+
+
 def _with_copies(before, after, firing):
     """The edits of a gun that carries copies of its firing files (see embed), or []."""
     was = '\n'.join(_lines(before))
@@ -161,7 +167,7 @@ def _stamp(path):
     return [st.st_size, int(st.st_mtime)]
 
 
-def collect(manager, cache_path=None):
+def collect(manager, cache_path=None, tell=None):
     """What the installed mods changed in the multiplayer levels: {level: {dbx name: edits}}, all lower case."""
     rels = []
     for rel in manager.applied:
@@ -170,29 +176,53 @@ def collect(manager, cache_path=None):
         if m and os.path.isfile(old):
             rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
     rels.sort()                                               # Package after Dist: the game takes that one
-    key = ['no cull trees', 'embed', LOOKS.pattern, LINK.pattern] + [[r[1], _stamp(r[3]), _stamp(r[4])] for r in rels]    # other rules: look again
+    rules = ['no cull trees', 'embed', LOOKS.pattern, LINK.pattern]                    # other rules: look again
+    kept = {}                                                 # what was found in each archive the last time
     if cache_path:
         try:
             with open(cache_path) as fh:
                 c = json.load(fh)
-            if c['key'] == key:
-                return c['changes']
-        except (IOError, OSError, ValueError, KeyError):
+            if c['rules'] == rules:
+                kept = c['archives']
+        except (IOError, OSError, ValueError, KeyError, TypeError):
             pass
-    out, orig = {}, {}
-    for _o, _rel, level, old, live in rels:
-        a, b = _dbx_files(old), _dbx_files(live)
-        orig.update((n, d) for n, d in a.items() if 'firing' in n)
-        for n in b:
-            if 'staticculltree' in n:                          # the game and the server sort these lists differently
-                continue
-            if n in a and a[n] != b[n]:
-                e = edits(a[n], b[n]) or _with_copies(a[n], b[n], orig)
-                if e:
-                    out.setdefault(level, {})[n] = e
+    out, orig, now, pairs, unread = {}, {}, {}, {}, []
+
+    def firing():
+        """The original firing files, for the rare gun that carries copies of them."""
+        while unread:
+            orig.update((n, d) for n, d in _dbx_files(unread.pop(0)).items() if 'firing' in n and n not in orig)
+        return orig
+
+    fresh = [r[1] for r in rels if (kept.get(r[1]) or [0])[0] != [_stamp(r[3]), _stamp(r[4])]]
+    for _o, rel, level, old, live in rels:
+        if tell and rel in fresh:
+            tell('Reading what your mods changed: %d of %d game archives...' % (fresh.index(rel) + 1, len(fresh)))
+        stamps = [_stamp(old), _stamp(live)]
+        c = kept.get(rel)
+        if c and c[0] == stamps:                              # not touched since: nothing to read (these are gigabytes)
+            found = c[1]
+            unread.append(old)
+        else:
+            a, b = _dbx_files(old), _dbx_files(live)
+            orig.update((n, d) for n, d in a.items() if 'firing' in n)
+            found = {}
+            for n in b:
+                if 'staticculltree' in n:                      # the game and the server sort these lists differently
+                    continue
+                if n in a and a[n] != b[n]:
+                    k = (n, hashlib.sha1(a[n]).digest(), hashlib.sha1(b[n]).digest())      # the same file is in many maps
+                    if k not in pairs:
+                        pairs[k] = edits(a[n], b[n]) or _with_copies(a[n], b[n], orig) or (
+                            unread and _copies(a[n], b[n]) and _with_copies(a[n], b[n], firing())) or []
+                    if pairs[k]:
+                        found[n] = pairs[k]
+        now[rel] = [stamps, found]
+        if found:
+            out.setdefault(level, {}).update(found)
     if cache_path:
         with open(cache_path, 'w') as fh:
-            json.dump({'key': key, 'changes': out}, fh)
+            json.dump({'rules': rules, 'archives': now}, fh)
     return out
 
 
@@ -233,59 +263,87 @@ def is_applied(server_dir):
     return os.path.isfile(os.path.join(server_dir, MARK)) or any(os.path.isfile(p + KEPT) for p in _archives(server_dir).values())
 
 
-def apply(server_dir, changes, log=None):
-    """Gives the server these values. Returns {dbx name: values set}. Does nothing when they are in already."""
+def apply(server_dir, changes, log=None, tell=None):
+    """Gives the server these values. Returns {dbx name: values set}. Does nothing when they are in already, and leaves
+    the archives alone that have theirs."""
     print_ = hashlib.sha1(json.dumps(changes, sort_keys=True).encode('utf-8')).hexdigest()
     mark = _read_mark(server_dir)
     if mark.get('print') == print_ and all(os.path.isfile(p) and _stamp(p) == s for p, s in mark.get('files', [])):
         return mark.get('set', {})
-    undo(server_dir)
     if not changes:
+        undo(server_dir)
         return {}
     any_level = {}                                            # the common copy counts for levels with a copy of their own
     for level in sorted(changes, key=lambda l: l == 'mp_common'):
         any_level.update(changes[level])
-    done, files = {}, []
-    everywhere = set()                                        # what is loaded on every map
+    before = dict((p, s) for p, s in mark.get('files', []))
+    parts = mark.get('parts', {})                             # {archive: [what went into it, values set]}
+    done, files, now = {}, [], {}
+    everywhere, base = set(), {}                              # what is loaded on every map; the firing files that go into a gun's file
     try:
+        with open(os.path.join(server_dir, MARK), 'w') as fh:    # cut short here: the next time does every archive again
+            json.dump({}, fh)
         common = _archives(server_dir).get('mp_common')
-        base = {}                                             # the server's own firing files that go into a gun's file
         if common:
-            arc = fbrb.Archive(common)
+            arc = fbrb.Archive(common + KEPT if os.path.isfile(common + KEPT) else common)
             everywhere = set(e.name.lower() for e in arc.entries if not e.is_deleted)
             need = set(row[1] for rows in any_level.values() for row in rows if row[0] == EMBED)
-            base = dict((e.name.lower(), d) for e, d in arc.read_many([e for e in arc.entries if e.name.lower() in need and not e.is_deleted]).items())
-        for level, path in sorted(_archives(server_dir).items()):
-            arc = fbrb.Archive(path)
+            base = dict((e.name.lower(), d) for e, d in arc.read_many(
+                [e for e in arc.entries if e.name.lower() in need and not e.is_deleted]).items())
+        sums = sorted((n, hashlib.sha1(d).hexdigest()) for n, d in base.items())
+        todo = sorted(_archives(server_dir).items())
+        for at, (level, path) in enumerate(todo):
+            own = path + KEPT if os.path.isfile(path + KEPT) else path      # the server's own file
+            arc = fbrb.Archive(own)
             want = [e for e in arc.entries if e.name.lower() in any_level and not e.is_deleted]
-            if not want:
-                continue
-            got, new = arc.read_many(want), {}
-            known = everywhere | set(e.name.lower() for e in arc.entries if not e.is_deleted)
-            for e in want:
-                n = e.name.lower()
-                try:
-                    data, rows = got[e], changes.get(level, {}).get(n) or any_level[n]
-                    for row in rows:
-                        if row[0] == EMBED:
-                            data = embed(data, base[row[1]])
-                    data, k = with_edits(data, [row for row in rows if row[0] != EMBED], known)
-                except Exception as ex:                       # a file that cannot be changed stays as it is
-                    if log:
-                        log('Private Match: %s stays as it is on the server (%s).' % (e.name, ex))
-                    continue
-                if k:
-                    new[e.name] = data
+            rows_of = dict((n, changes.get(level, {}).get(n) or any_level[n]) for n in (e.name.lower() for e in want))
+            part = hashlib.sha1(json.dumps([rows_of, _stamp(own), sums], sort_keys=True).encode('utf-8')).hexdigest()
+            was = parts.get(path)
+            if want and own != path and was and was[0] == part and before.get(path) == _stamp(path):
+                now[path] = was                               # has exactly this already
+                files.append([path, before[path]])
+                for n, k in was[1].items():
                     done[n] = max(done.get(n, 0), k)
-            if not new:
                 continue
+            new, sets = {}, {}
+            if want:
+                if tell:
+                    tell("Giving the server your mods' values: %s (%d of %d)..." % (level, at + 1, len(todo)))
+                got = arc.read_many(want)
+                known = everywhere | set(e.name.lower() for e in arc.entries if not e.is_deleted)
+                for e in want:
+                    n = e.name.lower()
+                    try:
+                        data, rows = got[e], rows_of[n]
+                        for row in rows:
+                            if row[0] == EMBED:
+                                data = embed(data, base[row[1]])
+                        data, k = with_edits(data, [row for row in rows if row[0] != EMBED], known)
+                    except Exception as ex:                   # a file that cannot be changed stays as it is
+                        if log:
+                            log('Private Match: %s stays as it is on the server (%s).' % (e.name, ex))
+                        continue
+                    if k:
+                        new[e.name] = data
+                        sets[n] = k
+            if not new:
+                if own != path:                               # nothing for this one any more
+                    os.remove(path)
+                    os.rename(own, path)
+                continue
+            for n, k in sets.items():
+                done[n] = max(done.get(n, 0), k)
             tmp = path + '.new'
-            fbrb.replace_files(path, tmp, new)
-            os.rename(path, path + KEPT)
+            fbrb.replace_files(own, tmp, new)
+            if own == path:
+                os.rename(path, path + KEPT)
+            else:
+                os.remove(path)
             os.rename(tmp, path)
             files.append([path, _stamp(path)])
+            now[path] = [part, sets]
         with open(os.path.join(server_dir, MARK), 'w') as fh:
-            json.dump({'print': print_, 'files': files, 'set': done}, fh, indent=1)
+            json.dump({'print': print_, 'files': files, 'set': done, 'parts': now}, fh, indent=1)
     except Exception:
         undo(server_dir)
         raise
