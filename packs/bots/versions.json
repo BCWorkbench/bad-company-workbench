@@ -1,5 +1,16 @@
 [
  {
+  "number": 69,
+  "sha256": "6f3b498825daf415735d59f3d5c5933359af75a5aeab04a10efa339bee19b437",
+  "zip": "arizona69.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Salt joins the bots",
+   "The rest is Arizona 68"
+  ],
+  "test": true
+ },
+ {
   "number": 68,
   "sha256": "d9d077bcb877a4cb6e268be8f1a91a16b84d9b1fbc4f430d16a000cb836640ff",
   "zip": "arizona68.zip",
@@ -40,17 +51,6 @@
   "what": [
    "Bots press the landing gear button once they are off the ground (Wake Island 0.7.8 and Night 0.3 or newer)",
    "The rest is Arizona 64"
-  ],
-  "test": true
- },
- {
-  "number": 64,
-  "sha256": "a3528bf56318f2c81d2575ef0eedbf09a57315bcf5f4a1bd7c08d7e9490c9d6a",
-  "zip": "arizona64.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Helicopters go straight up first and only then turn: they used to slide over the pad and tip",
-   "The rest is Arizona 63: the last empty plane on your carrier waits for you"
   ],
   "test": true
  },

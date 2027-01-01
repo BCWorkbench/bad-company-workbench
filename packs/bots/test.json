@@ -1,10 +1,10 @@
 {
- "number": 68,
- "sha256": "d9d077bcb877a4cb6e268be8f1a91a16b84d9b1fbc4f430d16a000cb836640ff",
- "zip": "arizona68.zip",
+ "number": 69,
+ "sha256": "6f3b498825daf415735d59f3d5c5933359af75a5aeab04a10efa339bee19b437",
+ "zip": "arizona69.zip",
  "needs": "0.48.0",
  "what": [
-  "Maps where both sides start on carriers: the bots come ashore at their own base while their side has no flag",
-  "The rest is Arizona 66"
+  "Salt joins the bots",
+  "The rest is Arizona 68"
  ]
 }
