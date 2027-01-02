@@ -863,7 +863,7 @@ class SidePicker(threading.Thread):
                 if conn and at != port:                       # another server folder since
                     conn.close()
                     conn = None
-                if side:
+                if side or not self.match.arrived:
                     if conn is None:
                         conn, at = Rcon('127.0.0.1', port[0]), port
                         conn.login(port[1])
@@ -881,6 +881,9 @@ class SidePicker(threading.Thread):
         mine = [p for p in parse_players(conn.cmd('admin.listPlayers', 'all')) if (p.get('name') or '').lower() == me]
         if not mine:
             self.done, self.tries = None, 0
+            return
+        self.match.arrived = True
+        if not side:
             return
         info = conn.cmd('serverInfo')
         now = tuple(info[5:7]) + (side,)                      # the level and its round
@@ -971,6 +974,7 @@ class Match(object):
         self.log = log or (lambda m: None)
         self.procs = []
         self.guard = self.picker = None
+        self.arrived = False                                  # the player has been seen on the server
         self.side = side if mode in ('RUSH', 'SQRUSH') and not entries and not bots else 0
         self.running = False
         self.phoenix = phoenix

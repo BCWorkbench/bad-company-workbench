@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.8
+You can see that your match is on its way.
+
+- **A tank drives to a flag while a match gets ready** (MrMagoo's idea), in the Private Match window above its buttons. Where the tank is shows how much is done; when nobody can tell, it patrols. Play says "Starting..." and cannot be pressed twice.
+  - How it works: while the server gets your mods' values, the tank goes by the archives done ("9 of 12"). While the game loads, it goes by how long your PC took the last time, and the bar goes away once the server sees you (or the game asks for its list of maps).
+
 ## 0.51.7
 Mods can bring whole new guns to matches.
 

@@ -147,6 +147,7 @@ class Lobby(object):
         self.busy = threading.Lock()                          # one map change at a time
         self.real = None                                      # the emulator's number for the server, once that was started anew
         self.seen = set()
+        self.listed = False                                   # the game has asked for its server list
 
     def start(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -320,6 +321,7 @@ class Link(object):
 
     def _list(self):
         """[(index, entry)] for this menu of the game, A to Z (MrMagoo's screenshot: the game keeps our order)."""
+        self.lobby.listed = True
         every = sorted(enumerate(self.lobby.entries), key=lambda t: t[1].name.lower())
         return [t for t in every if not self.vietnam or half(t[1].level) == 'VIETNAM'] or every
 

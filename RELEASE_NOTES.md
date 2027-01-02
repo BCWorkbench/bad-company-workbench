@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.7
+## Bad Company Workbench 0.51.8
+
+New in 0.51.8: while a match gets ready, a small tank drives to a flag in the Private Match window, so you can see how far it is. Play cannot be pressed twice any more.
 
 New in 0.51.7: a mod can bring whole new guns to matches against bots, not only changed values. Mod makers get three new tools for it (see the changelog).
 

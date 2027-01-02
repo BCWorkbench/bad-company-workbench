@@ -35,6 +35,62 @@ MODE_ORDER = ('CONQUEST', 'RUSH', 'SQRUSH', 'SQDM')
 GAME_START = 40                                          # seconds the game needs to get from its start into a match
 
 
+class TankBar(tk.Canvas):
+    """A tank on its way to the flag, instead of a plain bar: where it is shows how much is done. When nobody can tell,
+    it patrols."""
+    H = 30
+
+    def __init__(self, parent):
+        st = ttk.Style()
+        self.fg = st.lookup('TLabel', 'foreground') or '#202020'
+        self.hot = st.lookup('TProgressbar', 'background') or '#c8641e'
+        tk.Canvas.__init__(self, parent, height=self.H, highlightthickness=0, bd=0,
+                           background=st.lookup('TFrame', 'background') or '#f0f0f0')
+        self.part, self.x, self.way, self.step, self.job = None, 0.0, 1, 0, None
+
+    def go(self, part):
+        self.part = None if part is None else max(0.0, min(part, 1.0))
+        if self.job is None:
+            self.x, self.way = 0.0, 1
+            self.tick()
+
+    def halt(self):
+        if self.job is not None:
+            self.after_cancel(self.job)
+            self.job = None
+
+    def tick(self):
+        room = max(self.winfo_width() - 84, 50)
+        if self.part is None:
+            self.x += self.way * 2.0
+            if not 0 <= self.x <= room:
+                self.x, self.way = min(max(self.x, 0), room), -self.way
+        else:
+            self.way = 1
+            self.x += (self.part * room - self.x) * 0.08      # rolls there, does not jump
+        self.step = (self.step + 1) % 8
+        self.draw()
+        self.job = self.after(40, self.tick)
+
+    def draw(self):
+        self.delete('all')
+        w, y, x, d = self.winfo_width(), self.H - 4, self.x + 22, self.way
+        self.create_line(4, y, w - 4, y, fill=self.fg, dash=(2, 4))
+        if self.part is not None:
+            self.create_line(4, y, x, y, fill=self.hot, width=3)
+        f = w - 24                                            # the flag
+        self.create_line(f, y, f, 3, fill=self.fg, width=2)
+        s = 2 if self.step < 4 else -1
+        self.create_polygon(f + 1, 3, f + 9, 3 + s, f + 17, 3, f + 17, 13, f + 9, 13 + s, f + 1, 13, fill=self.hot)
+        up = y - 1 - (self.step // 4)                         # shakes a little
+        self.create_polygon(x - 18, y - 7, x - 13, y - 1, x + 13, y - 1, x + 18, y - 7, fill=self.fg)
+        for i in range(-10, 11, 5):
+            self.create_oval(x + i - 2, y - 6, x + i + 2, y - 2, fill=self['background'], outline='')
+        self.create_polygon(x - 17, up - 7, x - 14, up - 12, x + 14, up - 12, x + 17, up - 7, fill=self.hot)
+        self.create_polygon(x - 9, up - 12, x - 6, up - 18, x + 6, up - 18, x + 9, up - 12, fill=self.hot)
+        self.create_line(x + 6 * d, up - 15, x + 25 * d, up - 16, fill=self.hot, width=3)
+
+
 class MatchWindow(object):
     def __init__(self, app, exe, settings_folder):
         self.app, self.exe = app, exe
@@ -47,6 +103,7 @@ class MatchWindow(object):
         self.maps_tried = False
         self.runner = None                                    # the test script that is playing (testscript.Runner)
         self.waiting = None                                  # the map that starts when they are there
+        self.begun = None                                     # when the programs of a match were started, until you are in it
         self.mods_ready = False                               # the server has the mods' values (or its own again)
         self.learn_only = self.fetching = self.no_game = self.scripting = False
         self.script_error, self.resume = None, None
@@ -92,6 +149,8 @@ class MatchWindow(object):
             if self.app.settings.get('check_updates', True):
                 self.look_for_bots()
         ttk.Label(f, textvariable=self.status, wraplength=680, justify='left').pack(side='bottom', anchor='w', pady=(6, 0))
+        self.bar = TankBar(f)                                 # shown only while a match gets ready (MrMagoo's idea)
+        self.bar_at, self.news = None, ''
         main = ttk.Frame(f)                                   # the maps on the left, Advanced beside them, from top to bottom
         main.pack(fill='both', expand=True)
         self.left = ttk.Frame(main)
@@ -631,7 +690,7 @@ class MatchWindow(object):
         c = self.chosen()
         if self.match:
             return
-        self.btn_play.state(['!disabled'] if c else ['disabled'])
+        self.btn_play.state(['!disabled'] if c and not self.fetching else ['disabled'])
         if not c:
             self.note.set('' if self.servers else 'With a server, every normal map is listed here.')
             return
@@ -717,6 +776,53 @@ class MatchWindow(object):
                         'tickets': privmatch.ticket_count(self.tickets.get())})
         self.app._save_settings()
         self.status.set('Saved.' if not self.match else 'Saved. It counts from the next match.')
+
+    def working(self, part=None):
+        """The bar: how much is done (0 to 1), or just moving when nobody can tell. Play waits meanwhile."""
+        if not self.d.winfo_exists():
+            return
+        if self.bar_at is None:
+            self.bar.pack(side='bottom', fill='x', pady=(6, 0))
+            self.btn_play.config(text='Starting...')
+            self.btn_play.state(['disabled'])
+        self.bar_at = True
+        self.bar.go(part)
+
+    def rest(self):
+        if self.bar_at is None or not self.d.winfo_exists():
+            return
+        self.bar.halt()
+        self.bar.pack_forget()
+        self.bar_at = None
+        self.btn_play.config(text='Play')
+        self.btn_play.state(['!disabled'] if self.chosen() and not self.match and not self.fetching else ['disabled'])
+
+    def follow(self):
+        """While a job in the background gets something ready: its words and its "3 of 12" in this window too."""
+        if not self.fetching or not self.d.winfo_exists():
+            return
+        if self.news:
+            self.status.set(self.news)
+            m = re.search(r'(\d+) of (\d+)', self.news)
+            self.working((int(m.group(1)) - 1) / float(m.group(2)) if m else None)
+        else:
+            self.working()
+        self.d.after(200, self.follow)
+
+    def loading(self, mt):
+        """From the start of the programs until you are in the match. None when that is over, else what to say."""
+        secs, last = time.time() - self.begun, self.pm.get('loads') or 0
+        there = mt.arrived or bool(mt.lobby and mt.lobby.listed)
+        if there or self.no_game or secs > max(300, 2 * last) or not mt.account:
+            if there:
+                self.pm['loads'] = int(secs)                  # the next bar goes by this
+                self.app._save_settings()
+            self.rest()
+            self.begun = None
+            return None
+        self.working(min(secs / float(last), 0.97) if last else None)
+        return 'The game is loading: %d seconds%s. Nothing to click%s.' % (
+            secs, ', last time it took %d' % last if last else '', '; pick your map in its server list when it is there' if mt.entries else '')
 
     def play_clicked(self):
         if not self.runner:
@@ -847,7 +953,9 @@ class MatchWindow(object):
                                          'versus': side if versus and not learn else 0,
                                          'santa': 1 if holiday.on(self.app.settings) and not holiday.winter() else 2, 'armor': 50 if self.health.get() == HEALTH[3] else 0,
                                          'clan': self.pm.get('clan'), 'tune': self.pm.get('tune')} if use_px else None)
-        self.status.set('Starting...')
+        self.status.set('Starting the server and the game...')
+        self.working()
+        self.begun = None if learn else time.time()
         self.d.update_idletasks()
         try:
             match.start(start_game=not learn and not self.no_game)
@@ -857,6 +965,7 @@ class MatchWindow(object):
                     match.stop()
                 except Exception:
                     pass
+            self.rest()
             self.status.set('')
             self.app.log('Private Match: could not start: %s' % ex)
             if self.runner:
@@ -865,6 +974,8 @@ class MatchWindow(object):
                 messagebox.showerror(TITLE, 'The match could not start:\n%s' % ex, parent=self.d)
             return
         self.match, self.preparing, self.gone = match, learn, 0
+        if learn:
+            self.rest()
         self.btn_play.state(['disabled'])
         self.btn_stop.state(['!disabled'])
         self.label, self.playing = m['name'], self.tv.selection()[0]
@@ -1011,7 +1122,11 @@ class MatchWindow(object):
             if self.d.winfo_exists():
                 self.status.set('')
                 self.play()
+                if not self.match and not self.fetching:
+                    self.rest()
         self.status.set('Getting the maps the bots know already...')
+        self.news = ''
+        self.follow()
         self.app._run('Getting map data for the bots (20 MB)...', work, done)
 
     def give_mods(self, homes, on):
@@ -1026,7 +1141,10 @@ class MatchWindow(object):
         self.fetching = True
         cache = os.path.join(manager.state_dir, 'match_values.json') if manager else None
 
+        self.news = ''
+
         def tell(text):
+            self.news = text
             self.app.q.put(('status', text))
 
         def work():
@@ -1061,11 +1179,15 @@ class MatchWindow(object):
                             break
                 if self.chosen():
                     self.play()
+                    if not self.match and not self.fetching:
+                        self.rest()                           # it could not start, and has said why
                 else:
+                    self.rest()
                     self.status.set('Your mods are ready. Pick the map again and press Play.')
             self.mods_ready = False
         self.status.set('Giving the server your mods. The first time takes a minute...' if on else
                         "Putting the server's own files back...")
+        self.follow()
         self.app._run('Mods for the match...', work, done)
 
     def watch(self):
@@ -1102,6 +1224,11 @@ class MatchWindow(object):
         mt.sync_tags()
         extra = mt.phoenix_state if mt.phoenix else (
             'moved you off the bot team' if mt.guard and mt.guard.moved else 'bots are in the map' if mt.bots else '')
+        wait = self.loading(mt) if self.begun else None
+        if wait:
+            self.status.set(wait)
+            self.d.after(1000, self.watch)
+            return
         label = self.label
         if mt.entries:
             label = next((e.name for e in mt.entries if e.level.lower() == mt.level.lower() and e.side == mt.side), label)
@@ -1112,6 +1239,8 @@ class MatchWindow(object):
     def stop(self):
         mt, self.match = self.match, None
         was, self.preparing = self.preparing, False
+        self.begun = None
+        self.rest()
         end = ''
         self.known.clear()
         if mt:
