@@ -1,9 +1,9 @@
 {
- "number": 84,
- "sha256": "67a848ae72b4ffd918cc6d897a1f6e91b4b54c68ab66a86adb64a35133ca6058",
- "zip": "arizona84.zip",
+ "number": 85,
+ "sha256": "5c67f8cfa13beb3358467933a445d6bfc77f23b69c789dbddddbffaddc0908fc",
+ "zip": "arizona85.zip",
  "needs": "0.48.0",
  "what": [
-  "In thick fog the bots see only as far as you do (Over and Out: 85 m, snipers 110 m)"
+  "The bots carry 1943's scoped rifles where a map has them (Wake Island 1.2): most recons, the other classes seldom."
  ]
 }
