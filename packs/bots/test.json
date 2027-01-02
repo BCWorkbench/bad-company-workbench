@@ -1,12 +1,9 @@
 {
- "number": 83,
- "sha256": "bfc760e3a05123d2d957a8435df692ba38ed524cc2cfa9c96eabfd75d2c86e7e",
- "zip": "arizona83.zip",
+ "number": 84,
+ "sha256": "67a848ae72b4ffd918cc6d897a1f6e91b4b54c68ab66a86adb64a35133ca6058",
+ "zip": "arizona84.zip",
  "needs": "0.48.0",
  "what": [
-  "Hurt or empty, bots step back to where no bullet reaches them (hill, house, dumpster), heal, reload and come up again; snipers on a post too",
-  "They dodge in uneven steps, also far away, and hardly ever crouch in a duel",
-  "First attack wave: auto shotguns in front, snipers last; more snipers stay far back with a view of the crates",
-  "Tracer darts go on crates and manned guns for the rockets; motion balls at people who just ducked away"
+  "In thick fog the bots see only as far as you do (Over and Out: 85 m, snipers 110 m)"
  ]
 }

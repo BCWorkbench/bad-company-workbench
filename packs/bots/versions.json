@@ -1,5 +1,15 @@
 [
  {
+  "number": 84,
+  "sha256": "67a848ae72b4ffd918cc6d897a1f6e91b4b54c68ab66a86adb64a35133ca6058",
+  "zip": "arizona84.zip",
+  "needs": "0.48.0",
+  "what": [
+   "In thick fog the bots see only as far as you do (Over and Out: 85 m, snipers 110 m)"
+  ],
+  "test": true
+ },
+ {
   "number": 83,
   "sha256": "bfc760e3a05123d2d957a8435df692ba38ed524cc2cfa9c96eabfd75d2c86e7e",
   "zip": "arizona83.zip",
@@ -45,16 +55,6 @@
   "what": [
    "Bots who die in a vehicle stay the same player: no more 'switched team' messages",
    "Fixed a server crash at the start of Guadalcanal (bots with the steeper driving map)"
-  ],
-  "test": true
- },
- {
-  "number": 79,
-  "sha256": "6cb7baed72b6b830695135b246be9a1cb9f7b3cc56b917436bce693946227376",
-  "zip": "arizona79.zip",
-  "needs": "0.48.0",
-  "what": [
-   "Maps with changed ground: the bots look at the new roads again after a map update (Iwo Jima 0.5)"
   ],
   "test": true
  },
