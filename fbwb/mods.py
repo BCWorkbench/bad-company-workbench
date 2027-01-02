@@ -152,6 +152,8 @@ class Package(object):
         self.prefix = info_name[0][:-len('ModInfo.ini')]
         self.info = read_modinfo(read(info_name[0]).decode('utf-8', 'replace'))
         self.everywhere = {}   # display path -> bytes
+        self.some = {}         # (words, display path) -> bytes ("Replace (package not nam_)/...": not every copy)
+        self.server = {}       # (level, stored name) -> bytes ("Server/<level> FbRB/...": new files for our own server)
         self.targeted = {}     # (archive path, display path) -> bytes
         self.patches = {}      # dbx display path -> patch text (Patch/<path>.dbx.patch)
         self.removals = {}     # archive path -> [display paths] (Remove/<archive path>.txt: files to take out)
@@ -172,6 +174,13 @@ class Package(object):
             if parts[0].lower() == 'replace':
                 self.everywhere['/'.join(parts[1:])] = read(n)
                 continue
+            m = re.match(r'(?i)replace \((.+)\)$', parts[0])
+            if m:
+                self.some[(m.group(1).lower(), '/'.join(parts[1:]))] = read(n)
+                continue
+            if parts[0].lower() == 'server' and len(parts) > 2 and parts[1].endswith(' FbRB'):
+                self.server[(parts[1][:-5].lower(), '/'.join(parts[2:]))] = read(n)
+                continue
             if parts[0].lower() == 'patch' and low.endswith('.patch'):
                 self.patches['/'.join(parts[1:])[:-len('.patch')]] = read(n).decode('utf-8')
                 continue
@@ -190,7 +199,7 @@ class Package(object):
         if kind not in ('', 'mod'):
             raise ModError('"%s" is a %s, which Bad Company Workbench cannot install yet. Keep using the '
                            'BFBC2 Mod Loader for it.' % (self.name, kind))
-        if not self.everywhere and not self.targeted and not self.patches and not self.removals:
+        if not self.everywhere and not self.some and not self.targeted and not self.patches and not self.removals:
             raise ModError('%s has no files that can be installed.' % os.path.basename(path))
 
     @staticmethod
@@ -338,6 +347,8 @@ def parse_patch(text):
     set: <field name>        then the next line   to: <value>          sets <field name="...">value</field>
     add after block: <text>  then several lines   line: <xml line>     adds a whole list entry (e.g. a <complex>
                              block) after the last entry containing <text>; it must look like that entry
+    remove block: <text>     takes out the list entry (e.g. a <complex> block) with <text>, when there is one
+    except: <text>           never applies the patch to copies in archives whose path contains <text>
     only: <text>             applies the patch only to copies in archives whose path contains <text> (e.g.
                              "levels/sp_" for the campaign); several only: lines mean any of them
     Blank lines and lines starting with # are ignored.
@@ -350,8 +361,11 @@ def parse_patch(text):
         key, _, val = line.partition(':')
         key = key.strip().lower()
         val = val[1:] if val.startswith(' ') else val
-        if key == 'only' and not pending:
-            ops.append(('only', val.strip().lower().replace('\\', '/'), None))
+        if key in ('only', 'except') and not pending:
+            ops.append((key, val.strip().lower().replace('\\', '/'), None))
+            continue
+        if key == 'remove block' and not pending:
+            ops.append((key, val.strip(), None))
             continue
         if key in ('replace', 'add after', 'set', 'add after block'):
             if pending:
@@ -371,9 +385,16 @@ def parse_patch(text):
             raise PatchError('cannot read this patch line: %s' % line)
     if pending:
         raise PatchError('"%s:" has no matching next line' % pending[0])
-    if not [o for o in ops if o[0] != 'only']:
+    if not [o for o in ops if o[0] not in ('only', 'except')]:
         raise PatchError('the patch has no edits')
     return ops
+
+
+def patch_wanted(ops, rel):
+    """Is this patch meant for the copy in this archive (only: and except: lines)?"""
+    rel = rel.lower()
+    only = [o[1] for o in ops if o[0] == 'only']
+    return (not only or any(o in rel for o in only)) and not any(o[0] == 'except' and o[1] in rel for o in ops)
 
 
 class Patched(bytes):
@@ -391,7 +412,17 @@ def apply_patch(data, ops):
     doc = dbxedit.Doc(data)
     text = doc.xml()
     for kind, find, new in ops:
-        if kind == 'only':
+        if kind in ('only', 'except'):
+            continue
+        if kind == 'remove block':
+            doc.apply_xml(text)
+            while True:                                       # every entry with <text>; none is fine too
+                body = dbxedit._body_lines(doc.xml())
+                at = [k for k, l in enumerate(body) if find in l]
+                if not at:
+                    break
+                doc.remove_block(at[0])
+            text = doc.xml()
             continue
         if kind == 'set':
             pat = re.compile(r'(<field name="%s">)[^<]*(</field>)' % re.escape(find.strip()))
@@ -491,6 +522,20 @@ class ModManager(object):
             for rel, n, t, s in self.index.copies_of(stored):
                 if t == typ:
                     plan.setdefault(rel, {})[stored] = (typ, data)
+        for (words, disp), data in sorted(pkg.some.items()):
+            hit = lookup.get(disp.lower())
+            ops, yes = [], True
+            for w in words.split():                           # "package not nam_ not napi"
+                if w == 'not':
+                    yes = False
+                else:
+                    ops.append(('only' if yes else 'except', w, None))
+                    yes = True
+            rels = [r for r, n, t, s in self.index.copies_of(hit[0]) if t == hit[1] and patch_wanted(ops, r)] if hit else []
+            if not rels:
+                missing.append(disp)
+            for rel in rels:
+                plan.setdefault(rel, {})[hit[0]] = (hit[1], data)
         for (arc, disp), data in sorted(pkg.targeted.items()):
             rel = self._match_archive(arc)
             if not rel:
@@ -529,11 +574,10 @@ class ModManager(object):
                 continue
             stored, typ = hit
             ops = parse_patch(text)
-            only = [o[1] for o in ops if o[0] == 'only']
             done = 0
             same = {}                     # copies are usually identical: patch each distinct original once
             for rel, n, t, s in self.index.copies_of(stored):
-                if t != typ or (only and not any(o in rel.lower() for o in only)):
+                if t != typ or not patch_wanted(ops, rel):
                     continue
                 try:
                     orig = self._original_bytes(rel, stored)

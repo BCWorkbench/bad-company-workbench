@@ -293,6 +293,31 @@ class Doc(object):
         self.nodes = nodes[:end + 1] + made + nodes[end + 1:]
         return n
 
+    def remove_block(self, line_text_index):
+        """Takes out the list entry that contains this body line (0-based, as in insert_block_after)."""
+        nodes, depth, start = self.nodes, 0, line_text_index
+        if nodes[start].kind != 'open':
+            while True:
+                start -= 1
+                if start < 0:
+                    raise DbxEditError('This line is not in a list entry.')
+                if nodes[start].kind == 'close':
+                    depth += 1
+                elif nodes[start].kind == 'open':
+                    if depth == 0:
+                        break
+                    depth -= 1
+        depth, end = 0, start
+        while True:
+            end += 1
+            if nodes[end].kind == 'open':
+                depth += 1
+            elif nodes[end].kind == 'close':
+                if depth == 0:
+                    break
+                depth -= 1
+        self.nodes = nodes[:start] + nodes[end + 1:]
+
     def _clone_block(self, out, lines, lineno, tmpl_lines=None):
         """Added lines that open and close tags: a new list entry (e.g. one more <complex> in an array). It must
         have the same shape as the lines just before it (same tags and attribute names, line by line); that

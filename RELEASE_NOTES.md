@@ -1,4 +1,6 @@
-## Bad Company Workbench 0.51.6
+## Bad Company Workbench 0.51.7
+
+New in 0.51.7: a mod can bring whole new guns to matches against bots, not only changed values. Mod makers get three new tools for it (see the changelog).
 
 New in 0.51.6: right-click the maps you play to put them on My Maps, one short list for the game's server browser. Up to 20 bots per team as an experiment.
 

@@ -14,8 +14,9 @@ import os
 import re
 import shutil
 import uuid
+import zipfile
 
-from . import dbx, dbxedit, fbrb
+from . import dbx, dbxedit, fbrb, mods
 
 KEPT = '.workbench-original'                                   # added to the name of the server's own archive
 MARK = 'workbench_mods.json'                                   # in the server folder: what was put in
@@ -169,6 +170,8 @@ def _stamp(path):
 
 def collect(manager, cache_path=None, tell=None):
     """What the installed mods changed in the multiplayer levels: {level: {dbx name: edits}}, all lower case."""
+    extra = extras(manager)                                   # patches the server gets too: values are compared after them
+    patches = [(n, mods.parse_patch(t), t) for n, t in extra['patches']] if extra else []
     rels = []
     for rel in manager.applied:
         m = MP_LEVEL.search(rel.replace('\\', '/'))
@@ -176,6 +179,18 @@ def collect(manager, cache_path=None, tell=None):
         if m and os.path.isfile(old):
             rels.append((0 if rel.lower().startswith('dist') else 1, rel, m.group(1).lower(), old, manager.index.full_path(rel)))
     rels.sort()                                               # Package after Dist: the game takes that one
+    fixes = {}                                                # {archive: {dbx name: patches for it}}
+    for r in rels:
+        for n, ops, t in patches:
+            if mods.patch_wanted(ops, r[1]):
+                fixes.setdefault(r[1], {}).setdefault(n, []).append((ops, t))
+
+    def stamps_of(rel, old, live):
+        s = [_stamp(old), _stamp(live)]
+        if rel in fixes:
+            s.append(hashlib.sha1(json.dumps(sorted((n, [t for o, t in v]) for n, v in fixes[rel].items())).encode('utf-8')).hexdigest())
+        return s
+
     rules = ['no cull trees', 'embed', LOOKS.pattern, LINK.pattern]                    # other rules: look again
     kept = {}                                                 # what was found in each archive the last time
     if cache_path:
@@ -194,17 +209,24 @@ def collect(manager, cache_path=None, tell=None):
             orig.update((n, d) for n, d in _dbx_files(unread.pop(0)).items() if 'firing' in n and n not in orig)
         return orig
 
-    fresh = [r[1] for r in rels if (kept.get(r[1]) or [0])[0] != [_stamp(r[3]), _stamp(r[4])]]
+    fresh = [r[1] for r in rels if (kept.get(r[1]) or [0])[0] != stamps_of(r[1], r[3], r[4])]
     for _o, rel, level, old, live in rels:
         if tell and rel in fresh:
             tell('Reading what your mods changed: %d of %d game archives...' % (fresh.index(rel) + 1, len(fresh)))
-        stamps = [_stamp(old), _stamp(live)]
+        stamps = stamps_of(rel, old, live)
         c = kept.get(rel)
         if c and c[0] == stamps:                              # not touched since: nothing to read (these are gigabytes)
             found = c[1]
             unread.append(old)
         else:
             a, b = _dbx_files(old), _dbx_files(live)
+            for n, todo in fixes.get(rel, {}).items():
+                if n in a:
+                    try:
+                        for ops, t in todo:
+                            a[n] = mods.apply_patch(a[n], ops)
+                    except mods.PatchError:
+                        pass
             orig.update((n, d) for n, d in a.items() if 'firing' in n)
             found = {}
             for n in b:
@@ -224,6 +246,28 @@ def collect(manager, cache_path=None, tell=None):
         with open(cache_path, 'w') as fh:
             json.dump({'rules': rules, 'archives': now}, fh)
     return out
+
+
+def extras(manager):
+    """What the mods that are on bring for the server itself ("Server/<level> FbRB/<file>" in the mod): whole new files, such as
+    guns the server does not know. Those mods' patches go to the server's copies too. None, or
+    {'files': {level: {stored name: (type, bytes)}}, 'patches': [[dbx name, patch text]]}."""
+    files, patches = {}, []
+    for m in manager.installed:
+        if not manager.is_enabled(m):
+            continue
+        with zipfile.ZipFile(m['package']) as z:
+            if not any('server/' in n.lower() for n in z.namelist()):
+                continue
+        pkg = mods.Package(m['package'])
+        if not pkg.server:
+            continue
+        types = mods.known_types(manager.index)
+        for (level, disp), data in pkg.server.items():
+            stored, typ = mods.display_to_stored(disp, types)
+            files.setdefault(level, {})[stored] = (typ, data)
+        patches += [[n.lower(), t] for n, t in sorted(pkg.patches.items())]
+    return {'files': files, 'patches': patches} if files else None
 
 
 def _archives(server_dir):
@@ -263,14 +307,21 @@ def is_applied(server_dir):
     return os.path.isfile(os.path.join(server_dir, MARK)) or any(os.path.isfile(p + KEPT) for p in _archives(server_dir).values())
 
 
-def apply(server_dir, changes, log=None, tell=None):
+def apply(server_dir, changes, log=None, tell=None, extra=None):
     """Gives the server these values. Returns {dbx name: values set}. Does nothing when they are in already, and leaves
     the archives alone that have theirs."""
     print_ = hashlib.sha1(json.dumps(changes, sort_keys=True).encode('utf-8')).hexdigest()
+    bring, patches, xsum = {}, [], ''
+    if extra:
+        bring = extra['files']
+        patches = [(n, mods.parse_patch(t), t) for n, t in extra['patches']]
+        xsum = hashlib.sha1(repr([sorted((l, n, hashlib.sha1(d).hexdigest()) for l, f in bring.items() for n, (t, d) in f.items()),
+                                  extra['patches']]).encode('utf-8')).hexdigest()
+        print_ += xsum
     mark = _read_mark(server_dir)
     if mark.get('print') == print_ and all(os.path.isfile(p) and _stamp(p) == s for p, s in mark.get('files', [])):
         return mark.get('set', {})
-    if not changes:
+    if not changes and not extra:
         undo(server_dir)
         return {}
     any_level = {}                                            # the common copy counts for levels with a copy of their own
@@ -295,11 +346,17 @@ def apply(server_dir, changes, log=None, tell=None):
         for at, (level, path) in enumerate(todo):
             own = path + KEPT if os.path.isfile(path + KEPT) else path      # the server's own file
             arc = fbrb.Archive(own)
-            want = [e for e in arc.entries if e.name.lower() in any_level and not e.is_deleted]
-            rows_of = dict((n, changes.get(level, {}).get(n) or any_level[n]) for n in (e.name.lower() for e in want))
-            part = hashlib.sha1(json.dumps([rows_of, _stamp(own), sums], sort_keys=True).encode('utf-8')).hexdigest()
+            fix = {}                                          # {dbx name: patches for this level's copy}
+            for n, ops, t in patches:
+                if mods.patch_wanted(ops, 'package/levels/%s/level-00.fbrb' % level):
+                    fix.setdefault(n, []).append(ops)
+            more = bring.get(level, {})
+            want = [e for e in arc.entries if (e.name.lower() in any_level or e.name.lower() in fix) and not e.is_deleted]
+            rows_of = dict((n, changes.get(level, {}).get(n) or any_level.get(n, [])) for n in (e.name.lower() for e in want))
+            part = hashlib.sha1(json.dumps([rows_of, _stamp(own), sums] + ([xsum] if more or any(n in fix for n in rows_of) else []),
+                                           sort_keys=True).encode('utf-8')).hexdigest()
             was = parts.get(path)
-            if want and own != path and was and was[0] == part and before.get(path) == _stamp(path):
+            if (want or more) and own != path and was and was[0] == part and before.get(path) == _stamp(path):
                 now[path] = was                               # has exactly this already
                 files.append([path, before[path]])
                 for n, k in was[1].items():
@@ -315,10 +372,18 @@ def apply(server_dir, changes, log=None, tell=None):
                     n = e.name.lower()
                     try:
                         data, rows = got[e], rows_of[n]
+                        fixed = 0
+                        for ops in fix.get(n, ()):           # first the patches: the values were compared after them
+                            try:
+                                data, fixed = mods.apply_patch(data, ops), fixed + 1
+                            except mods.PatchError as ex:
+                                if log:
+                                    log('Private Match: %s (%s) stays as it is on the server (%s).' % (e.name, level, ex))
                         for row in rows:
                             if row[0] == EMBED:
                                 data = embed(data, base[row[1]])
                         data, k = with_edits(data, [row for row in rows if row[0] != EMBED], known)
+                        k += fixed
                     except Exception as ex:                   # a file that cannot be changed stays as it is
                         if log:
                             log('Private Match: %s stays as it is on the server (%s).' % (e.name, ex))
@@ -326,15 +391,22 @@ def apply(server_dir, changes, log=None, tell=None):
                     if k:
                         new[e.name] = data
                         sets[n] = k
-            if not new:
+            if not new and not more:
                 if own != path:                               # nothing for this one any more
                     os.remove(path)
                     os.rename(own, path)
                 continue
+            if more:
+                sets['new files.dbx'] = len(more)
             for n, k in sets.items():
                 done[n] = max(done.get(n, 0), k)
             tmp = path + '.new'
-            fbrb.replace_files(own, tmp, new)
+            if more:
+                have = dict((e.name.lower(), e.name) for e in arc.entries if not e.is_deleted)
+                new.update((have[n.lower()], d) for n, (t, d) in more.items() if n.lower() in have)
+                fbrb.modify_archive(own, tmp, new, [(n, t, d) for n, (t, d) in sorted(more.items()) if n.lower() not in have])
+            else:
+                fbrb.replace_files(own, tmp, new)
             if own == path:
                 os.rename(path, path + KEPT)
             else:

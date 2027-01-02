@@ -1032,7 +1032,8 @@ class MatchWindow(object):
         def work():
             try:
                 changes = servermods.collect(manager, cache, tell) if on and manager else {}
-                res = [servermods.apply(s['dir'], changes, lambda t: self.app.q.put(('log', t)), tell) for s in homes]
+                extra = servermods.extras(manager) if on and manager else None
+                res = [servermods.apply(s['dir'], changes, lambda t: self.app.q.put(('log', t)), tell, extra) for s in homes]
                 return sorted(set(n for r in res for n in r or ()))
             except Exception as ex:
                 return ex

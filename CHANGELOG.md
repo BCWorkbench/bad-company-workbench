@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.51.7
+Mods can bring whole new guns to matches.
+
+- **A mod can now give the server new files**, such as guns it does not know. Before, only changed values (magazines, damage) were carried over. Turn the mod off and the server has its own files back.
+  - How it works: a mod keeps the server's versions in a folder `Server/<level> FbRB/`. `extras` in `fbwb/servermods.py` reads them when a match starts, and the mod's `.dbx.patch` files go to the server's copies as well.
+- Three new things for mod makers:
+  - `remove block: <text>` in a patch takes an entry out of a list (so a gun can move to another place without being there twice).
+  - `except: <text>` in a patch leaves out the archives with that word in their path, the opposite of `only:`.
+  - A folder `Replace (package not nam_)/` replaces every copy of a file, except in archives with the words after "not".
+
 ## 0.51.6
 My maps.
 
