@@ -1,9 +1,9 @@
 {
- "number": 85,
- "sha256": "5c67f8cfa13beb3358467933a445d6bfc77f23b69c789dbddddbffaddc0908fc",
- "zip": "arizona85.zip",
+ "number": 86,
+ "sha256": "79bf0767ec04f01a893ca44fe1f89388a10944d93234a016752ff3a9e7cf423c",
+ "zip": "arizona86.zip",
  "needs": "0.48.0",
  "what": [
-  "The bots carry 1943's scoped rifles where a map has them (Wake Island 1.2): most recons, the other classes seldom."
+  "The Japanese bots carry Operation Aurora's guns where a map has them (Wake Island 1.4): Type 5, Type 100, Nambu pistol."
  ]
 }
