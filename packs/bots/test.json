@@ -1,11 +1,12 @@
 {
- "number": 82,
- "sha256": "e8ad555d6e89f64736cfd7e0aeb5f6bdf0e4c483bdad28e5da0cc8350e029f51",
- "zip": "arizona82.zip",
+ "number": 83,
+ "sha256": "bfc760e3a05123d2d957a8435df692ba38ed524cc2cfa9c96eabfd75d2c86e7e",
+ "zip": "arizona83.zip",
  "needs": "0.48.0",
  "what": [
-  "Attackers use mortars on crates they can't see directly: they aim at a wall or roof beside the crate, like a player does",
-  "More attacking recons carry the mortar; strikes no longer go to nowhere",
-  "When a map has changed, the bots survey the ground again (about 25 s) and keep what they learned"
+  "Hurt or empty, bots step back to where no bullet reaches them (hill, house, dumpster), heal, reload and come up again; snipers on a post too",
+  "They dodge in uneven steps, also far away, and hardly ever crouch in a duel",
+  "First attack wave: auto shotguns in front, snipers last; more snipers stay far back with a view of the crates",
+  "Tracer darts go on crates and manned guns for the rockets; motion balls at people who just ducked away"
  ]
 }

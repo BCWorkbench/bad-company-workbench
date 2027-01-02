@@ -1,5 +1,18 @@
 [
  {
+  "number": 83,
+  "sha256": "bfc760e3a05123d2d957a8435df692ba38ed524cc2cfa9c96eabfd75d2c86e7e",
+  "zip": "arizona83.zip",
+  "needs": "0.48.0",
+  "what": [
+   "Hurt or empty, bots step back to where no bullet reaches them (hill, house, dumpster), heal, reload and come up again; snipers on a post too",
+   "They dodge in uneven steps, also far away, and hardly ever crouch in a duel",
+   "First attack wave: auto shotguns in front, snipers last; more snipers stay far back with a view of the crates",
+   "Tracer darts go on crates and manned guns for the rockets; motion balls at people who just ducked away"
+  ],
+  "test": true
+ },
+ {
   "number": 82,
   "sha256": "e8ad555d6e89f64736cfd7e0aeb5f6bdf0e4c483bdad28e5da0cc8350e029f51",
   "zip": "arizona82.zip",
@@ -42,17 +55,6 @@
   "needs": "0.48.0",
   "what": [
    "Maps with changed ground: the bots look at the new roads again after a map update (Iwo Jima 0.5)"
-  ],
-  "test": true
- },
- {
-  "number": 78,
-  "sha256": "4134c24443a8116ac3d8757488ecbd389f9bc5e7efee26bfa5cf6e66c5ff418e",
-  "zip": "arizona78.zip",
-  "needs": "0.48.0",
-  "what": [
-   "The server no longer stops when a player's entry is half empty (the crash on Iwo Jima)",
-   "Everything from Arizona 77: tanks take steeper roads on hilly maps"
   ],
   "test": true
  },
